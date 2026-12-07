@@ -14,6 +14,7 @@ import {
   createInitialGateRoutingState,
   evaluateGateRoutingTransition,
 } from "../server/machines/index.mjs";
+import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -22,11 +23,30 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  const started = performance.now();
+  const identity = requestTelemetryIdentity(req);
+  let projectId;
+  let totalCostUsd = 0;
+  const reply = async (status, payload) => {
+    const ok = status === 200;
+    await recordServerTelemetry({
+      ...identity,
+      eventName: ok ? "eval_completed" : "eval_failed",
+      presetId: projectId,
+      projectId,
+      latencyMs: Math.round(performance.now() - started),
+      costUsd: totalCostUsd,
+      properties: { statusCode: status, gates: payload.gates },
+    });
+    return res.status(status).json(payload);
+  };
+
   try {
     const body = await readJsonBody(req);
     const modelMeta = PROVIDER_MODELS["luna-decisions"];
     const apiKey = resolveGatewayKey();
     const garment = { ...(body.garment || {}) };
+    projectId = garment.id;
     const message = typeof body.message === "string" ? body.message.trim() : "";
 
     const visionUrls = [];
@@ -50,9 +70,7 @@ export default async function handler(req, res) {
     if (dxfResolved) visionUrls.push(dxfResolved);
 
     if (!apiKey) {
-      return res
-        .status(200)
-        .json(evaluateDeterministicFallback(garment, visionUrls.length));
+      return reply(200, evaluateDeterministicFallback(garment, visionUrls.length));
     }
 
     let intentPatch = {};
@@ -61,7 +79,6 @@ export default async function handler(req, res) {
     let routedConfidence = 0;
     let uncertainSplit = false;
     let topCandidates = [];
-    let totalCostUsd = 0;
 
     if (message.length > 0) {
       const intentResult = await callLunaDecisions({
@@ -208,7 +225,7 @@ export default async function handler(req, res) {
       },
     );
 
-    return res.status(200).json({
+    return reply(200, {
       provider: "luna-decisions",
       model: evalResult.model,
       label: modelMeta.label,
@@ -237,7 +254,7 @@ export default async function handler(req, res) {
       timestamp: Date.now(),
     });
   } catch (error) {
-    return res.status(500).json({
+    return reply(500, {
       error: error instanceof Error ? error.message : String(error),
     });
   }

@@ -7,6 +7,7 @@ import {
   resolvePiCodexOAuth,
   setCors,
 } from "../server/core.mjs";
+import { isTelemetryConfigured } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -16,6 +17,7 @@ export default async function handler(req, res) {
   return res.status(200).json({
     ok: true,
     runtime: "vercel-serverless",
+    telemetryConfigured: isTelemetryConfigured(),
     gatewayConfigured: Boolean(key),
     codexImageGenConfigured: Boolean(codexAuth?.access),
     codexAuthSource: codexAuth?.access ? "pi-openai-codex-oauth" : null,

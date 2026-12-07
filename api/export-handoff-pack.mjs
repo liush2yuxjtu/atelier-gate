@@ -13,6 +13,7 @@ import {
   buildZipBuffer,
   sha256Hex,
 } from "../server/handoff.mjs";
+import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -21,9 +22,25 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  const started = performance.now();
+  const identity = requestTelemetryIdentity(req);
+  let projectId;
+  const reply = async (status, payload) => {
+    await recordServerTelemetry({
+      ...identity,
+      eventName: status === 200 ? "handoff_pack_exported" : "handoff_export_failed",
+      presetId: projectId,
+      projectId,
+      latencyMs: Math.round(performance.now() - started),
+      properties: { statusCode: status },
+    });
+    return res.status(status).json(payload);
+  };
+
   try {
     const body = await readJsonBody(req);
     const garment = body.garment || {};
+    projectId = garment.id;
     const evaluation = body.evaluation || null;
     const createdAt = Date.now();
     const safeSlug =
@@ -114,9 +131,7 @@ export default async function handler(req, res) {
     }
 
     if (imageEntries.length === 0) {
-      return res
-        .status(400)
-        .json({ error: "No garment images available to package." });
+      return reply(400, { error: "No garment images available to package." });
     }
 
     const packHash = sha256Hex(
@@ -197,7 +212,7 @@ export default async function handler(req, res) {
       writeFile(join(packDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8"),
     ]);
 
-    return res.status(200).json({
+    return reply(200, {
       packId,
       garmentTitle: garment.title || "Untitled Garment",
       imageCount: imageEntries.length,
@@ -211,7 +226,7 @@ export default async function handler(req, res) {
       createdAt,
     });
   } catch (error) {
-    return res.status(500).json({
+    return reply(500, {
       error: error instanceof Error ? error.message : String(error),
     });
   }

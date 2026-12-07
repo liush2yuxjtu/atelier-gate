@@ -48,6 +48,7 @@ import {
   FRONTEND_STATE_MACHINES,
   TOTAL_GATES,
   computeVisualApprovalHint,
+  countPassedGates,
   createInitialEvaluationState,
   createInitialHandoffPackState,
   createInitialVisualApprovalState,
@@ -60,6 +61,7 @@ import {
   workspaceChromeTransition,
 } from "./lib/machines";
 import { SAMPLE_PRESETS, type SamplePreset } from "./lib/samples";
+import { getTelemetryHeaders, trackWorkspace } from "./lib/telemetry";
 import type {
   ApprovalArtifact,
   ApprovalGroup,
@@ -277,6 +279,9 @@ export function App() {
   approvalMachineRef.current = approvalMachine;
   const handoffMachineRef = useRef(handoffMachine);
   handoffMachineRef.current = handoffMachine;
+  const workspaceStarted = useRef(false);
+  const previousChrome = useRef(chromeMachine);
+  const gateMilestones = useRef(new Map<string, number>());
 
   const evaluation = evalMachine.evaluation;
   const gates = evalMachine.gates;
@@ -305,6 +310,27 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (workspaceStarted.current) return;
+    workspaceStarted.current = true;
+    trackWorkspace("app_session_start", presetId);
+  }, [presetId]);
+
+  useEffect(() => {
+    const before = previousChrome.current;
+    previousChrome.current = chromeMachine;
+    const panels = [
+      ["catalog", before.activeOverlay === "catalog", chromeMachine.activeOverlay === "catalog"],
+      ["review", before.activeOverlay === "review_panel", chromeMachine.activeOverlay === "review_panel"],
+      ["tray", before.desktopTrayPhase !== "closed", chromeMachine.desktopTrayPhase !== "closed"],
+      ["tray_collapse", before.desktopTrayPhase === "collapsed", chromeMachine.desktopTrayPhase === "collapsed"],
+      ["ai_strip", before.aiStripPhase === "open", chromeMachine.aiStripPhase === "open"],
+    ] as const;
+    for (const [panel, wasOpen, open] of panels) {
+      if (open !== wasOpen) trackWorkspace("ui_panel_toggle", presetId, { panel, open });
+    }
+  }, [chromeMachine, presetId]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     (window as unknown as Record<string, unknown>).__ATELIER_MACHINES__ = {
       registry: FRONTEND_STATE_MACHINES,
@@ -331,8 +357,10 @@ export function App() {
       kind: Exclude<ElementKind, "source_board">,
       spawnedBy: ProviderId,
       autoFrame = true,
+      projectId = presetId,
     ) => {
       const spec = ELEMENT_LAYOUT[kind];
+      trackWorkspace("card_opened", projectId, undefined, { cardKind: kind, gateKey: spec.gate });
       setNodes((prev) => {
         const exists = prev.find((n) => n.kind === kind);
         const nextList = exists
@@ -360,7 +388,7 @@ export function App() {
         setActivePreset(kind);
       }
     },
-    [],
+    [presetId],
   );
 
   const runEvaluation = useCallback(
@@ -372,6 +400,7 @@ export function App() {
     ) => {
       const seq = ++evalSeqRef.current;
       dispatchEval({ type: "START" });
+      trackWorkspace("eval_started", targetGarment.id);
 
       try {
         const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
@@ -395,7 +424,7 @@ export function App() {
 
         const response = await fetch("/api/evaluate", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
           body: JSON.stringify({
             provider: targetProvider,
             garment: payloadGarment,
@@ -420,6 +449,14 @@ export function App() {
 
         const hadMessage = Boolean(message);
         dispatchEval({ type: "SUCCEED", seq, response: data, hadMessage });
+        const passed = countPassedGates(data.gates);
+        const prior = gateMilestones.current.get(targetGarment.id) ?? 0;
+        if (passed > prior) {
+          if (passed === TOTAL_GATES || (passed >= 4 && prior < 4)) {
+            trackWorkspace("gate_milestone_reached", targetGarment.id, { gatesPassed: passed });
+          }
+          gateMilestones.current.set(targetGarment.id, passed);
+        }
 
         const { routingOutcome, targetElement: targetKind } =
           resolveEvaluationTarget(data, hadMessage);
@@ -435,7 +472,7 @@ export function App() {
               : `${data.label} · 下一步 ${spec.label}`,
           );
         }
-        spawnOrFocusElement(targetKind, targetProvider, true);
+        spawnOrFocusElement(targetKind, targetProvider, true, targetGarment.id);
       } catch (err) {
         if (seq !== evalSeqRef.current) return;
         dispatchEval({
@@ -457,9 +494,10 @@ export function App() {
   }, [presetId, provider]);
 
   const handleSelectPreset = useCallback(
-    (nextId: string) => {
+    (nextId: string, reset = false) => {
       const found = allPresets.find((p) => p.id === nextId);
       if (!found) return;
+      trackWorkspace(reset ? "project_reset_canvas" : "project_preset_select", found.id);
       setPresetId(found.id);
       const fresh = { ...found.garment };
       setGarment(fresh);
@@ -487,6 +525,7 @@ export function App() {
   const handleCreateNewProject = useCallback(() => {
     const seq = customProjects.length + 1;
     const id = `custom-${Date.now()}`;
+    trackWorkspace("project_create_new", id);
     const title = `新建自定义项目 ${seq}`;
     const blankGarment: GarmentPackage = {
       id,
@@ -589,8 +628,11 @@ export function App() {
   }, []);
 
   const handleConfirmPatch = useCallback(
-    (patch: Partial<GarmentPackage>, triggerLabel: string) => {
+    (patch: Partial<GarmentPackage>, triggerLabel: string, card: FixedPresetKind) => {
       const updated: GarmentPackage = { ...garment, ...patch };
+      trackWorkspace("card_confirmed", garment.id, undefined, {
+        cardKind: card, gateKey: ELEMENT_LAYOUT[card].gate,
+      });
       setGarment(updated);
       syncCustomProject(updated);
       invalidateHandoffMachine();
@@ -619,6 +661,7 @@ export function App() {
               viewsConfirmed: Boolean(garment.frontImage),
               backNote: file.name,
             };
+      trackWorkspace("asset_upload_photo", garment.id, { side });
       setGarment(updated);
       syncCustomProject(updated);
       invalidateHandoffMachine();
@@ -651,6 +694,7 @@ export function App() {
     async (file: File) => {
       const text = await file.text();
       const parsed = parseDxfText(file.name, text);
+      trackWorkspace("asset_upload_dxf", garment.id);
       const stem = file.name.replace(/\.[^.]+$/, "");
       const keepExistingTitle =
         Boolean(garment.frontImage) && !garment.title.startsWith("新建自定义项目");
@@ -703,16 +747,20 @@ export function App() {
       event.preventDefault();
       dispatchChrome({ type: "FILE_DROP_FINISH" });
       const files = Array.from(event.dataTransfer.files || []);
-      if (files.length === 0) return;
+      const dxfFile = files.find((f) => f.name.toLowerCase().endsWith(".dxf"));
+      const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+      if (!dxfFile && imageFiles.length === 0) return;
+      trackWorkspace("asset_canvas_drop", garment.id, {
+        fileCount: files.length, hasPhoto: imageFiles.length > 0, hasDxf: Boolean(dxfFile),
+      });
       if (files.length === 1) {
         handleAttachFile(files[0]);
         return;
       }
 
-      const dxfFile = files.find((f) => f.name.toLowerCase().endsWith(".dxf"));
-      const imageFiles = files.filter((f) => f.type.startsWith("image/"));
       let nextGarment: GarmentPackage = { ...garment };
       const notes: string[] = [];
+      const photoSides: Array<"front" | "back"> = [];
 
       if (imageFiles.length > 0) {
         let idx = 0;
@@ -724,6 +772,7 @@ export function App() {
             title: frontFile.name.replace(/\.[^.]+$/, ""),
           };
           notes.push(`正面图 ${frontFile.name}`);
+          photoSides.push("front");
         }
         if (idx < imageFiles.length) {
           const backFile = imageFiles[idx++];
@@ -734,6 +783,7 @@ export function App() {
             backNote: backFile.name,
           };
           notes.push(`背面图 ${backFile.name}`);
+          photoSides.push("back");
         }
       }
 
@@ -757,6 +807,8 @@ export function App() {
       }
 
       if (notes.length > 0) {
+        for (const side of photoSides) trackWorkspace("asset_upload_photo", garment.id, { side });
+        if (dxfFile) trackWorkspace("asset_upload_dxf", garment.id);
         nextGarment = {
           ...nextGarment,
           subtitle: `本地载入：${notes.join(" + ")}`,
@@ -785,6 +837,7 @@ export function App() {
 
   const openImageApproval = useCallback(
     (group?: ApprovalGroup, preset?: ApprovalPresetId, draftNote?: string) => {
+      trackWorkspace("approval_card_opened", presetId, { approvalPreset: preset });
       dispatchApproval({
         type: "CONFIGURE",
         group,
@@ -793,7 +846,7 @@ export function App() {
       });
       spawnOrFocusElement("image_approval", provider, true);
     },
-    [provider, spawnOrFocusElement],
+    [presetId, provider, spawnOrFocusElement],
   );
 
   const runApprovalGeneration = useCallback(
@@ -805,6 +858,7 @@ export function App() {
       if (isApprovalBusy(approvalMachineRef.current)) return;
       const seq = ++approvalSeqRef.current;
       if (isRejectRegen) {
+        trackWorkspace("approval_decision", garment.id, { approvalPreset: targetPreset, decision: "rejected" });
         dispatchApproval({
           type: "REJECT_AND_REGENERATE",
           preset: targetPreset,
@@ -829,6 +883,7 @@ export function App() {
           note: revisionNote,
         });
       }
+      trackWorkspace("approval_image_requested", garment.id, { approvalPreset: targetPreset });
       spawnOrFocusElement("image_approval", provider, true);
 
       try {
@@ -840,7 +895,7 @@ export function App() {
 
         const response = await fetch("/api/generate-approval-image", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
           body: JSON.stringify({
             garment: {
               ...garment,
@@ -909,6 +964,8 @@ export function App() {
     const approvedAt = Date.now();
     const art = current.artifact;
     dispatchApproval({ type: "APPROVE", approvedAt });
+    trackWorkspace("approval_decision", garment.id, { approvalPreset: art.presetId, decision: "approved" });
+    trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "image_approval" });
     const approvedArtifact: ApprovalArtifact = {
       ...art,
       status: "approved",
@@ -1028,10 +1085,12 @@ export function App() {
     link.download = `${garment.id}-approval-sheet.html`;
     link.click();
     URL.revokeObjectURL(link.href);
+    trackWorkspace("approval_review_sheet_exported", garment.id, { approvalPreset: art.presetId });
   }, [garment]);
 
   const handleTalkSend = useCallback(
     (message: string) => {
+      trackWorkspace("talk_prompt_sent", garment.id);
       if (message.includes("补齐同款背面图") && !garment.backImage) {
         handleConfirmPatch(
           {
@@ -1040,6 +1099,7 @@ export function App() {
             backNote: "同款背面参考图",
           },
           "已补齐背面图",
+          "view_pair",
         );
         return;
       }
@@ -1094,6 +1154,7 @@ export function App() {
     async (action: "zip" | "gallery") => {
       const currentHandoff = handoffMachineRef.current;
       if (currentHandoff.phase === "packing") return;
+      trackWorkspace("handoff_export_requested", garment.id, { format: action });
 
       let receipt = currentHandoff.phase === "ready" ? currentHandoff.receipt : null;
       if (!receipt) {
@@ -1114,7 +1175,7 @@ export function App() {
 
           const response = await fetch("/api/export-handoff-pack", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
             body: JSON.stringify({
               garment: {
                 ...garment,
@@ -1152,6 +1213,8 @@ export function App() {
         link.href = receipt.zipUrl;
         link.download = `${receipt.packId}-handoff-pack.zip`;
         link.click();
+        trackWorkspace("handoff_pack_downloaded", garment.id, { format: "zip" });
+        trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "ready_seal" });
         setStatusLine(
           `已导出零上下文交付图包（${receipt.imageCount} 张图 · ${(receipt.zipBytes / 1024).toFixed(0)} KB）`,
         );
@@ -1313,7 +1376,7 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => handleSelectPreset(presetId)}
+            onClick={() => handleSelectPreset(presetId, true)}
             aria-label="重置当前画布"
             title="重置画布"
             className="hidden size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:flex"
@@ -1443,9 +1506,21 @@ export function App() {
             prev.map((n) => (n.id === id ? { ...n, x, y } : n)),
           );
         }}
-        onFocusNode={(id) => setFocusedNodeId(id)}
+        onFocusNode={(id) => {
+          const node = nodes.find((item) => item.id === id);
+          if (id !== focusedNodeId && node && node.kind !== "source_board") {
+            trackWorkspace("card_opened", garment.id, undefined, { cardKind: node.kind, gateKey: node.gate });
+          }
+          setFocusedNodeId(id);
+        }}
         onFitView={() => setCamera(centerCameraForNodes(nodes))}
         renderNode={(node, dragHandleProps) => {
+          const confirm = (patch: Partial<GarmentPackage>, label: string) => {
+            const kind = node.kind;
+            if (kind !== "source_board" && kind !== "image_approval" && kind !== "ready_seal") {
+              handleConfirmPatch(patch, label, kind);
+            }
+          };
           switch (node.kind) {
             case "source_board":
               return (
@@ -1463,6 +1538,7 @@ export function App() {
                     spawnOrFocusElement(preset, provider, true)
                   }
                   onAddPin={(pin) => {
+                    trackWorkspace("photo_pin_added", garment.id, undefined, { gateKey: pin.gate, cardKind: pin.preset });
                     const updated: GarmentPackage = {
                       ...garment,
                       pins: [...garment.pins, pin],
@@ -1491,7 +1567,7 @@ export function App() {
                   dragHandleProps={dragHandleProps}
                   sampleBackAsset={currentPreset.backAsset}
                   onUploadPhoto={handleUploadPhoto}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                   onRequestMissingBackImage={() =>
                     openImageApproval(
                       garment.backImage ? "final_handoff" : "missing_view",
@@ -1506,7 +1582,7 @@ export function App() {
                   garment={garment}
                   probability={gates.color}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "silhouette_stage":
@@ -1515,7 +1591,7 @@ export function App() {
                   garment={garment}
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "hem_occlusion":
@@ -1524,7 +1600,7 @@ export function App() {
                   garment={garment}
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "sleeve_armhole":
@@ -1533,7 +1609,7 @@ export function App() {
                   garment={garment}
                   probability={gates.sleeve}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "surface_splicing":
@@ -1542,7 +1618,7 @@ export function App() {
                   garment={garment}
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "strap_shoulder":
@@ -1551,7 +1627,7 @@ export function App() {
                   garment={garment}
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "corset_shaping":
@@ -1560,7 +1636,7 @@ export function App() {
                   garment={garment}
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "ruching_pleats":
@@ -1569,7 +1645,7 @@ export function App() {
                   garment={garment}
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "fabric_drape":
@@ -1578,7 +1654,7 @@ export function App() {
                   garment={garment}
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "closure_studio":
@@ -1587,7 +1663,7 @@ export function App() {
                   garment={garment}
                   probability={gates.closure}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "landmark_pins":
@@ -1596,7 +1672,7 @@ export function App() {
                   garment={garment}
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "dxf_frame":
@@ -1606,7 +1682,7 @@ export function App() {
                   probability={gates.pattern}
                   dragHandleProps={dragHandleProps}
                   onUploadDxf={(file) => void handleUploadDxf(file)}
-                  onConfirm={handleConfirmPatch}
+                  onConfirm={confirm}
                 />
               );
             case "image_approval":
@@ -1692,10 +1768,13 @@ export function App() {
           spawnOrFocusElement(nextPreset, provider, true);
         }}
         onOpenCatalog={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
-        onQuickPatch={handleConfirmPatch}
+        onQuickPatch={(patch, label) => handleConfirmPatch(patch, label, activePreset)}
         onSend={handleTalkSend}
         onAttachFile={handleAttachFile}
-        onPickPreset={(preset) => spawnOrFocusElement(preset, provider, true)}
+        onPickPreset={(preset) => {
+          trackWorkspace("disambiguation_picked", garment.id, undefined, { cardKind: preset, gateKey: ELEMENT_LAYOUT[preset].gate });
+          spawnOrFocusElement(preset, provider, true);
+        }}
       />
 
       {/* Click-to-Expand Multimodal Luna Decisions Review Panel */}

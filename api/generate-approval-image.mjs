@@ -12,6 +12,7 @@ import {
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
+import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -20,24 +21,40 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  const started = performance.now();
+  const identity = requestTelemetryIdentity(req);
+  let projectId;
+  let presetId;
+  const reply = async (status, payload) => {
+    await recordServerTelemetry({
+      ...identity,
+      eventName: status === 200 ? "approval_image_generated" : "approval_image_failed",
+      presetId: projectId,
+      projectId,
+      latencyMs: Math.round(performance.now() - started),
+      properties: { statusCode: status, approvalPreset: presetId },
+    });
+    return res.status(status).json(payload);
+  };
+
   try {
     const body = await readJsonBody(req);
-    let codexAuth = await resolvePiCodexOAuth();
-    if (!codexAuth?.access) {
-      return res.status(503).json({
-        error:
-          "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON).",
-      });
-    }
-
     const garment = body.garment || {};
+    projectId = garment.id;
     const rawPreset =
       typeof body.presetId === "string"
         ? body.presetId
         : typeof body.focusPart === "string"
           ? LEGACY_FOCUS_TO_PRESET[body.focusPart] || body.focusPart
           : "final_signoff";
-    const presetId = APPROVAL_PRESETS[rawPreset] ? rawPreset : "final_signoff";
+    presetId = Object.hasOwn(APPROVAL_PRESETS, rawPreset) ? rawPreset : "final_signoff";
+    let codexAuth = await resolvePiCodexOAuth();
+    if (!codexAuth?.access) {
+      return reply(503, {
+        error:
+          "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON).",
+      });
+    }
     const revisionNote =
       typeof body.revisionNote === "string" ? body.revisionNote.trim() : "";
 
@@ -102,7 +119,7 @@ export default async function handler(req, res) {
 
     const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
 
-    return res.status(200).json({
+    return reply(200, {
       id: safeId,
       group,
       presetId,
@@ -123,7 +140,7 @@ export default async function handler(req, res) {
       createdAt,
     });
   } catch (error) {
-    return res.status(500).json({
+    return reply(500, {
       error: error instanceof Error ? error.message : String(error),
     });
   }
