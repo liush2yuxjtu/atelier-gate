@@ -52,7 +52,7 @@ const POST = { method: "POST", headers: { "content-type": "application/json" } }
 
 test("migration SQL and bootstrap SQL match byte for byte", async () => {
   const migration = await readFile(new URL("../supabase/migrations/001_telemetry.sql", import.meta.url), "utf8");
-  assert.equal(TELEMETRY_SCHEMA_SQL, `\n${migration}`);
+  assert.equal(TELEMETRY_SCHEMA_SQL, migration);
 });
 
 test("sanitization rejects forged results and removes unstructured personal and media data", () => {
@@ -63,16 +63,16 @@ test("sanitization rejects forged results and removes unstructured personal and 
 
   const event = entry(1, "app_session_start", 0, {
     pagePath: "/app?email=alice@example.invalid#private",
-    referrer: "https://example.invalid/email/alice@example.invalid?image=123",
+    referrer: "https://alice-private.github.com/email/alice@example.invalid?image=123",
     userAgent: "Mozilla/5.0 (Macintosh) Chrome/142.0.0.0 alice@example.invalid",
     utmSource: "newsletter", utmMedium: "alice@example.invalid",
-    utmCampaign: "x".repeat(120), source: "server",
+    utmCampaign: "short_code_123", source: "server",
     presetId: "custom-1796644800000", projectId: "custom-1796644800000",
     funnelStage: 6, costUsd: 123, latencyMs: 123, success: false,
     properties: { ip: "203.0.113.4", userName: "Alice", image: media, message: media },
   });
   assert.equal(event.page_path, "/app");
-  assert.equal(event.referrer, "https://example.invalid");
+  assert.equal(event.referrer, "https://github.com");
   assert.equal(event.user_agent, "Chrome/142 (macOS)");
   assert.equal(event.preset_id, "custom");
   assert.equal(event.project_id, "custom-1796644800000");
@@ -85,7 +85,16 @@ test("sanitization rejects forged results and removes unstructured personal and 
   assert.equal(event.cost_usd, null);
   assert.equal(event.latency_ms, null);
   assert.deepEqual(event.properties, {});
-  assert.doesNotMatch(JSON.stringify(event), /alice|203\.0\.113|data:image/i);
+  assert.doesNotMatch(JSON.stringify(event), /alice|203\.0\.113|data:image|short_code_123/i);
+
+  const unknownRef = entry(6, "site_page_view", 0, {
+    referrer: "https://unregistered.example.invalid/path",
+    utmSource: "alice42", utmMedium: "email", utmCampaign: "v7_release",
+  });
+  assert.equal(unknownRef.referrer, null);
+  assert.equal(unknownRef.utm_source, null);
+  assert.equal(unknownRef.utm_medium, "email");
+  assert.equal(unknownRef.utm_campaign, "v7_release");
 
   const ip = entry(2, "site_page_view", 0, { referrer: "http://[2001:db8::1]/", pagePath: "/users/alice" });
   assert.equal(ip.referrer, null);
@@ -156,6 +165,17 @@ test("funnel metrics preserve attribution, stable counts, timestamps and finite 
   assert.equal(filtered.kpis.handoffSessions, 0);
   assert.equal(filtered.funnel[0].eventCounts.site_page_view, 1);
   assert.deepEqual(filtered.meta.availablePresets, ["draped-maxi", "ivory-corset"]);
+
+  const approvalOnly = computeFunnelMetrics([
+    entry(20, "app_session_start", 0, { sessionId: id(9), visitorId: id(10), presetId: "draped-maxi" }),
+    entry(21, "approval_card_opened", 5, { sessionId: id(9), visitorId: id(10), presetId: "draped-maxi", properties: { approvalPreset: "missing_back" } }),
+  ], { now, range: "24h" });
+  assert.equal(approvalOnly.kpis.allGatesSessions, 0);
+  assert.deepEqual(approvalOnly.funnel.map((stage) => stage.sessions), [1, 1, 1, 1, 0, 0, 0]);
+  assert.equal(approvalOnly.funnel[4].stepConversionPct, 0);
+  assert.equal(approvalOnly.funnel[5].stepConversionPct, 0);
+  assert.equal(approvalOnly.funnel[6].stepConversionPct, 0);
+  assert.equal(approvalOnly.approvalBreakdown.opened, 1);
 
   const empty = computeFunnelMetrics([], { now, range: "invalid" });
   assert.equal(empty.meta.range, "7d");

@@ -1126,8 +1126,10 @@ body {
 
 .funnel-masthead h1 {
   margin: 0;
+  min-inline-size: 0;
   font: 800 clamp(2.3rem, 5.3vw, 4rem)/0.98 var(--font-display);
   letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -1721,6 +1723,12 @@ body {
 
   .funnel-shell {
     padding-inline: 14px;
+  }
+
+  .funnel-masthead h1 {
+    font-size: clamp(1.9rem, 9vw, 2.3rem);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .funnel-toolbar {

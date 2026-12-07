@@ -4,8 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { GATE_PASS_THRESHOLD } from "./machines/gateRoutingMachine.mjs";
 
-export const TELEMETRY_SCHEMA_SQL = `
--- Keep this migration in sync with TELEMETRY_SCHEMA_SQL in server/telemetry.mjs.
+export const TELEMETRY_SCHEMA_SQL = `-- Keep this migration in sync with TELEMETRY_SCHEMA_SQL in server/telemetry.mjs.
 CREATE TABLE IF NOT EXISTS public.telemetry_sessions (
   session_id text PRIMARY KEY,
   visitor_id text NOT NULL,
@@ -184,7 +183,13 @@ CREATE OR REPLACE VIEW public.v_funnel_summary WITH (security_invoker = true) AS
 SELECT stage, count(s.session_id) AS sessions,
   COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions), 0), 2), 0) AS pct_of_total
 FROM generate_series(0, 6) AS stages(stage)
-LEFT JOIN public.telemetry_sessions s ON s.furthest_stage >= stages.stage
+LEFT JOIN public.telemetry_sessions s ON (
+  CASE
+    WHEN stages.stage <= 3 THEN s.furthest_stage >= stages.stage
+    WHEN stages.stage = 4 THEN s.stage_timestamps ? '4'
+    ELSE (s.stage_timestamps ? '4') AND s.furthest_stage >= stages.stage
+  END
+)
 GROUP BY stages.stage ORDER BY stages.stage;
 
 CREATE OR REPLACE VIEW public.v_gate_pass_rates WITH (security_invoker = true) AS
@@ -369,24 +374,57 @@ function pageOf(value) {
   return PAGES.has(path) ? path : null;
 }
 
+const REGISTERED_REFERRERS = {
+  "atelier-gate.vercel.app": "https://atelier-gate.vercel.app",
+  "github.com": "https://github.com",
+  "google.com": "https://google.com",
+  "bing.com": "https://bing.com",
+  "duckduckgo.com": "https://duckduckgo.com",
+  "x.com": "https://x.com",
+  "twitter.com": "https://twitter.com",
+  "linkedin.com": "https://linkedin.com",
+  "reddit.com": "https://reddit.com",
+  "producthunt.com": "https://producthunt.com",
+  "news.ycombinator.com": "https://news.ycombinator.com",
+  "youtube.com": "https://youtube.com",
+  "instagram.com": "https://instagram.com",
+  "pinterest.com": "https://pinterest.com",
+  "xiaohongshu.com": "https://xiaohongshu.com",
+  "zhihu.com": "https://zhihu.com",
+  "vercel.com": "https://vercel.com",
+};
+const REGISTERED_REFERRER_DOMAINS = Object.keys(REGISTERED_REFERRERS);
+const UTM_SOURCES = new Set([
+  "direct", "newsletter", "blog", "changelog", "compare", "github", "google",
+  "bing", "x", "twitter", "linkedin", "reddit", "producthunt", "hackernews",
+  "youtube", "instagram", "pinterest", "xiaohongshu", "zhihu", "vercel", "partner",
+]);
+const UTM_MEDIUMS = new Set([
+  "organic", "social", "email", "referral", "docs", "video", "demo", "cpc", "paid", "web",
+]);
+const UTM_CAMPAIGNS = new Set([
+  "launch", "v7_release", "telemetry_funnel", "compare_cad", "changelog_demo", "blog_essay", "beta",
+]);
+
 function referrerOrigin(value) {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value);
-    const host = url.hostname;
+    const host = url.hostname.toLowerCase();
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
     if (isIP(host.replace(/^\[|\]$/g, "")) || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host)) return null;
-    if (host.length > 253 || /[a-z0-9-]{40,}/.test(host)) return null;
-    return `${url.protocol}//${host}`;
+    if (own(REGISTERED_REFERRERS, host)) return REGISTERED_REFERRERS[host];
+    const matched = REGISTERED_REFERRER_DOMAINS.find((domain) => host.endsWith(`.${domain}`));
+    return matched ? REGISTERED_REFERRERS[matched] : null;
   } catch {
     return null;
   }
 }
 
-function campaignToken(value) {
-  if (typeof value !== "string" || value.length > 256 || !/^[\w-]+$/.test(value)) return null;
-  if (/^[0-9_-]{7,}$|^[a-f\d]{24,}$|[a-z0-9]{28,}|^eyJ/i.test(value)) return null;
-  return value.slice(0, 64);
+function campaignToken(value, allowed) {
+  if (typeof value !== "string" || value.length > 256) return null;
+  const normalized = value.trim().toLowerCase();
+  return allowed.has(normalized) ? normalized : null;
 }
 
 function browserFamily(value) {
@@ -504,9 +542,9 @@ export function sanitizeEvent(raw, { source = "client", sessionId, visitorId, no
     success: server?.success ?? true,
     properties,
     referrer: referrerOrigin(raw.referrer),
-    utm_source: campaignToken(raw.utmSource ?? raw.utm_source),
-    utm_medium: campaignToken(raw.utmMedium ?? raw.utm_medium),
-    utm_campaign: campaignToken(raw.utmCampaign ?? raw.utm_campaign),
+    utm_source: campaignToken(raw.utmSource ?? raw.utm_source, UTM_SOURCES),
+    utm_medium: campaignToken(raw.utmMedium ?? raw.utm_medium, UTM_MEDIUMS),
+    utm_campaign: campaignToken(raw.utmCampaign ?? raw.utm_campaign, UTM_CAMPAIGNS),
     device_type: pick(raw.deviceType ?? raw.device_type, ["desktop", "tablet", "mobile"]),
     viewport_w: integer(raw.viewportW ?? raw.viewport_w, 1, 10_000),
     viewport_h: integer(raw.viewportH ?? raw.viewport_h, 1, 10_000),
@@ -800,13 +838,20 @@ export function computeFunnelMetrics(events = [], {
 
   const sessionList = Array.from(sessions.values());
   const total = sessions.size;
-  const reached = STAGES.map((_, stage) => sessionList.filter((session) => session.furthestStage >= stage).length);
+  const sessionReachedStage = (session, stage) => {
+    if (stage <= 3) return session.furthestStage >= stage;
+    const converged = session.stages[4] !== null;
+    if (stage === 4) return converged;
+    return converged && session.furthestStage >= stage;
+  };
+  const reached = STAGES.map((_, stage) => sessionList.filter((session) => sessionReachedStage(session, stage)).length);
   const funnel = STAGES.map(([key, label, subtitle], stage) => {
     const count = reached[stage];
     const previousCount = stage === 0 ? total : reached[stage - 1];
-    const durations = stage === 0 ? [] : sessionList.flatMap(({ stages }) => {
-      const previous = stages[stage - 1];
-      const current = stages[stage];
+    const durations = stage === 0 ? [] : sessionList.flatMap((session) => {
+      if (!sessionReachedStage(session, stage)) return [];
+      const previous = session.stages[stage - 1];
+      const current = session.stages[stage];
       return previous !== null && current !== null && current >= previous ? [(current - previous) / 1000] : [];
     }).sort((a, b) => a - b);
     return {
@@ -882,7 +927,7 @@ export function computeFunnelMetrics(events = [], {
   }));
 
   approvalBreakdown.byPreset = Array.from(approvalByPreset.values()).sort((a, b) => b.requested - a.requested || a.presetId.localeCompare(b.presetId));
-  const allGates = sessionList.filter((session) => session.maxGatesPassed === 8).length;
+  const allGates = reached[4];
   const totalCalls = apiPerformance.reduce((sum, endpoint) => sum + endpoint.calls, 0);
   const failures = Object.values(endpoints).reduce((sum, endpoint) => sum + endpoint.failures, 0);
   const evalLatency = endpoints.evaluate.latency;

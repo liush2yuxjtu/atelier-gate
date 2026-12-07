@@ -448,7 +448,27 @@ new ResizeObserver(() => {
   if (dashboard) renderTrend(dashboard.dailyTrend);
 }).observe(trendChart);
 
-setInterval(() => {
-  if (find("auto").checked) void refresh({ automatic: true });
-}, 15_000);
+const autoToggle = find("auto");
+let refreshTimer = null;
+
+function stopAutoRefresh() {
+  if (refreshTimer !== null) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+function syncAutoRefresh() {
+  stopAutoRefresh();
+  if (!autoToggle.checked) return;
+  refreshTimer = setInterval(() => {
+    void refresh({ automatic: true });
+  }, 15_000);
+}
+
+autoToggle.addEventListener("change", syncAutoRefresh);
+window.addEventListener("pagehide", stopAutoRefresh);
+window.addEventListener("pageshow", syncAutoRefresh);
+
+syncAutoRefresh();
 void refresh();

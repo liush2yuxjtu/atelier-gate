@@ -358,9 +358,12 @@ export function App() {
       spawnedBy: ProviderId,
       autoFrame = true,
       projectId = presetId,
+      trackOpen = true,
     ) => {
       const spec = ELEMENT_LAYOUT[kind];
-      trackWorkspace("card_opened", projectId, undefined, { cardKind: kind, gateKey: spec.gate });
+      if (trackOpen) {
+        trackWorkspace("card_opened", projectId, undefined, { cardKind: kind, gateKey: spec.gate });
+      }
       setNodes((prev) => {
         const exists = prev.find((n) => n.kind === kind);
         const nextList = exists
@@ -887,7 +890,7 @@ export function App() {
         });
       }
       trackWorkspace("approval_image_requested", garment.id, { approvalPreset: targetPreset });
-      spawnOrFocusElement("image_approval", provider, true);
+      spawnOrFocusElement("image_approval", provider, true, garment.id, false);
 
       try {
         const refUrl =

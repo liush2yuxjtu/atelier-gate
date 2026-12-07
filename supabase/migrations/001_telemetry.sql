@@ -177,7 +177,13 @@ CREATE OR REPLACE VIEW public.v_funnel_summary WITH (security_invoker = true) AS
 SELECT stage, count(s.session_id) AS sessions,
   COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions), 0), 2), 0) AS pct_of_total
 FROM generate_series(0, 6) AS stages(stage)
-LEFT JOIN public.telemetry_sessions s ON s.furthest_stage >= stages.stage
+LEFT JOIN public.telemetry_sessions s ON (
+  CASE
+    WHEN stages.stage <= 3 THEN s.furthest_stage >= stages.stage
+    WHEN stages.stage = 4 THEN s.stage_timestamps ? '4'
+    ELSE (s.stage_timestamps ? '4') AND s.furthest_stage >= stages.stage
+  END
+)
 GROUP BY stages.stage ORDER BY stages.stage;
 
 CREATE OR REPLACE VIEW public.v_gate_pass_rates WITH (security_invoker = true) AS
