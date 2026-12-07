@@ -855,10 +855,13 @@ export function App() {
       revisionNote: string,
       isRejectRegen: boolean,
     ) => {
-      if (isApprovalBusy(approvalMachineRef.current)) return;
+      const current = approvalMachineRef.current;
+      if (isApprovalBusy(current)) return;
       const seq = ++approvalSeqRef.current;
       if (isRejectRegen) {
-        trackWorkspace("approval_decision", garment.id, { approvalPreset: targetPreset, decision: "rejected" });
+        if (current.artifact) {
+          trackWorkspace("approval_decision", garment.id, { approvalPreset: current.artifact.presetId, decision: "rejected" });
+        }
         dispatchApproval({
           type: "REJECT_AND_REGENERATE",
           preset: targetPreset,

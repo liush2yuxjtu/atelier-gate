@@ -129,7 +129,7 @@ function renderKpis(kpis) {
 
 function meter(percent) {
   const track = element("span", "funnel-meter");
-  track.style.setProperty("--funnel-width", pct(Math.max(0, Math.min(100, percent))).replace(/,/g, ""));
+  track.style.setProperty("--funnel-width", `${Math.max(0, Math.min(100, percent))}%`);
   track.setAttribute("aria-hidden", "true");
   track.append(element("span"));
   return track;
@@ -257,7 +257,7 @@ function renderTrend(rows) {
     svg.append(svgNode("text", { x: x(index), y: height - 10, "text-anchor": "middle" }, label));
   }
 
-  // Paint total sessions last so a matching workspace series stays visible through its dashed gaps.
+  // Draw workspace sessions over total sessions so coincident lines remain legible.
   for (const { key, color, dash } of [series[2], series[3], series[0], series[1]]) {
     if (!rows.some((row) => row[key])) continue;
     const attrs = { fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" };

@@ -135,10 +135,14 @@ BEGIN
       last_seen_at = GREATEST(s.last_seen_at, e.occurred_at),
       landing_path = CASE WHEN e.occurred_at <= s.first_seen_at
         THEN COALESCE(e.page_path, s.landing_path) ELSE COALESCE(s.landing_path, e.page_path) END,
-      referrer = COALESCE(s.referrer, e.referrer),
-      utm_source = COALESCE(s.utm_source, e.utm_source),
-      utm_medium = COALESCE(s.utm_medium, e.utm_medium),
-      utm_campaign = COALESCE(s.utm_campaign, e.utm_campaign),
+      referrer = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.referrer, s.referrer) ELSE COALESCE(s.referrer, e.referrer) END,
+      utm_source = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_source, s.utm_source) ELSE COALESCE(s.utm_source, e.utm_source) END,
+      utm_medium = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_medium, s.utm_medium) ELSE COALESCE(s.utm_medium, e.utm_medium) END,
+      utm_campaign = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_campaign, s.utm_campaign) ELSE COALESCE(s.utm_campaign, e.utm_campaign) END,
       device_type = COALESCE(s.device_type, e.device_type),
       viewport_w = COALESCE(s.viewport_w, e.viewport_w),
       viewport_h = COALESCE(s.viewport_h, e.viewport_h),
@@ -721,7 +725,7 @@ export function computeFunnelMetrics(events = [], {
   const matchingSessions = new Set();
   const rows = [];
   for (const event of events) {
-    const time = Date.parse(event.occurred_at);
+    const time = event.occurred_at instanceof Date ? event.occurred_at.getTime() : Date.parse(event.occurred_at);
     if (!Number.isFinite(time) || time < lower || time > now || !event.session_id) continue;
     if (!own(CLIENT_STAGES, event.event_name) && !own(SERVER_RESULTS, event.event_name)) continue;
     const eventPreset = presetOf(event.preset_id);
@@ -837,9 +841,9 @@ export function computeFunnelMetrics(events = [], {
   });
 
   const dailyTrend = [];
-  const firstDay = meta.since ?? scoped[0]?.event.occurred_at;
-  if (firstDay) {
-    for (let date = Date.parse(day(Date.parse(firstDay))); date <= now; date += RANGE_MS["24h"]) {
+  const firstTime = meta.since ? Date.parse(meta.since) : scoped[0]?.time;
+  if (firstTime !== undefined) {
+    for (let date = Date.parse(day(firstTime)); date <= now; date += RANGE_MS["24h"]) {
       const key = day(date);
       const bucket = daily.get(key);
       dailyTrend.push({
@@ -864,8 +868,8 @@ export function computeFunnelMetrics(events = [], {
       cardConfirmCount: session.cardConfirmCount,
       totalCostUsd: rounded(session.totalCostUsd, 6),
     }));
-  const recentEvents = scoped.slice(-40).reverse().map(({ event }) => ({
-    occurredAt: event.occurred_at,
+  const recentEvents = scoped.slice(-40).reverse().map(({ event, time }) => ({
+    occurredAt: new Date(time).toISOString(),
     sessionId: displaySessionId(event.session_id),
     eventName: event.event_name,
     source: event.source,

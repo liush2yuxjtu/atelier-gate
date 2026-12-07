@@ -192,6 +192,16 @@ test("handlers validate methods, body size, content types, and an unconfigured e
   assert.equal(await recordServerTelemetry({ eventName: "eval_completed" }), false);
 });
 
+test("PostgreSQL Date values and REST timestamps preserve subsecond stage timing", () => {
+  const rows = [entry(1, "site_page_view", 0.125), entry(2, "app_session_start", 0.625)];
+  const rest = computeFunnelMetrics(rows, { now, range: "all" });
+  const direct = computeFunnelMetrics(rows.map((row) => ({ ...row, occurred_at: new Date(row.occurred_at) })), { now, range: "all" });
+  assert.equal(rest.funnel[1].medianSecondsFromPrev, 0.5);
+  assert.deepEqual(direct.funnel, rest.funnel);
+  assert.deepEqual(direct.recentEvents, rest.recentEvents);
+  assert.deepEqual(direct.recentSessions, rest.recentSessions);
+});
+
 test("REST ingest accepts JSON and beacon streams and the dashboard reads every page", async (t) => {
   process.env.SUPABASE_URL = "https://telemetry-fixture.invalid";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture-value";

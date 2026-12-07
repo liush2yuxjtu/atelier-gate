@@ -128,10 +128,14 @@ BEGIN
       last_seen_at = GREATEST(s.last_seen_at, e.occurred_at),
       landing_path = CASE WHEN e.occurred_at <= s.first_seen_at
         THEN COALESCE(e.page_path, s.landing_path) ELSE COALESCE(s.landing_path, e.page_path) END,
-      referrer = COALESCE(s.referrer, e.referrer),
-      utm_source = COALESCE(s.utm_source, e.utm_source),
-      utm_medium = COALESCE(s.utm_medium, e.utm_medium),
-      utm_campaign = COALESCE(s.utm_campaign, e.utm_campaign),
+      referrer = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.referrer, s.referrer) ELSE COALESCE(s.referrer, e.referrer) END,
+      utm_source = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_source, s.utm_source) ELSE COALESCE(s.utm_source, e.utm_source) END,
+      utm_medium = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_medium, s.utm_medium) ELSE COALESCE(s.utm_medium, e.utm_medium) END,
+      utm_campaign = CASE WHEN e.occurred_at <= s.first_seen_at
+        THEN COALESCE(e.utm_campaign, s.utm_campaign) ELSE COALESCE(s.utm_campaign, e.utm_campaign) END,
       device_type = COALESCE(s.device_type, e.device_type),
       viewport_w = COALESCE(s.viewport_w, e.viewport_w),
       viewport_h = COALESCE(s.viewport_h, e.viewport_h),

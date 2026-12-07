@@ -1126,7 +1126,7 @@ body {
 
 .funnel-masthead h1 {
   margin: 0;
-  font: 800 clamp(2.5rem, 6.6vw, 5.2rem)/0.98 var(--font-display);
+  font: 800 clamp(2.3rem, 5.3vw, 4rem)/0.98 var(--font-display);
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
@@ -1728,12 +1728,12 @@ body {
   }
 
   .funnel-field {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 140px;
+    min-width: min(140px, 100%);
   }
 
   .funnel-field select {
-    width: 100%;
+    flex: 1;
     min-width: 0;
   }
 

@@ -48,9 +48,9 @@ function entryMetadata() {
     const value = params.get(key);
     return value && /^[\w-]{1,64}$/.test(value) ? value : null;
   };
-  const referrer = /^https?:\/\//.test(document.referrer) ? new URL(document.referrer).origin : null;
+  const origin = /^https?:\/\//.test(document.referrer) ? new URL(document.referrer).origin : null;
   return {
-    referrer,
+    referrer: origin === location.origin ? null : origin,
     utmSource: campaign("utm_source"),
     utmMedium: campaign("utm_medium"),
     utmCampaign: campaign("utm_campaign"),
