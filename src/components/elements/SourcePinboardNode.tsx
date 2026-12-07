@@ -6,10 +6,17 @@ import {
 import { Check, FileUp, GripHorizontal, ImagePlus, MapPinPlus, Maximize2, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import {
-  useState,
+  useEffect,
+  useReducer,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  canPlacePinOnView,
+  createInitialPinboardState,
+  pinboardTransition,
+  type StageView,
+} from "../../lib/machines";
 import type {
   EvaluationResponse,
   GarmentPackage,
@@ -62,13 +69,31 @@ export function SourcePinboardNode({
   onRunCheck,
   onExpandReview,
 }: SourcePinboardNodeProps) {
-  const [stageView, setStageView] = useState<"front" | "back" | "flat">("front");
-  const [pinTool, setPinTool] = useState<"view" | PinRole>("view");
+  const [pinboard, dispatchPinboard] = useReducer(
+    pinboardTransition,
+    undefined,
+    createInitialPinboardState,
+  );
+  const { stageView, pinMode } = pinboard;
+  const hasFrontImage = Boolean(garment.frontImage);
+  const hasBackImage = Boolean(garment.backImage);
+  const activeViewHasImage = canPlacePinOnView(
+    stageView,
+    hasFrontImage,
+    hasBackImage,
+  );
+
+  useEffect(() => {
+    dispatchPinboard({
+      type: "SYNC_IMAGES",
+      hasFrontImage,
+      hasBackImage,
+    });
+  }, [hasFrontImage, hasBackImage]);
 
   function handleStageClick(e: ReactMouseEvent<HTMLDivElement>) {
-    if (pinTool === "view" || stageView === "flat") return;
-    if (stageView === "front" && !garment.frontImage) return;
-    if (stageView === "back" && !garment.backImage) return;
+    if (pinMode.phase !== "placing" || stageView === "flat") return;
+    if (!activeViewHasImage) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
     const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
@@ -81,7 +106,7 @@ export function SourcePinboardNode({
       exclude: { label: "排除搭配区", gate: "views", preset: "view_pair" },
       color: { label: "基准取色点", gate: "color", preset: "color_sampling" },
     };
-    const spec = meta[pinTool];
+    const spec = meta[pinMode.role];
     onAddPin({
       id: `pin-${Date.now()}`,
       label: spec.label,
@@ -90,9 +115,9 @@ export function SourcePinboardNode({
       side: stageView,
       gate: spec.gate,
       preset: spec.preset,
-      role: pinTool,
+      role: pinMode.role,
     });
-    setPinTool("view");
+    dispatchPinboard({ type: "COMMIT_PIN" });
   }
   const passedCount = GATE_LABELS.filter((g) => gates[g.key] >= 0.72).length;
   const readinessPct = Math.round(
@@ -132,7 +157,9 @@ export function SourcePinboardNode({
         <div className="pointer-events-auto absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-2">
           <SegmentedControl
             value={stageView}
-            onValueChange={(v) => setStageView(v as "front" | "back" | "flat")}
+            onValueChange={(v) =>
+              dispatchPinboard({ type: "SET_STAGE_VIEW", view: v as StageView })
+            }
             className="ui-segmented border-white/70 bg-[var(--surface)]/86 shadow-sm backdrop-blur-md"
           >
             <SegmentedControlIndicator className="ui-segmented-indicator" />
@@ -147,9 +174,7 @@ export function SourcePinboardNode({
             </SegmentedControlItem>
           </SegmentedControl>
 
-          {stageView !== "flat" &&
-          ((stageView === "front" && garment.frontImage) ||
-            (stageView === "back" && garment.backImage)) ? (
+          {activeViewHasImage ? (
             <div className="flex items-center gap-1 rounded-full border border-white/70 bg-[var(--surface)]/88 p-0.5 shadow-sm backdrop-blur-md">
               {(
                 [
@@ -158,12 +183,19 @@ export function SourcePinboardNode({
                   ["exclude", "标排除"],
                 ] as const
               ).map(([role, label]) => {
-                const active = pinTool === role;
+                const active =
+                  pinMode.phase === "placing" && pinMode.role === role;
                 return (
                   <button
                     key={role}
                     type="button"
-                    onClick={() => setPinTool((prev) => (prev === role ? "view" : role))}
+                    onClick={() =>
+                      dispatchPinboard({
+                        type: "TOGGLE_PIN_ROLE",
+                        role,
+                        hasActiveImage: activeViewHasImage,
+                      })
+                    }
                     className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 atelier-sm font-medium transition-colors duration-150"
                     style={{
                       backgroundColor: active ? "var(--ink)" : "transparent",
@@ -183,7 +215,9 @@ export function SourcePinboardNode({
 
         <div
           onClick={handleStageClick}
-          className={`relative aspect-[3/4] w-full overflow-hidden ${pinTool !== "view" ? "cursor-crosshair" : ""}`}
+          data-stage-view={stageView}
+          data-pin-phase={pinMode.phase}
+          className={`relative aspect-[3/4] w-full overflow-hidden ${pinMode.phase === "placing" ? "cursor-crosshair" : ""}`}
         >
           {stageView === "flat" ? (
             garment.dxfPreview && garment.dxfPreview.segments.length > 0 ? (

@@ -4,11 +4,16 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
-  useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import {
+  canvasPointerTransition,
+  createInitialCanvasPointerState,
+  type CanvasPointerMachineState,
+} from "../../lib/machines";
 import type { CanvasNode, GateProbabilities } from "../../lib/types";
 
 export interface CameraState {
@@ -47,21 +52,13 @@ export function InfiniteCanvas({
   renderNode,
 }: InfiniteCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [isPanning, setIsPanning] = useState(false);
-  const panOrigin = useRef<{
-    pointerX: number;
-    pointerY: number;
-    camX: number;
-    camY: number;
-  } | null>(null);
-
-  const draggingNode = useRef<{
-    id: string;
-    pointerX: number;
-    pointerY: number;
-    startX: number;
-    startY: number;
-  } | null>(null);
+  const [pointerMachine, dispatchPointer] = useReducer(
+    canvasPointerTransition,
+    undefined,
+    createInitialCanvasPointerState,
+  );
+  const pointerStateRef = useRef<CanvasPointerMachineState>(pointerMachine);
+  pointerStateRef.current = pointerMachine;
 
   const handleBackgroundPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -70,32 +67,45 @@ export function InfiniteCanvas({
       if (target.closest("[data-canvas-node='true']")) return;
       if (target.closest("[data-canvas-ui='true']")) return;
       event.currentTarget.setPointerCapture(event.pointerId);
-      setIsPanning(true);
-      panOrigin.current = {
+      const next = canvasPointerTransition(pointerStateRef.current, {
+        type: "START_PAN",
+        pointerId: event.pointerId,
         pointerX: event.clientX,
         pointerY: event.clientY,
         camX: camera.x,
         camY: camera.y,
-      };
+      });
+      pointerStateRef.current = next;
+      dispatchPointer({
+        type: "START_PAN",
+        pointerId: event.pointerId,
+        pointerX: event.clientX,
+        pointerY: event.clientY,
+        camX: camera.x,
+        camY: camera.y,
+      });
     },
     [camera.x, camera.y],
   );
 
   const handlePointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (draggingNode.current) {
-        const d = draggingNode.current;
-        const dx = (event.clientX - d.pointerX) / camera.scale;
-        const dy = (event.clientY - d.pointerY) / camera.scale;
-        onNodeMove(d.id, Math.round(d.startX + dx), Math.round(d.startY + dy));
+      const current = pointerStateRef.current;
+      if (current.phase === "dragging_node") {
+        const dx = (event.clientX - current.pointerX) / camera.scale;
+        const dy = (event.clientY - current.pointerY) / camera.scale;
+        onNodeMove(
+          current.nodeId,
+          Math.round(current.startX + dx),
+          Math.round(current.startY + dy),
+        );
         return;
       }
-      if (panOrigin.current) {
-        const p = panOrigin.current;
+      if (current.phase === "panning") {
         onCameraChange({
           ...camera,
-          x: p.camX + (event.clientX - p.pointerX),
-          y: p.camY + (event.clientY - p.pointerY),
+          x: current.camX + (event.clientX - current.pointerX),
+          y: current.camY + (event.clientY - current.pointerY),
         });
       }
     },
@@ -103,9 +113,8 @@ export function InfiniteCanvas({
   );
 
   const handlePointerUp = useCallback(() => {
-    panOrigin.current = null;
-    draggingNode.current = null;
-    setIsPanning(false);
+    pointerStateRef.current = { phase: "idle" };
+    dispatchPointer({ type: "POINTER_END" });
   }, []);
 
   const cameraRef = useRef(camera);
@@ -220,9 +229,10 @@ export function InfiniteCanvas({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      data-pointer-phase={pointerMachine.phase}
       className="relative h-full w-full overflow-hidden select-none"
       style={{
-        cursor: isPanning ? "grabbing" : "grab",
+        cursor: pointerMachine.phase === "panning" ? "grabbing" : "grab",
         backgroundColor: "var(--bg-canvas)",
         backgroundImage: `radial-gradient(circle, var(--bg-dot) 1.25px, transparent 1.25px)`,
         backgroundSize: `${gridSpacing}px ${gridSpacing}px`,
@@ -315,13 +325,20 @@ export function InfiniteCanvas({
                   if (target.closest("button, input, textarea, select, label")) return;
                   event.stopPropagation();
                   onFocusNode(node.id);
-                  draggingNode.current = {
-                    id: node.id,
+                  const dragEvent = {
+                    type: "START_NODE_DRAG" as const,
+                    pointerId: event.pointerId,
+                    nodeId: node.id,
                     pointerX: event.clientX,
                     pointerY: event.clientY,
                     startX: node.x,
                     startY: node.y,
                   };
+                  pointerStateRef.current = canvasPointerTransition(
+                    pointerStateRef.current,
+                    dragEvent,
+                  );
+                  dispatchPointer(dragEvent);
                   viewportRef.current?.setPointerCapture(event.pointerId);
                 },
               })}

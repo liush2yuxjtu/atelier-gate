@@ -9,7 +9,10 @@
     "dev:web": "vite",
     "build": "tsc -b && vite build && node scripts/assemble-site.mjs",
     "start": "node server/index.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify:tla": "node scripts/verify_tla.mjs",
+    "verify:machines": "node scripts/verify_machines.mjs",
+    "verify": "npm run typecheck && npm run verify:machines && npm run verify:tla && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

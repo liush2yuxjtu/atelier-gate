@@ -15,8 +15,13 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  getVisualApprovalStatusLabel,
+  isApprovalBusy,
+  type ApprovalViewMode,
+  type VisualApprovalMachineState,
+} from "../../lib/machines";
 import type {
-  ApprovalArtifact,
   ApprovalGroup,
   ApprovalPresetId,
   GarmentPackage,
@@ -94,16 +99,12 @@ const CLOSURE_ZH: Record<string, string> = {
 
 interface ImageApprovalNodeProps {
   garment: GarmentPackage;
-  artifact: ApprovalArtifact | null;
-  activeGroup: ApprovalGroup;
-  activePreset: ApprovalPresetId;
-  initialNote: string;
-  isGenerating: boolean;
-  errorLine: string | null;
+  approvalState: VisualApprovalMachineState;
   hintReason: "missing_input" | "ready_finalize" | null;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
-  onSelectGroup: (group: ApprovalGroup) => void;
+  onSelectGroup: (group: ApprovalGroup, firstPreset: ApprovalPresetId) => void;
   onSelectPreset: (preset: ApprovalPresetId) => void;
+  onSetViewMode: (viewMode: ApprovalViewMode) => void;
   onGenerate: (presetId: ApprovalPresetId, revisionNote: string) => void;
   onApprove: () => void;
   onRejectAndRegenerate: (revisionNote: string) => void;
@@ -113,24 +114,29 @@ interface ImageApprovalNodeProps {
 
 export function ImageApprovalNode({
   garment,
-  artifact,
-  activeGroup,
-  activePreset,
-  initialNote,
-  isGenerating,
-  errorLine,
+  approvalState,
   hintReason,
   dragHandleProps,
   onSelectGroup,
   onSelectPreset,
+  onSetViewMode,
   onGenerate,
   onApprove,
   onRejectAndRegenerate,
   onOpenReadySeal,
   onExportReviewSheet,
 }: ImageApprovalNodeProps) {
+  const {
+    phase,
+    artifact,
+    group: activeGroup,
+    preset: activePreset,
+    draftNote: initialNote,
+    viewMode,
+    error: errorLine,
+  } = approvalState;
+  const isGenerating = isApprovalBusy(approvalState);
   const [revisionNote, setRevisionNote] = useState(initialNote);
-  const [viewMode, setViewMode] = useState<"generated" | "compare">("generated");
 
   const groupPresets = APPROVAL_PRESET_OPTIONS.filter(
     (p) => p.group === activeGroup,
@@ -139,25 +145,17 @@ export function ImageApprovalNode({
     APPROVAL_PRESET_OPTIONS.find((p) => p.id === activePreset) ??
     APPROVAL_PRESET_OPTIONS[0];
 
-  const isApproved = Boolean(
-    garment.humanApproved && artifact?.status === "approved",
-  );
-  const isMissingBackFlow =
-    (artifact?.presetId ?? activePreset) === "missing_back";
+  const isApproved = phase === "approved";
+  const isMissingBackFlow = (artifact?.presetId ?? activePreset) === "missing_back";
 
-  const statusText = isGenerating
-    ? "生成中"
-    : isApproved
-      ? "已人工签核"
-      : artifact
-        ? "待人工签核"
-        : "手动触发";
+  const statusText = getVisualApprovalStatusLabel(approvalState);
 
-  const statusColor = isApproved
-    ? "var(--pass)"
-    : artifact || isGenerating
-      ? "var(--accent)"
-      : "var(--ink-muted)";
+  const statusColor =
+    phase === "approved"
+      ? "var(--pass)"
+      : phase === "idle"
+        ? "var(--ink-muted)"
+        : "var(--accent)";
 
   const referenceImage =
     activePreset === "back_closure_macro" && garment.backImage
@@ -190,7 +188,10 @@ export function ImageApprovalNode({
   ];
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-[20px]">
+    <div
+      data-approval-phase={phase}
+      className="flex flex-col overflow-hidden rounded-[20px]"
+    >
       {/* Drag Handle Header */}
       <div
         {...dragHandleProps}
@@ -255,11 +256,10 @@ export function ImageApprovalNode({
           value={activeGroup}
           onValueChange={(value) => {
             const nextGroup = value as ApprovalGroup;
-            onSelectGroup(nextGroup);
             const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
               (p) => p.group === nextGroup,
             );
-            if (firstInGroup) onSelectPreset(firstInGroup.id);
+            onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
           }}
           className="ui-segmented w-full justify-between"
         >
@@ -311,7 +311,7 @@ export function ImageApprovalNode({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setViewMode("generated")}
+                  onClick={() => onSetViewMode("generated")}
                   className="cursor-pointer rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
                   style={{
                     backgroundColor:
@@ -324,7 +324,7 @@ export function ImageApprovalNode({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode("compare")}
+                  onClick={() => onSetViewMode("compare")}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
                   style={{
                     backgroundColor:

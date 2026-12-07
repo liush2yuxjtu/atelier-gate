@@ -10,6 +10,10 @@ import {
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
+import {
+  createInitialGateRoutingState,
+  evaluateGateRoutingTransition,
+} from "../server/machines/index.mjs";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -192,6 +196,18 @@ export default async function handler(req, res) {
     );
     const nextElementProbs = a.next_element?.probabilities || {};
 
+    const gateRoutingState = evaluateGateRoutingTransition(
+      createInitialGateRoutingState(),
+      {
+        hasInput: Boolean(garment.frontImage || garment.dxfName || visionUrls.length > 0),
+        gates,
+        hasMessage: message.length > 0,
+        routedPreset,
+        routedConfidence,
+        nextElement,
+      },
+    );
+
     return res.status(200).json({
       provider: "luna-decisions",
       model: evalResult.model,
@@ -208,12 +224,13 @@ export default async function handler(req, res) {
       gates,
       overallReady: overallReadyProb,
       clarityScore: scoreRaw,
-      nextElement,
+      nextElement: gateRoutingState.nextElement,
       nextElementConfidence,
       nextElementProbs,
-      routedPreset,
-      routedConfidence,
-      uncertainSplit,
+      routedPreset: gateRoutingState.routedPreset,
+      routedConfidence: gateRoutingState.routedConfidence,
+      uncertainSplit: gateRoutingState.uncertainSplit,
+      gateRoutingPhase: gateRoutingState.phase,
       topCandidates,
       intentPatch,
       intentMeta,

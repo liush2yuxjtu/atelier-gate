@@ -10,6 +10,12 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
+import {
+  tourPhaseToStepNumber,
+  type AiStripPhase,
+  type BuilderTrayPhase,
+  type GuidedTourPhase,
+} from "../../lib/machines";
 import type {
   ClosureChoice,
   CorsetChoice,
@@ -37,10 +43,13 @@ interface BuilderTrayDockProps {
   statusLine: string | null;
   errorLine: string | null;
   nextElement: Exclude<ElementKind, "source_board">;
-  desktopTrayOpen: boolean;
-  tourStep: 0 | 1 | 2;
+  desktopTrayPhase: BuilderTrayPhase;
+  aiStripPhase: AiStripPhase;
+  tourPhase: GuidedTourPhase;
   imageHint: { kind: "missing_input" | "ready_finalize"; label: string } | null;
   onOpenImageHint: () => void;
+  onToggleTrayCollapse: () => void;
+  onToggleAiStrip: () => void;
   onTourNext: () => void;
   onTourDismiss: () => void;
   onStepPreset: (nextPreset: FixedPresetKind) => void;
@@ -69,10 +78,13 @@ export function BuilderTrayDock({
   evaluation,
   statusLine,
   errorLine,
-  desktopTrayOpen,
-  tourStep,
+  desktopTrayPhase,
+  aiStripPhase,
+  tourPhase,
   imageHint,
   onOpenImageHint,
+  onToggleTrayCollapse,
+  onToggleAiStrip,
   onTourNext,
   onTourDismiss,
   onStepPreset,
@@ -82,9 +94,11 @@ export function BuilderTrayDock({
   onAttachFile,
   onPickPreset,
 }: BuilderTrayDockProps) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [aiOpen, setAiOpen] = useState(true);
   const [text, setText] = useState("");
+  const desktopTrayOpen = desktopTrayPhase !== "closed";
+  const collapsed = desktopTrayPhase === "collapsed";
+  const aiOpen = aiStripPhase === "open";
+  const tourStep = tourPhaseToStepNumber(tourPhase);
 
   const currentIdx = Math.max(0, presetOrder.indexOf(activePreset));
   const totalPresets = presetOrder.length;
@@ -679,7 +693,7 @@ export function BuilderTrayDock({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setCollapsed((c) => !c)}
+              onClick={onToggleTrayCollapse}
               aria-label={collapsed ? "展开部位托盘" : "折叠部位托盘"}
               className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
             >
@@ -692,7 +706,7 @@ export function BuilderTrayDock({
 
             <button
               type="button"
-              onClick={() => setAiOpen((v) => !v)}
+              onClick={onToggleAiStrip}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 atelier-sm font-medium transition-colors duration-150"
               style={{
                 borderColor: aiOpen ? "var(--accent)" : "var(--border)",

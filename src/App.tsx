@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
@@ -43,6 +44,21 @@ import {
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
 } from "./lib/dxf";
+import {
+  FRONTEND_STATE_MACHINES,
+  TOTAL_GATES,
+  computeVisualApprovalHint,
+  createInitialEvaluationState,
+  createInitialHandoffPackState,
+  createInitialVisualApprovalState,
+  createInitialWorkspaceChromeState,
+  evaluationTransition,
+  handoffPackTransition,
+  isApprovalBusy,
+  resolveEvaluationTarget,
+  visualApprovalTransition,
+  workspaceChromeTransition,
+} from "./lib/machines";
 import { SAMPLE_PRESETS, type SamplePreset } from "./lib/samples";
 import type {
   ApprovalArtifact,
@@ -54,7 +70,6 @@ import type {
   FixedPresetKind,
   GarmentPackage,
   GateKey,
-  GateProbabilities,
   HandoffPackReceipt,
   ProviderId,
 } from "./lib/types";
@@ -103,8 +118,6 @@ const PRESET_ORDER: FixedPresetKind[] = [
   "dxf_frame",
 ];
 
-const TOTAL_GATES = 8;
-
 const PRESET_LABELS = Object.fromEntries(
   FIXED_PRESET_CATALOG.map((p) => [p.kind, p.label]),
 ) as Record<FixedPresetKind, string>;
@@ -145,17 +158,6 @@ const GATE_TO_ELEMENT: Record<GateKey, FixedPresetKind> = {
   silhouette: "silhouette_stage",
   closure: "closure_studio",
   pattern: "dxf_frame",
-};
-
-const EMPTY_GATES: GateProbabilities = {
-  views: 0,
-  color: 0,
-  fabric: 0,
-  trim: 0,
-  sleeve: 0,
-  silhouette: 0,
-  closure: 0,
-  pattern: 0,
 };
 
 function initialNodes(): CanvasNode[] {
@@ -242,30 +244,79 @@ export function App() {
   const [camera, setCamera] = useState<CameraState>(() =>
     centerCameraForNodes(initialNodes()),
   );
-  const [evaluation, setEvaluation] = useState<EvaluationResponse | null>(null);
-  const [gates, setGates] = useState<GateProbabilities>(EMPTY_GATES);
-  const [isEvaluating, setIsEvaluating] = useState(false);
   const [statusLine, setStatusLine] = useState<string | null>(null);
-  const [errorLine, setErrorLine] = useState<string | null>(null);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [catalogOpen, setCatalogOpen] = useState(false);
-  const [reviewPanelOpen, setReviewPanelOpen] = useState(false);
-  const [desktopTrayOpen, setDesktopTrayOpen] = useState(false);
-  const [tourStep, setTourStep] = useState<0 | 1 | 2>(0);
   const [activePreset, setActivePreset] = useState<FixedPresetKind>("view_pair");
-  const [approvalGroup, setApprovalGroup] =
-    useState<ApprovalGroup>("missing_view");
-  const [approvalPreset, setApprovalPreset] =
-    useState<ApprovalPresetId>("missing_back");
-  const [approvalDraftNote, setApprovalDraftNote] = useState("");
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
-  const [imageGenError, setImageGenError] = useState<string | null>(null);
-  const [handoffPack, setHandoffPack] = useState<HandoffPackReceipt | null>(
-    null,
-  );
-  const [isPackingHandoff, setIsPackingHandoff] = useState(false);
 
+  // Explicit Finite State Machines (1-to-1 with tla/*.tla specifications)
+  const [evalMachine, dispatchEval] = useReducer(
+    evaluationTransition,
+    undefined,
+    createInitialEvaluationState,
+  );
+  const [approvalMachine, dispatchApproval] = useReducer(
+    visualApprovalTransition,
+    Boolean(SAMPLE_PRESETS[0].garment.backImage),
+    createInitialVisualApprovalState,
+  );
+  const [handoffMachine, dispatchHandoff] = useReducer(
+    handoffPackTransition,
+    undefined,
+    createInitialHandoffPackState,
+  );
+  const [chromeMachine, dispatchChrome] = useReducer(
+    workspaceChromeTransition,
+    undefined,
+    createInitialWorkspaceChromeState,
+  );
+
+  // Synchronous sequence mirrors so in-flight async closures check fencing immediately
   const evalSeqRef = useRef(0);
+  const approvalSeqRef = useRef(0);
+  const handoffSeqRef = useRef(0);
+  const approvalMachineRef = useRef(approvalMachine);
+  approvalMachineRef.current = approvalMachine;
+  const handoffMachineRef = useRef(handoffMachine);
+  handoffMachineRef.current = handoffMachine;
+
+  const evaluation = evalMachine.evaluation;
+  const gates = evalMachine.gates;
+  const isEvaluating = evalMachine.phase === "evaluating";
+  const passedCount = evalMachine.passedCount;
+  const errorLine = evalMachine.error ?? handoffMachine.error;
+  const catalogOpen = chromeMachine.activeOverlay === "catalog";
+  const reviewPanelOpen = chromeMachine.activeOverlay === "review_panel";
+  const isDraggingFile = chromeMachine.fileDropPhase === "dragging";
+  const handoffPack = handoffMachine.receipt;
+  const isPackingHandoff = handoffMachine.phase === "packing";
+
+  const resetEvaluationMachine = useCallback(() => {
+    evalSeqRef.current += 1;
+    dispatchEval({ type: "RESET" });
+  }, []);
+
+  const invalidateHandoffMachine = useCallback(() => {
+    handoffSeqRef.current += 1;
+    dispatchHandoff({ type: "INVALIDATE" });
+  }, []);
+
+  const resetApprovalMachine = useCallback((hasBackImage: boolean) => {
+    approvalSeqRef.current += 1;
+    dispatchApproval({ type: "RESET", hasBackImage });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    (window as unknown as Record<string, unknown>).__ATELIER_MACHINES__ = {
+      registry: FRONTEND_STATE_MACHINES,
+      snapshot: () => ({
+        evaluation: evalMachine,
+        visualApproval: approvalMachine,
+        handoffPack: handoffMachine,
+        workspaceChrome: chromeMachine,
+      }),
+    };
+  }, [evalMachine, approvalMachine, handoffMachine, chromeMachine]);
+
   const allPresets = useMemo(
     () => [...customProjects, ...SAMPLE_PRESETS],
     [customProjects],
@@ -320,8 +371,7 @@ export function App() {
       triggerLabel?: string,
     ) => {
       const seq = ++evalSeqRef.current;
-      setIsEvaluating(true);
-      setErrorLine(null);
+      dispatchEval({ type: "START" });
 
       try {
         const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
@@ -368,30 +418,13 @@ export function App() {
           setGarment((prev) => ({ ...prev, ...data.intentPatch }));
         }
 
-        setEvaluation(data);
-        setGates(data.gates);
+        const hadMessage = Boolean(message);
+        dispatchEval({ type: "SUCCEED", seq, response: data, hadMessage });
 
-        // Two-stage fixed-bucket routing: if a designer message routed with >= 0.75 confidence
-        // to one of the converged specialist / CLO3D appended cards, spawn it directly on the infinite canvas.
-        const specialistCards = new Set<FixedPresetKind>([
-          "color_sampling",
-          "hem_occlusion",
-          "surface_splicing",
-          "sleeve_armhole",
-          "strap_shoulder",
-          "corset_shaping",
-          "ruching_pleats",
-        ]);
-        const targetKind: Exclude<ElementKind, "source_board"> =
-          message &&
-          data.routedPreset &&
-          !data.uncertainSplit &&
-          specialistCards.has(data.routedPreset)
-            ? data.routedPreset
-            : data.nextElement;
-
+        const { routingOutcome, targetElement: targetKind } =
+          resolveEvaluationTarget(data, hadMessage);
         const spec = ELEMENT_LAYOUT[targetKind];
-        if (message && data.uncertainSplit) {
+        if (routingOutcome === "split_disambiguation") {
           setStatusLine(
             `${data.label} · 置信度 ${Math.round(data.routedConfidence * 100)}%（<75% 请点选目标卡）`,
           );
@@ -405,13 +438,11 @@ export function App() {
         spawnOrFocusElement(targetKind, targetProvider, true);
       } catch (err) {
         if (seq !== evalSeqRef.current) return;
-        setErrorLine(
-          err instanceof Error ? err.message : "核验请求失败，请重试",
-        );
-      } finally {
-        if (seq === evalSeqRef.current) {
-          setIsEvaluating(false);
-        }
+        dispatchEval({
+          type: "FAIL",
+          seq,
+          error: err instanceof Error ? err.message : "核验请求失败，请重试",
+        });
       }
     },
     [spawnOrFocusElement],
@@ -436,20 +467,21 @@ export function App() {
       setNodes(base);
       setFocusedNodeId("source_board");
       setCamera(centerCameraForNodes(base));
-      setGates(EMPTY_GATES);
-      setEvaluation(null);
+      resetEvaluationMachine();
+      resetApprovalMachine(Boolean(fresh.backImage));
+      invalidateHandoffMachine();
       setStatusLine(
         !fresh.frontImage && !fresh.dxfPreview
           ? "空白项目 · 拖入图片或 .dxf"
           : null,
       );
-      setImageGenError(null);
-      setApprovalDraftNote("");
-      setApprovalGroup(fresh.backImage ? "final_handoff" : "missing_view");
-      setApprovalPreset(fresh.backImage ? "final_signoff" : "missing_back");
-      setHandoffPack(null);
     },
-    [allPresets],
+    [
+      allPresets,
+      invalidateHandoffMachine,
+      resetApprovalMachine,
+      resetEvaluationMachine,
+    ],
   );
 
   const handleCreateNewProject = useCallback(() => {
@@ -466,7 +498,7 @@ export function App() {
       viewsConfirmed: false,
       backNote: "",
       silhouette: null,
-      garmentLength: "hip",
+      garmentLength: "midi",
       easeLevel: 34,
       silhouetteConfirmed: false,
       fabric: null,
@@ -531,16 +563,16 @@ export function App() {
     setNodes(base);
     setFocusedNodeId("source_board");
     setCamera(centerCameraForNodes(base));
-    setGates(EMPTY_GATES);
-    setEvaluation(null);
-    setErrorLine(null);
-    setImageGenError(null);
-    setApprovalDraftNote("");
-    setApprovalGroup("missing_view");
-    setApprovalPreset("missing_back");
-    setHandoffPack(null);
+    resetEvaluationMachine();
+    resetApprovalMachine(false);
+    invalidateHandoffMachine();
     setStatusLine("空白项目 · 拖入图片或 .dxf");
-  }, [customProjects.length]);
+  }, [
+    customProjects.length,
+    invalidateHandoffMachine,
+    resetApprovalMachine,
+    resetEvaluationMachine,
+  ]);
 
   const syncCustomProject = useCallback((updated: GarmentPackage) => {
     setCustomProjects((prev) =>
@@ -561,10 +593,10 @@ export function App() {
       const updated: GarmentPackage = { ...garment, ...patch };
       setGarment(updated);
       syncCustomProject(updated);
-      setHandoffPack(null);
+      invalidateHandoffMachine();
       void runEvaluation(updated, provider, undefined, triggerLabel);
     },
-    [garment, provider, runEvaluation, syncCustomProject],
+    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject],
   );
 
   const handleUploadPhoto = useCallback(
@@ -589,7 +621,7 @@ export function App() {
             };
       setGarment(updated);
       syncCustomProject(updated);
-      setHandoffPack(null);
+      invalidateHandoffMachine();
       void runEvaluation(
         updated,
         provider,
@@ -612,7 +644,7 @@ export function App() {
         });
       }
     },
-    [garment, provider, runEvaluation, syncCustomProject],
+    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject],
   );
 
   const handleUploadDxf = useCallback(
@@ -636,11 +668,18 @@ export function App() {
       };
       setGarment(updated);
       syncCustomProject(updated);
-      setHandoffPack(null);
+      invalidateHandoffMachine();
       spawnOrFocusElement("dxf_frame", provider, true);
       void runEvaluation(updated, provider, undefined, `已载入 ${file.name}`);
     },
-    [garment, provider, runEvaluation, spawnOrFocusElement, syncCustomProject],
+    [
+      garment,
+      invalidateHandoffMachine,
+      provider,
+      runEvaluation,
+      spawnOrFocusElement,
+      syncCustomProject,
+    ],
   );
 
   const handleAttachFile = useCallback(
@@ -662,7 +701,7 @@ export function App() {
   const handleCanvasDrop = useCallback(
     async (event: ReactDragEvent<HTMLDivElement>) => {
       event.preventDefault();
-      setIsDraggingFile(false);
+      dispatchChrome({ type: "FILE_DROP_FINISH" });
       const files = Array.from(event.dataTransfer.files || []);
       if (files.length === 0) return;
       if (files.length === 1) {
@@ -724,7 +763,7 @@ export function App() {
         };
         setGarment(nextGarment);
         syncCustomProject(nextGarment);
-        setHandoffPack(null);
+        invalidateHandoffMachine();
         void runEvaluation(
           nextGarment,
           provider,
@@ -736,6 +775,7 @@ export function App() {
     [
       garment,
       handleAttachFile,
+      invalidateHandoffMachine,
       provider,
       runEvaluation,
       spawnOrFocusElement,
@@ -745,25 +785,55 @@ export function App() {
 
   const openImageApproval = useCallback(
     (group?: ApprovalGroup, preset?: ApprovalPresetId, draftNote?: string) => {
-      if (group) setApprovalGroup(group);
-      if (preset) setApprovalPreset(preset);
-      if (typeof draftNote === "string") setApprovalDraftNote(draftNote);
-      setImageGenError(null);
+      dispatchApproval({
+        type: "CONFIGURE",
+        group,
+        preset,
+        draftNote,
+      });
       spawnOrFocusElement("image_approval", provider, true);
     },
     [provider, spawnOrFocusElement],
   );
 
-  const handleGenerateApprovalImage = useCallback(
-    async (presetId: ApprovalPresetId, revisionNote: string) => {
-      setIsGeneratingImage(true);
-      setImageGenError(null);
-      setApprovalPreset(presetId);
+  const runApprovalGeneration = useCallback(
+    async (
+      targetPreset: ApprovalPresetId,
+      revisionNote: string,
+      isRejectRegen: boolean,
+    ) => {
+      if (isApprovalBusy(approvalMachineRef.current)) return;
+      const seq = ++approvalSeqRef.current;
+      if (isRejectRegen) {
+        dispatchApproval({
+          type: "REJECT_AND_REGENERATE",
+          preset: targetPreset,
+          note: revisionNote,
+        });
+        setGarment((prev) =>
+          prev.approvalArtifact
+            ? {
+                ...prev,
+                humanApproved: false,
+                approvalArtifact: {
+                  ...prev.approvalArtifact,
+                  status: "rejected",
+                },
+              }
+            : prev,
+        );
+      } else {
+        dispatchApproval({
+          type: "START_GENERATE",
+          preset: targetPreset,
+          note: revisionNote,
+        });
+      }
       spawnOrFocusElement("image_approval", provider, true);
 
       try {
         const refUrl =
-          presetId === "back_closure_macro" && garment.backImage
+          targetPreset === "back_closure_macro" && garment.backImage
             ? garment.backImage
             : garment.frontImage;
         const referenceImageDataUrl = await blobUrlToDataUrl(refUrl);
@@ -778,7 +848,7 @@ export function App() {
               approvalArtifact: undefined,
               approvalGallery: undefined,
             },
-            presetId,
+            presetId: targetPreset,
             revisionNote,
             referenceImageDataUrl: referenceImageDataUrl || undefined,
           }),
@@ -799,36 +869,50 @@ export function App() {
               (rawText ? rawText.slice(0, 220) : `HTTP ${response.status}`),
           );
         }
+        if (seq !== approvalSeqRef.current) return;
 
+        dispatchApproval({ type: "GENERATE_SUCCEED", seq, artifact: data });
         setGarment((prev) => ({
           ...prev,
           humanApproved: false,
-          approvalArtifact: data,
+          approvalArtifact: { ...data, status: "pending" },
         }));
         setStatusLine(
           `Pi Codex OAuth · 已生成 ${data.storyCode} ${data.focusLabel}（待人工签核）`,
         );
       } catch (err) {
-        setImageGenError(
-          err instanceof Error
-            ? err.message
-            : "视觉签核图生成失败，请检查 Pi Codex OAuth 登录状态",
-        );
-      } finally {
-        setIsGeneratingImage(false);
+        if (seq !== approvalSeqRef.current) return;
+        dispatchApproval({
+          type: "GENERATE_FAIL",
+          seq,
+          error:
+            err instanceof Error
+              ? err.message
+              : "视觉签核图生成失败，请检查 Pi Codex OAuth 登录状态",
+        });
       }
     },
     [garment, provider, spawnOrFocusElement],
   );
 
-  const handleApproveVisual = useCallback(() => {
-    const art = garment.approvalArtifact;
-    if (!art) return;
+  const handleGenerateApprovalImage = useCallback(
+    async (targetPreset: ApprovalPresetId, revisionNote: string) => {
+      await runApprovalGeneration(targetPreset, revisionNote, false);
+    },
+    [runApprovalGeneration],
+  );
 
+  const handleApproveVisual = useCallback(() => {
+    const current = approvalMachineRef.current;
+    if (current.phase !== "pending_review" || !current.artifact) return;
+
+    const approvedAt = Date.now();
+    const art = current.artifact;
+    dispatchApproval({ type: "APPROVE", approvedAt });
     const approvedArtifact: ApprovalArtifact = {
       ...art,
       status: "approved",
-      approvedAt: Date.now(),
+      approvedAt,
     };
     const nextGallery = [
       ...(garment.approvalGallery ?? []).filter(
@@ -838,7 +922,7 @@ export function App() {
       ),
       approvedArtifact,
     ];
-    setHandoffPack(null);
+    invalidateHandoffMachine();
 
     if (art.presetId === "missing_back") {
       const hadBackImage = Boolean(garment.backImage);
@@ -879,25 +963,21 @@ export function App() {
     syncCustomProject(updated);
     setStatusLine("关键部件视觉图已人工批准 · 已加入零上下文交付图包");
     spawnOrFocusElement("ready_seal", provider, true);
-  }, [garment, provider, runEvaluation, spawnOrFocusElement, syncCustomProject]);
+  }, [
+    garment,
+    invalidateHandoffMachine,
+    provider,
+    runEvaluation,
+    spawnOrFocusElement,
+    syncCustomProject,
+  ]);
 
   const handleRejectAndRegenerate = useCallback(
     (revisionNote: string) => {
-      setGarment((prev) =>
-        prev.approvalArtifact
-          ? {
-              ...prev,
-              humanApproved: false,
-              approvalArtifact: {
-                ...prev.approvalArtifact,
-                status: "rejected",
-              },
-            }
-          : prev,
-      );
-      void handleGenerateApprovalImage(approvalPreset, revisionNote);
+      const targetPreset = approvalMachineRef.current.preset;
+      void runApprovalGeneration(targetPreset, revisionNote, true);
     },
-    [approvalPreset, handleGenerateApprovalImage],
+    [runApprovalGeneration],
   );
 
   const handleExportReviewSheet = useCallback(() => {
@@ -1012,11 +1092,14 @@ export function App() {
 
   const handleBuildHandoffPack = useCallback(
     async (action: "zip" | "gallery") => {
-      setIsPackingHandoff(true);
-      setErrorLine(null);
-      try {
-        let receipt = handoffPack;
-        if (!receipt) {
+      const currentHandoff = handoffMachineRef.current;
+      if (currentHandoff.phase === "packing") return;
+
+      let receipt = currentHandoff.phase === "ready" ? currentHandoff.receipt : null;
+      if (!receipt) {
+        const seq = ++handoffSeqRef.current;
+        dispatchHandoff({ type: "START_PACK", action });
+        try {
           const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
             garment.frontImage
               ? blobUrlToDataUrl(garment.frontImage)
@@ -1045,52 +1128,41 @@ export function App() {
           });
           const data = (await response.json()) as HandoffPackReceipt & {
             error?: string;
-            zipBase64?: string;
-            galleryHtml?: string;
           };
           if (!response.ok) {
             throw new Error(data.error || `HTTP ${response.status}`);
           }
-          if (data.zipBase64) {
-            const bin = atob(data.zipBase64);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            data.zipUrl = URL.createObjectURL(
-              new Blob([bytes], { type: "application/zip" }),
-            );
-          }
-          if (data.galleryHtml) {
-            data.galleryUrl = URL.createObjectURL(
-              new Blob([data.galleryHtml], { type: "text/html;charset=utf-8" }),
-            );
-          }
+          if (seq !== handoffSeqRef.current) return;
           receipt = data;
-          setHandoffPack(data);
+          dispatchHandoff({ type: "PACK_SUCCEED", seq, receipt: data });
+        } catch (err) {
+          if (seq !== handoffSeqRef.current) return;
+          dispatchHandoff({
+            type: "PACK_FAIL",
+            seq,
+            error:
+              err instanceof Error ? err.message : "打包零上下文交付图包失败",
+          });
+          return;
         }
+      }
 
-        if (action === "zip") {
-          const link = document.createElement("a");
-          link.href = receipt.zipUrl;
-          link.download = `${receipt.packId}-handoff-pack.zip`;
-          link.click();
-          setStatusLine(
-            `已导出零上下文交付图包（${receipt.imageCount} 张图 · ${(receipt.zipBytes / 1024).toFixed(0)} KB）`,
-          );
-        } else {
-          window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
-          setStatusLine(
-            `已打开零上下文交付图库画廊（${receipt.imageCount} 张内嵌原图）`,
-          );
-        }
-      } catch (err) {
-        setErrorLine(
-          err instanceof Error ? err.message : "打包零上下文交付图包失败",
+      if (action === "zip") {
+        const link = document.createElement("a");
+        link.href = receipt.zipUrl;
+        link.download = `${receipt.packId}-handoff-pack.zip`;
+        link.click();
+        setStatusLine(
+          `已导出零上下文交付图包（${receipt.imageCount} 张图 · ${(receipt.zipBytes / 1024).toFixed(0)} KB）`,
         );
-      } finally {
-        setIsPackingHandoff(false);
+      } else {
+        window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
+        setStatusLine(
+          `已打开零上下文交付图库画廊（${receipt.imageCount} 张内嵌原图）`,
+        );
       }
     },
-    [evaluation, garment, handoffPack],
+    [evaluation, garment],
   );
 
   const activeGate = useMemo<GateKey | null>(() => {
@@ -1098,54 +1170,27 @@ export function App() {
     return node?.gate ?? null;
   }, [nodes, focusedNodeId]);
 
-  const passedCount = useMemo(
-    () => Object.values(gates).filter((v) => v >= 0.72).length,
-    [gates],
+  // Strict 2-condition hint policy computed by explicit VisualApprovalMachine selector
+  const imageHint = useMemo(
+    () => computeVisualApprovalHint(garment, passedCount, approvalMachine),
+    [approvalMachine, garment, passedCount],
   );
-
-  // Strict 2-condition hint policy: ONLY hint when inputs are missing (blocking progress) OR all 8 gates are ready to finalize
-  const imageHint = useMemo<{
-    kind: "missing_input" | "ready_finalize";
-    label: string;
-    group: ApprovalGroup;
-    preset: ApprovalPresetId;
-  } | null>(() => {
-    if (!garment.frontImage && !garment.dxfPreview) {
-      return null;
-    }
-    if (!garment.backImage) {
-      return {
-        kind: "missing_input",
-        label: "缺背图 · 手动补全",
-        group: "missing_view",
-        preset: "missing_back",
-      };
-    }
-    if (passedCount === TOTAL_GATES && !garment.humanApproved) {
-      return {
-        kind: "ready_finalize",
-        label: "8/8 就绪 · 定稿签核",
-        group: "final_handoff",
-        preset: "final_signoff",
-      };
-    }
-    return null;
-  }, [
-    garment.backImage,
-    garment.dxfPreview,
-    garment.frontImage,
-    garment.humanApproved,
-    passedCount,
-  ]);
 
   return (
     <div
+      data-eval-phase={evalMachine.phase}
+      data-approval-phase={approvalMachine.phase}
+      data-handoff-phase={handoffMachine.phase}
+      data-overlay-phase={chromeMachine.activeOverlay}
       className="relative h-full w-full overflow-hidden"
+      onDragEnter={(e) => {
+        e.preventDefault();
+        dispatchChrome({ type: "FILE_DRAG_ENTER" });
+      }}
       onDragOver={(e) => {
         e.preventDefault();
-        setIsDraggingFile(true);
       }}
-      onDragLeave={() => setIsDraggingFile(false)}
+      onDragLeave={() => dispatchChrome({ type: "FILE_DRAG_LEAVE" })}
       onDrop={handleCanvasDrop}
     >
       {/* Streamlined Single-Line Floating Header: Left Unified Capsule | Right Unified Capsule */}
@@ -1184,7 +1229,7 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setCatalogOpen((prev) => !prev)}
+            onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
             className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:inline-flex"
           >
             <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
@@ -1208,7 +1253,7 @@ export function App() {
         >
           <button
             type="button"
-            onClick={() => setReviewPanelOpen(true)}
+            onClick={() => dispatchChrome({ type: "OPEN_REVIEW_PANEL" })}
             aria-label="展开 Luna Decisions 多模态评审面板"
             title="展开 Luna 评审"
             className="flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
@@ -1247,14 +1292,20 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setDesktopTrayOpen((prev) => !prev)}
-            aria-pressed={desktopTrayOpen}
+            onClick={() => dispatchChrome({ type: "TOGGLE_DESKTOP_TRAY" })}
+            aria-pressed={chromeMachine.desktopTrayPhase !== "closed"}
             aria-label="切换底部步进托盘"
             title="底部托盘"
             className="hidden size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:flex"
             style={{
-              color: desktopTrayOpen ? "var(--accent)" : "var(--ink-muted)",
-              backgroundColor: desktopTrayOpen ? "var(--accent-soft)" : undefined,
+              color:
+                chromeMachine.desktopTrayPhase !== "closed"
+                  ? "var(--accent)"
+                  : "var(--ink-muted)",
+              backgroundColor:
+                chromeMachine.desktopTrayPhase !== "closed"
+                  ? "var(--accent-soft)"
+                  : undefined,
             }}
           >
             <PanelBottom className="size-4" aria-hidden="true" />
@@ -1307,7 +1358,7 @@ export function App() {
               <h2 className="atelier-heading">预存卡库</h2>
               <button
                 type="button"
-                onClick={() => setCatalogOpen(false)}
+                onClick={() => dispatchChrome({ type: "CLOSE_OVERLAY" })}
                 aria-label="关闭预存卡库"
                 className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
               >
@@ -1326,7 +1377,7 @@ export function App() {
                     type="button"
                     onClick={() => {
                       spawnOrFocusElement(item.kind, provider, true);
-                      setCatalogOpen(false);
+                      dispatchChrome({ type: "CLOSE_OVERLAY" });
                     }}
                     className="flex w-full shrink-0 cursor-pointer items-center justify-between rounded-xl border border-transparent px-3 py-1.5 text-left transition-colors duration-150 hover:border-[var(--border)] hover:bg-[var(--bg-canvas)]"
                     style={
@@ -1350,10 +1401,10 @@ export function App() {
                 type="button"
                 onClick={() => {
                   openImageApproval(
-                    imageHint?.group ?? approvalGroup,
-                    imageHint?.preset ?? approvalPreset,
+                    imageHint?.group ?? approvalMachine.group,
+                    imageHint?.preset ?? approvalMachine.preset,
                   );
-                  setCatalogOpen(false);
+                  dispatchChrome({ type: "CLOSE_OVERLAY" });
                 }}
                 className="flex w-full shrink-0 cursor-pointer items-center justify-between rounded-xl border border-transparent px-3 py-1.5 text-left transition-colors duration-150 hover:border-[var(--border)] hover:bg-[var(--bg-canvas)]"
                 style={
@@ -1418,7 +1469,7 @@ export function App() {
                     };
                     setGarment(updated);
                     syncCustomProject(updated);
-                    setHandoffPack(null);
+                    invalidateHandoffMachine();
                     setStatusLine(`已在图上标注：${pin.label}`);
                     if (pin.preset) {
                       spawnOrFocusElement(pin.preset, provider, true);
@@ -1426,7 +1477,9 @@ export function App() {
                   }}
                   onUploadPhoto={handleUploadPhoto}
                   onUploadDxf={(file) => void handleUploadDxf(file)}
-                  onExpandReview={() => setReviewPanelOpen(true)}
+                  onExpandReview={() =>
+                    dispatchChrome({ type: "OPEN_REVIEW_PANEL" })
+                  }
                   onRunCheck={() => void runEvaluation(garment, provider)}
                 />
               );
@@ -1559,18 +1612,24 @@ export function App() {
             case "image_approval":
               return (
                 <ImageApprovalNode
-                  key={`${garment.id}-${approvalDraftNote}`}
+                  key={`${garment.id}-${approvalMachine.draftNote}`}
                   garment={garment}
-                  artifact={garment.approvalArtifact ?? null}
-                  activeGroup={approvalGroup}
-                  activePreset={approvalPreset}
-                  initialNote={approvalDraftNote}
-                  isGenerating={isGeneratingImage}
-                  errorLine={imageGenError}
+                  approvalState={approvalMachine}
                   hintReason={imageHint?.kind ?? null}
                   dragHandleProps={dragHandleProps}
-                  onSelectGroup={setApprovalGroup}
-                  onSelectPreset={setApprovalPreset}
+                  onSelectGroup={(group, firstPreset) =>
+                    dispatchApproval({
+                      type: "SELECT_GROUP",
+                      group,
+                      firstPreset,
+                    })
+                  }
+                  onSelectPreset={(preset) =>
+                    dispatchApproval({ type: "SELECT_PRESET", preset })
+                  }
+                  onSetViewMode={(viewMode) =>
+                    dispatchApproval({ type: "SET_VIEW_MODE", viewMode })
+                  }
                   onGenerate={(preset, note) =>
                     void handleGenerateApprovalImage(preset, note)
                   }
@@ -1613,21 +1672,26 @@ export function App() {
         statusLine={statusLine}
         errorLine={errorLine}
         nextElement={evaluation?.nextElement ?? "view_pair"}
-        desktopTrayOpen={desktopTrayOpen}
-        tourStep={tourStep}
+        desktopTrayPhase={chromeMachine.desktopTrayPhase}
+        aiStripPhase={chromeMachine.aiStripPhase}
+        tourPhase={chromeMachine.tourPhase}
         imageHint={imageHint ? { kind: imageHint.kind, label: imageHint.label } : null}
         onOpenImageHint={() => {
           if (imageHint) {
             openImageApproval(imageHint.group, imageHint.preset);
           }
         }}
-        onTourNext={() => setTourStep(2)}
-        onTourDismiss={() => setTourStep(0)}
+        onToggleTrayCollapse={() =>
+          dispatchChrome({ type: "TOGGLE_TRAY_COLLAPSE" })
+        }
+        onToggleAiStrip={() => dispatchChrome({ type: "TOGGLE_AI_STRIP" })}
+        onTourNext={() => dispatchChrome({ type: "TOUR_NEXT" })}
+        onTourDismiss={() => dispatchChrome({ type: "TOUR_DISMISS" })}
         onStepPreset={(nextPreset) => {
           setActivePreset(nextPreset);
           spawnOrFocusElement(nextPreset, provider, true);
         }}
-        onOpenCatalog={() => setCatalogOpen((prev) => !prev)}
+        onOpenCatalog={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
         onQuickPatch={handleConfirmPatch}
         onSend={handleTalkSend}
         onAttachFile={handleAttachFile}
@@ -1641,11 +1705,11 @@ export function App() {
         gates={gates}
         evaluation={evaluation}
         isEvaluating={isEvaluating}
-        onClose={() => setReviewPanelOpen(false)}
+        onClose={() => dispatchChrome({ type: "CLOSE_OVERLAY" })}
         onRunReview={() => void runEvaluation(garment, provider)}
         onSendRevision={(message) => handleTalkSend(message)}
         onJumpToGate={(gate) => {
-          setReviewPanelOpen(false);
+          dispatchChrome({ type: "CLOSE_OVERLAY" });
           spawnOrFocusElement(GATE_TO_ELEMENT[gate], provider, true);
         }}
         onUploadPhoto={handleUploadPhoto}
