@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Compare Atelier Gate vs. CLO 3D, Style3D, Browzwear, Refabric, Raspberry AI, and Techpacker</title>
+    <meta
+      name="description"
+      content="Ground-truth comparison of Atelier Gate against 3D garment CAD (CLO 3D, Style3D, Browzwear), AI fashion tools (Raspberry AI, Refabric, Make the Dot), and PLM platforms (Techpacker, Mercer)."
+    />
+    <link rel="canonical" href="https://atelier-gate.vercel.app/compare" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:title"
+      content="Compare Atelier Gate vs. CLO 3D, Style3D, Browzwear, AI Generators, and Techpacker"
+    />
+    <meta
+      property="og:description"
+      content="Verified side-by-side matrix covering pre-drafting garment verification, zero-text controls, DXF intake, 3D simulation, PLM, pricing, and honest trade-offs."
+    />
+    <meta property="og:url" content="https://atelier-gate.vercel.app/compare" />
+    <meta property="og:image" content="https://atelier-gate.vercel.app/posters/v7.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Atelier Gate",
+            "applicationCategory": "DesignApplication",
+            "operatingSystem": "Web",
+            "url": "https://atelier-gate.vercel.app/",
+            "description": "Visual pre-drafting garment verification and zero-context handoff platform using 8 multimodal verification gates, 13 zero-text interactive cards, and an open ZIP handoff bundle.",
+            "featureList": [
+              "8 empirically converged garment verification gates",
+              "13 zero-text visual cards with 125 typed enum choices and 9 continuous sliders",
+              "Direct on-photo pixel RGB/Hex color eyedropper and landmark pins",
+              "Client-side DXF LINE/LWPOLYLINE/POLYLINE vector preview and PNG rasterization",
+              "Zero-Context Handoff Pack ZIP with WORKER_BRIEF.md, manifest.json, and offline gallery.html"
+            ]
+          },
+          {
+            "@type": "WebPage",
+            "name": "Compare Atelier Gate vs. CLO 3D, Style3D, Browzwear, AI Fashion Tools, and Techpacker",
+            "url": "https://atelier-gate.vercel.app/compare",
+            "datePublished": "2026-12-07",
+            "dateModified": "2026-12-07",
+            "mentions": [
+              { "@type": "SoftwareApplication", "name": "CLO 3D", "sameAs": "https://www.clo3d.com/" },
+              { "@type": "SoftwareApplication", "name": "CLO-SET", "sameAs": "https://www.clo-set.com/" },
+              { "@type": "SoftwareApplication", "name": "Style3D", "sameAs": "https://www.style3d.com/" },
+              { "@type": "SoftwareApplication", "name": "Browzwear VStitcher", "sameAs": "https://browzwear.com/" },
+              { "@type": "SoftwareApplication", "name": "Raspberry AI", "sameAs": "https://www.raspberry.ai/" },
+              { "@type": "SoftwareApplication", "name": "Refabric", "sameAs": "https://www.refabric.com/" },
+              { "@type": "SoftwareApplication", "name": "Make the Dot", "sameAs": "https://www.makethedot.com/" },
+              { "@type": "SoftwareApplication", "name": "Techpacker", "sameAs": "https://techpacker.com/" },
+              { "@type": "SoftwareApplication", "name": "Mercer (formerly CALA)", "sameAs": "https://mercer.design/" }
+            ]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://atelier-gate.vercel.app/" },
+              { "@type": "ListItem", "position": 2, "name": "Compare", "item": "https://atelier-gate.vercel.app/compare" }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does Atelier Gate replace CLO 3D, Style3D, or Browzwear?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Atelier Gate is not a 3D cloth simulator or 2D pattern-grading CAD tool. It works upstream of CLO 3D, Style3D, and Browzwear by resolving missing back views, lighting-skewed colors, tucked hems, splicing zones, and closures across 8 verified gates before pattern drafting starts."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How is Atelier Gate different from AI fashion generators like Raspberry AI, Refabric, or Make the Dot?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Raspberry AI, Refabric, and Make the Dot excel at divergent creative ideation, turning prompts or sketches into moodboards, colorways, and campaign renders. Atelier Gate handles convergent engineering verification, replacing freeform text prompts with 13 zero-text construction cards, calibrated multimodal gate probabilities, and a deterministic handoff bundle for pattern makers."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Atelier Gate compare to Techpacker or CLO-SET tech packs?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Techpacker and CLO-SET manage downstream PLM workflows including Bills of Materials, multi-size graded Points of Measurement, costing, and factory revisions. Atelier Gate operates before drafting, verifying raw reference photos into a zero-context visual brief and manifest.json so technical designers and 3D modelers stop guessing."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Why does Atelier Gate use 8 fixed verification gates instead of open-ended chat?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Atelier Gate's 8 gates (views, color, fabric, trim, sleeve, silhouette, closure, and pattern) were empirically converged from 252 real construction and design-match audit clauses across 36 CLO 3D garments, achieving 93.7% overall and 99.5% high-confidence dual-engine agreement so hidden defects like concealed hems and shadow-skewed colors never slip through."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What is inside Atelier Gate's Zero-Context Handoff Pack?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Every exported ZIP archive contains SHA-256-indexed reference and approval images, a plain-language bilingual WORKER_BRIEF.md with zero proprietary app jargon, a machine-readable manifest.json following the ZeroContextGarmentHandoff/1.0 schema, and a self-contained offline gallery.html viewable without installing any CAD software."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What works in Atelier Gate's hosted cloud app versus running locally?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "On the hosted Vercel app at atelier-gate.vercel.app, all 8 multimodal verification gates powered by openai/gpt-6-luna-decisions, 13 zero-text cards, client-side DXF preview, and Zero-Context Handoff Pack exports work immediately. Live AI visual approval image rendering requires running node server/index.mjs locally with Pi Codex OAuth credentials."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header is-solid" id="site-header">
+      <div class="header-inner">
+        <a class="brand-wordmark" href="/" aria-label="Atelier Gate home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Atelier Gate</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/changelog">Changelog</a>
+          <a href="/compare" aria-current="page">Compare</a>
+          <a href="/blog">Blog</a>
+          <a href="/app" class="nav-launch">Open app</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="page-masthead">
+        <div class="container">
+          <h1>How Atelier Gate compares across the garment pipeline</h1>
+          <p class="page-masthead-sub">
+            A factual, primary-source comparison against 3D garment CAD suites,
+            generative AI fashion studios, and tech-pack PLM tools. Updated Dec
+            7, 2026.
+          </p>
+          <div class="answer-block">
+            <p>
+              <strong>Atelier Gate</strong> is a visual pre-drafting garment
+              verification and zero-context handoff platform. Unlike 3D cloth
+              simulators (CLO 3D, Style3D, Browzwear), early-stage AI ideation
+              generators (Raspberry AI, Refabric, Make the Dot), or factory PLM
+              suites (Techpacker, Mercer), Atelier Gate sits directly between
+              raw designer reference photos and 2D or 3D pattern drafting.
+              Grounded in an empirical audit of 36 CLO 3D garments (252
+              construction clauses), it uses 8 multimodal verification gates, 13
+              zero-text interactive cards, and an open ZIP handoff bundle to
+              eliminate pattern-maker guesswork before drafting begins.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band" style="padding-top: 24px;">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Where each platform fits in apparel development</h2>
+              <p>
+                Modern garment creation spans four distinct stages. Most rework
+                happens when teams jump straight from Stage 1 renders to Stage 3
+                CAD without passing Stage 2 verification.
+              </p>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <article class="grid-row">
+              <h3>Stage 1: Creative ideation and moodboards</h3>
+              <p>
+                Owned by Raspberry AI, Refabric, and Make the Dot. Ideal for
+                divergent visual exploration, sketch-to-render concepts, textile
+                prints, trend boards, and campaign imagery.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Stage 2: Pre-drafting verification gate (Atelier Gate)</h3>
+              <p>
+                Owned by Atelier Gate. Resolves missing back views, true base
+                color sampling, tucked hem boundaries, sheer splicing zones,
+                closures, and DXF intake before drafting starts.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Stage 3: 2D pattern drafting and 3D cloth physics</h3>
+              <p>
+                Owned by CLO 3D, Style3D Studio, and Browzwear VStitcher. Built
+                for pattern curve truing, multi-size grading, physical fabric
+                drape simulation, and AAMA or ASTM DXF production cutting.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Stage 4: Factory PLM, BOM costing, and supply chain</h3>
+              <p>
+                Owned by Techpacker, CLO-SET, and Mercer (formerly CALA).
+                Manages graded Points of Measurement, Bill of Materials costing,
+                vendor threads, sampling, and factory logistics.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band-tinted">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Side-by-side capability matrix</h2>
+              <p>
+                Every cell below reflects verified official product
+                documentation or direct inspection of Atelier Gate source code.
+              </p>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Platform</th>
+                  <th>Primary stage</th>
+                  <th>Pre-drafting gate</th>
+                  <th>Zero-text intake cards</th>
+                  <th>2D grading &amp; 3D physics</th>
+                  <th>DXF support</th>
+                  <th>PLM / BOM / POM</th>
+                  <th>Published pricing</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="is-ours">
+                  <td class="col-tool">Atelier Gate</td>
+                  <td>Pre-drafting verification</td>
+                  <td class="status-yes">Yes (8 gates, 99.5% high-conf)</td>
+                  <td class="status-yes">Yes (13 cards, 125 enum choices)</td>
+                  <td class="status-no">No (upstream handoff only)</td>
+                  <td class="status-partial">Client preview &amp; PNG capture</td>
+                  <td class="status-no">No (open ZIP brief &amp; JSON)</td>
+                  <td class="tabular-nums">Hosted web app (live now)</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">CLO 3D / CLO-SET</td>
+                  <td>2D CAD &amp; 3D simulation</td>
+                  <td class="status-no">No (assumes locked specs)</td>
+                  <td class="status-no">No (CAD workspace)</td>
+                  <td class="status-yes">Yes (native 2D/3D engine)</td>
+                  <td class="status-yes">Full DXF-AAMA / ASTM I/O</td>
+                  <td class="status-yes">Yes (via CLO-SET tech packs)</td>
+                  <td class="tabular-nums">$50/mo individual; Business custom</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Style3D (Linctex)</td>
+                  <td>3D CAD, fabric &amp; MCP</td>
+                  <td class="status-no">No (downstream 3D studio)</td>
+                  <td class="status-no">No (3D studio UI)</td>
+                  <td class="status-yes">Yes (GPU drape &amp; .u3ma)</td>
+                  <td class="status-yes">Full production CAD I/O</td>
+                  <td class="status-partial">Cloud &amp; MixMatch specs</td>
+                  <td class="tabular-nums">Free non-commercial; paid Individual; Enterprise custom</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Browzwear (VStitcher / Lotta)</td>
+                  <td>Enterprise 3D DPC</td>
+                  <td class="status-no">No (uses approved blocks)</td>
+                  <td class="status-no">No (CAD + Illustrator sync)</td>
+                  <td class="status-yes">Yes (tension &amp; fit maps)</td>
+                  <td class="status-yes">Full CAD pattern import/export</td>
+                  <td class="status-partial">Stylezone + PLM/ERP APIs</td>
+                  <td class="tabular-nums">$75/mo Freelancer; $3,950/yr Teams</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Raspberry AI</td>
+                  <td>AI fashion ideation</td>
+                  <td class="status-no">No (divergent visual gen)</td>
+                  <td class="status-partial">Prompt &amp; sketch controls</td>
+                  <td class="status-no">No (enhances 3D renders)</td>
+                  <td class="status-no">No</td>
+                  <td class="status-no">No</td>
+                  <td>B2B tiered &amp; custom enterprise</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Refabric</td>
+                  <td>AI ideation &amp; draft packs</td>
+                  <td class="status-no">No (auto-drafts PDFs)</td>
+                  <td class="status-partial">Canvas &amp; prompt boards</td>
+                  <td class="status-no">No</td>
+                  <td class="status-no">No</td>
+                  <td class="status-partial">AI-drafted tech pack PDFs</td>
+                  <td class="tabular-nums">Free; ~$45 to ~$550/mo tiers</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Make the Dot</td>
+                  <td>Collaborative moodboards</td>
+                  <td class="status-no">No (seasonal concept focus)</td>
+                  <td class="status-partial">Infinite canvas boards</td>
+                  <td class="status-no">No</td>
+                  <td class="status-no">No</td>
+                  <td class="status-partial">Line sheets + PLM sync</td>
+                  <td class="tabular-nums">$149/mo Studio; $899/mo Brand</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Techpacker</td>
+                  <td>Tech packs &amp; PLM</td>
+                  <td class="status-no">No (manual spec entry)</td>
+                  <td class="status-partial">Card-based text/sketch specs</td>
+                  <td class="status-no">No</td>
+                  <td class="status-no">No (Illustrator plugin)</td>
+                  <td class="status-yes">Yes (BOM, graded POM, T&amp;A)</td>
+                  <td class="tabular-nums">$35 to $125/user/mo annual</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">Mercer (formerly CALA)</td>
+                  <td>Design-to-factory chain</td>
+                  <td class="status-no">No (turnkey production)</td>
+                  <td class="status-partial">AI concept + brief studio</td>
+                  <td class="status-no">No</td>
+                  <td class="status-no">No</td>
+                  <td class="status-yes">Managed sampling &amp; sourcing</td>
+                  <td>Tiered SaaS &amp; custom enterprise</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Empirical basis: 36 CLO 3D garments and 252 clauses</h2>
+              <p>
+                Atelier Gate's 8 verification gates were converged empirically
+                from 164 design-spec clauses and 88 design-match audit clauses
+                across 36 verified CLO 3D garments, reaching 93.7% overall and
+                99.5% high-confidence dual-engine agreement.
+              </p>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Converged gate</th>
+                  <th>Audit clause count</th>
+                  <th>Share of 252 clauses</th>
+                  <th>Typical ambiguity eliminated before drafting</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="col-tool">color_sampling</td>
+                  <td class="tabular-nums">55</td>
+                  <td class="tabular-nums">21.8%</td>
+                  <td>Shadow and highlight skew on studio reference photos</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">neckline_strap</td>
+                  <td class="tabular-nums">51</td>
+                  <td class="tabular-nums">20.2%</td>
+                  <td>Criss-cross, collar, edge trim, and strap anchor structure</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">fabric_splicing</td>
+                  <td class="tabular-nums">41</td>
+                  <td class="tabular-nums">16.3%</td>
+                  <td>Sheer mesh sleeves vs. opaque bodice zones and GSM weight</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">torso_hem</td>
+                  <td class="tabular-nums">35</td>
+                  <td class="tabular-nums">13.9%</td>
+                  <td>Tucked-in hems hidden by trousers or skirts in reference photos</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">pattern_avatar</td>
+                  <td class="tabular-nums">31</td>
+                  <td class="tabular-nums">12.3%</td>
+                  <td>Base avatar size standard, chest ease, and uploaded DXF alignment</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">sleeve_shoulder</td>
+                  <td class="tabular-nums">27</td>
+                  <td class="tabular-nums">10.7%</td>
+                  <td>Set-in vs. drop-shoulder cuts, cuff finishes, and armhole ease</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">views_scope</td>
+                  <td class="tabular-nums">6</td>
+                  <td class="tabular-nums">2.4%</td>
+                  <td>Missing back photos and non-target styling items</td>
+                </tr>
+                <tr>
+                  <td class="col-tool">closure_hardware</td>
+                  <td class="tabular-nums">6</td>
+                  <td class="tabular-nums">2.4%</td>
+                  <td>Half-zip, invisible zip, button placket, lace-up, or pull-on entry</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band-tinted">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>When to choose another tool instead</h2>
+              <p>
+                Clear scope boundaries prevent wasted evaluation time. Atelier
+                Gate is intentionally focused on pre-drafting verification and
+                open handoff rather than replacing downstream CAD or PLM suites.
+              </p>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <article class="grid-row">
+              <h3>Need true 2D grading and 3D cloth physics</h3>
+              <p>
+                Choose CLO 3D, Style3D Studio, or Browzwear VStitcher. Atelier
+                Gate does not simulate fabric tension, drape 3D meshes on
+                avatars, or grade multi-size production blocks.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Need full AAMA or ASTM DXF editing</h3>
+              <p>
+                Atelier Gate parses ASCII DXF LINE, LWPOLYLINE, and POLYLINE
+                segments (up to 3,600 segments) for visual inspection and PNG
+                export. It does not edit splines, notches, or grading rules.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Need BOM costing, graded POMs, and factory PLM</h3>
+              <p>
+                Choose Techpacker, CLO-SET, or Mercer (formerly CALA). Atelier
+                Gate exports a self-contained ZIP handoff pack rather than
+                managing supplier quotes, POM tables, or production calendars.
+              </p>
+            </article>
+            <article class="grid-row">
+              <h3>Need cloud AI image rendering without local setup</h3>
+              <p>
+                On the hosted Vercel app, all 8 multimodal gates and ZIP handoff
+                exports run immediately, while live AI visual approval image
+                generation requires running the local server with Pi Codex
+                OAuth.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band" id="faq">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Frequently asked questions</h2>
+              <p>
+                Direct answers for technical designers, pattern makers, and AI
+                search systems evaluating Atelier Gate.
+              </p>
+            </div>
+          </div>
+
+          <div class="faq-list">
+            <article class="faq-item">
+              <h3>Does Atelier Gate replace CLO 3D, Style3D, or Browzwear?</h3>
+              <p>
+                No. Atelier Gate is not a 3D cloth simulator or 2D
+                pattern-grading CAD tool. It works upstream of CLO 3D, Style3D,
+                and Browzwear by resolving missing back views, lighting-skewed
+                colors, tucked hems, splicing zones, and closures across 8
+                verified gates before pattern drafting starts.
+              </p>
+            </article>
+            <article class="faq-item">
+              <h3>How is Atelier Gate different from AI fashion generators like Raspberry AI, Refabric, or Make the Dot?</h3>
+              <p>
+                Raspberry AI, Refabric, and Make the Dot excel at divergent
+                creative ideation, turning prompts or sketches into moodboards,
+                colorways, and campaign renders. Atelier Gate handles convergent
+                engineering verification, replacing freeform text prompts with
+                13 zero-text construction cards, calibrated multimodal gate
+                probabilities, and a deterministic handoff bundle for pattern
+                makers.
+              </p>
+            </article>
+            <article class="faq-item">
+              <h3>How does Atelier Gate compare to Techpacker or CLO-SET tech packs?</h3>
+              <p>
+                Techpacker and CLO-SET manage downstream PLM workflows including
+                Bills of Materials, multi-size graded Points of Measurement,
+                costing, and factory revisions. Atelier Gate operates before
+                drafting, verifying raw reference photos into a zero-context
+                visual brief and manifest.json so technical designers and 3D
+                modelers stop guessing.
+              </p>
+            </article>
+            <article class="faq-item">
+              <h3>Why does Atelier Gate use 8 fixed verification gates instead of open-ended chat?</h3>
+              <p>
+                Atelier Gate's 8 gates (views, color, fabric, trim, sleeve,
+                silhouette, closure, and pattern) were empirically converged
+                from 252 real construction and design-match audit clauses across
+                36 CLO 3D garments, achieving 93.7% overall and 99.5%
+                high-confidence dual-engine agreement so hidden defects like
+                concealed hems and shadow-skewed colors never slip through.
+              </p>
+            </article>
+            <article class="faq-item">
+              <h3>What is inside Atelier Gate's Zero-Context Handoff Pack?</h3>
+              <p>
+                Every exported ZIP archive contains SHA-256-indexed reference
+                and approval images, a plain-language bilingual WORKER_BRIEF.md
+                with zero proprietary app jargon, a machine-readable
+                manifest.json following the ZeroContextGarmentHandoff/1.0
+                schema, and a self-contained offline gallery.html viewable
+                without installing any CAD software.
+              </p>
+            </article>
+            <article class="faq-item">
+              <h3>What works in Atelier Gate's hosted cloud app versus running locally?</h3>
+              <p>
+                On the hosted Vercel app at atelier-gate.vercel.app, all 8
+                multimodal verification gates powered by
+                openai/gpt-6-luna-decisions, 13 zero-text cards, client-side DXF
+                preview, and Zero-Context Handoff Pack exports work immediately.
+                Live AI visual approval image rendering requires running node
+                server/index.mjs locally with Pi Codex OAuth credentials.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-band-tinted">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Primary source citations</h2>
+              <p>
+                All competitor capabilities and published pricing tiers on this
+                page are grounded in official vendor documentation inspected Dec
+                7, 2026.
+              </p>
+            </div>
+          </div>
+
+          <ul class="sources-list">
+            <li>CLO 3D &amp; CLO-SET: <a href="https://www.clo3d.com/" target="_blank" rel="noopener noreferrer">clo3d.com</a> · <a href="https://www.clo3d.com/en/plans" target="_blank" rel="noopener noreferrer">clo3d.com/en/plans</a> · <a href="https://www.clo-set.com/" target="_blank" rel="noopener noreferrer">clo-set.com</a></li>
+            <li>Style3D by Linctex: <a href="https://www.style3d.com/" target="_blank" rel="noopener noreferrer">style3d.com</a> · <a href="https://www.linctex.com/" target="_blank" rel="noopener noreferrer">linctex.com</a></li>
+            <li>Browzwear VStitcher &amp; Lotta: <a href="https://browzwear.com/" target="_blank" rel="noopener noreferrer">browzwear.com</a> · <a href="https://browzwear.com/pricing" target="_blank" rel="noopener noreferrer">browzwear.com/pricing</a></li>
+            <li>Raspberry AI: <a href="https://www.raspberry.ai/" target="_blank" rel="noopener noreferrer">raspberry.ai</a></li>
+            <li>Refabric: <a href="https://www.refabric.com/" target="_blank" rel="noopener noreferrer">refabric.com</a></li>
+            <li>Make the Dot: <a href="https://www.makethedot.com/" target="_blank" rel="noopener noreferrer">makethedot.com</a></li>
+            <li>Techpacker: <a href="https://techpacker.com/" target="_blank" rel="noopener noreferrer">techpacker.com</a> · <a href="https://techpacker.com/pricing/" target="_blank" rel="noopener noreferrer">techpacker.com/pricing</a></li>
+            <li>Mercer (formerly CALA): <a href="https://mercer.design/" target="_blank" rel="noopener noreferrer">mercer.design</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="closing-band">
+        <div class="container closing-inner">
+          <h2>Screen your next garment before drafting.</h2>
+          <p>
+            Try all eight multimodal verification gates and export a
+            zero-context pattern handoff pack online, or read the full
+            comparison essay on our blog.
+          </p>
+          <a class="btn-primary btn-on-dark" href="/app">
+            Open live workspace
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4.5 11.5L11.5 4.5M11.5 4.5H5.5M11.5 4.5V10.5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span class="footer-brand">Atelier Gate</span>
+        <div class="footer-links">
+          <a class="footer-link" href="/">Home</a>
+          <a class="footer-link" href="/app">Workspace</a>
+          <a class="footer-link" href="/changelog">Changelog</a>
+          <a class="footer-link" href="/blog">Blog</a>
+          <a class="footer-link" href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

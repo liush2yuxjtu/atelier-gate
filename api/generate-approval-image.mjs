@@ -1,0 +1,130 @@
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  APPROVAL_PRESETS,
+  LEGACY_FOCUS_TO_PRESET,
+  TMP_GENERATED_DIR,
+  buildApprovalPrompt,
+  callCodexImageGeneration,
+  readJsonBody,
+  resolvePiCodexOAuth,
+  resolveSampleImageDataUrl,
+  setCors,
+} from "../server/core.mjs";
+
+export default async function handler(req, res) {
+  setCors(res);
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  try {
+    const body = await readJsonBody(req);
+    let codexAuth = await resolvePiCodexOAuth();
+    if (!codexAuth?.access) {
+      return res.status(503).json({
+        error:
+          "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON).",
+      });
+    }
+
+    const garment = body.garment || {};
+    const rawPreset =
+      typeof body.presetId === "string"
+        ? body.presetId
+        : typeof body.focusPart === "string"
+          ? LEGACY_FOCUS_TO_PRESET[body.focusPart] || body.focusPart
+          : "final_signoff";
+    const presetId = APPROVAL_PRESETS[rawPreset] ? rawPreset : "final_signoff";
+    const revisionNote =
+      typeof body.revisionNote === "string" ? body.revisionNote.trim() : "";
+
+    const referenceDataUrls = [];
+    if (
+      typeof body.referenceImageDataUrl === "string" &&
+      body.referenceImageDataUrl.startsWith("data:image/")
+    ) {
+      referenceDataUrls.push(body.referenceImageDataUrl);
+    } else {
+      const frontDataUrl = await resolveSampleImageDataUrl(garment.frontImage);
+      const backDataUrl = await resolveSampleImageDataUrl(garment.backImage);
+      const isBackMacro = presetId === "back_closure_macro";
+      if (isBackMacro && backDataUrl) {
+        referenceDataUrls.push(backDataUrl);
+        if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
+      } else {
+        if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
+        if (
+          backDataUrl &&
+          (presetId === "final_signoff" || presetId === "style3d_target")
+        ) {
+          referenceDataUrls.push(backDataUrl);
+        }
+      }
+    }
+
+    const { group, storyCode, focusLabel, prompt, summary } =
+      buildApprovalPrompt(garment, presetId, revisionNote);
+
+    let generated;
+    try {
+      generated = await callCodexImageGeneration({
+        codexAuth,
+        prompt,
+        referenceDataUrls,
+      });
+    } catch (firstErr) {
+      if (firstErr?.statusCode === 401 && codexAuth.refresh) {
+        codexAuth = await resolvePiCodexOAuth({ forceRefresh: true });
+        if (!codexAuth?.access) throw firstErr;
+        generated = await callCodexImageGeneration({
+          codexAuth,
+          prompt,
+          referenceDataUrls,
+        });
+      } else {
+        throw firstErr;
+      }
+    }
+
+    const sha256 = createHash("sha256").update(generated.buffer).digest("hex");
+    const shortHash = sha256.slice(0, 10);
+    const createdAt = Date.now();
+    const safeId = `${createdAt}-${presetId}-${shortHash}`;
+    const filename = `${safeId}${generated.ext}`;
+
+    await mkdir(TMP_GENERATED_DIR, { recursive: true }).catch(() => {});
+    await writeFile(join(TMP_GENERATED_DIR, filename), generated.buffer).catch(
+      () => {},
+    );
+
+    const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
+
+    return res.status(200).json({
+      id: safeId,
+      group,
+      presetId,
+      storyCode,
+      focusLabel,
+      imageUrl: dataUrl,
+      mime: generated.mime,
+      bytes: generated.buffer.length,
+      model: generated.model,
+      authSource: "pi-openai-codex-oauth",
+      size: generated.size,
+      sha256,
+      latencyMs: generated.latencyMs,
+      revisedPrompt: generated.revisedPrompt,
+      promptSummary: summary,
+      status: "pending",
+      revisionNote,
+      createdAt,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}

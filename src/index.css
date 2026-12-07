@@ -1,0 +1,300 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f5f4f0;
+  --bg-dot: #d6d3c9;
+  --surface: #ffffff;
+  --surface-subtle: #efede6;
+  --ink: #111214;
+  --ink-muted: #56585e;
+  --border: #e1dfd6;
+  --border-strong: #c8c5b8;
+  --accent: #d9381e;
+  --accent-soft: #faeae7;
+  --pass: #0f7b4f;
+  --pass-soft: #e6f4ee;
+  --warn: #b4690e;
+  --warn-soft: #fbf2e3;
+
+  --font-display: "Instrument Sans", "Noto Sans SC", system-ui, sans-serif;
+  --font-body: "Instrument Sans", "Noto Sans SC", system-ui, sans-serif;
+
+  /* Strict 3-size body scale (hero/brand wordmark exempt) */
+  --text-heading: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
+
+  --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-node: 0 1px 2px rgba(17, 18, 20, 0.04), 0 14px 34px -14px rgba(17, 18, 20, 0.14);
+  --shadow-node-active: 0 2px 6px rgba(217, 56, 30, 0.08), 0 22px 48px -16px rgba(17, 18, 20, 0.22);
+  --shadow-float: 0 8px 32px -8px rgba(17, 18, 20, 0.16), 0 1px 2px rgba(17, 18, 20, 0.06);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-size: var(--text-body);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.atelier-heading {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.atelier-body {
+  font-size: var(--text-body);
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.atelier-sm {
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+/* Segmented Control from @ui-sdk/react */
+.ui-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.ui-segmented-indicator {
+  position: absolute;
+  top: var(--segmented-control-indicator-top, 3px);
+  left: var(--segmented-control-indicator-left, 3px);
+  width: var(--segmented-control-indicator-width, 0px);
+  height: var(--segmented-control-indicator-height, calc(100% - 6px));
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(17, 18, 20, 0.12);
+  transition:
+    transform 200ms var(--ease-atelier),
+    left 200ms var(--ease-atelier),
+    width 200ms var(--ease-atelier);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ui-segmented-item {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 160ms var(--ease-atelier);
+}
+
+.ui-segmented-item[data-checked],
+.ui-segmented-item[aria-checked="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ui-segmented-item:hover {
+  color: var(--ink);
+}
+
+/* Slider from @ui-sdk/react */
+.ui-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  user-select: none;
+}
+
+.ui-slider-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ui-slider-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.ui-slider-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--ink);
+  border-radius: 999px;
+}
+
+.ui-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 6px rgba(17, 18, 20, 0.18);
+  transform: translate(-50%, -50%);
+  transition:
+    transform 140ms var(--ease-atelier),
+    border-color 140ms var(--ease-atelier);
+}
+
+.ui-slider-thumb:hover,
+.ui-slider-thumb[data-dragging] {
+  transform: translate(-50%, -50%) scale(1.14);
+  border-color: var(--accent);
+}
+
+/* Canvas Node surface */
+.canvas-node {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-node);
+  transition:
+    border-color 180ms var(--ease-atelier),
+    box-shadow 180ms var(--ease-atelier);
+}
+
+.canvas-node[data-focused="true"] {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-node-active);
+}
+
+.canvas-node[data-passed="true"] {
+  border-color: rgba(15, 123, 79, 0.55);
+}
+
+.canvas-node[data-passed="true"][data-focused="true"] {
+  border-color: var(--pass);
+  box-shadow: 0 2px 8px rgba(15, 123, 79, 0.14), 0 22px 48px -16px rgba(17, 18, 20, 0.2);
+}
+
+/* Animated basting stitch edge */
+@keyframes basting-flow {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.basting-thread-active {
+  stroke-dasharray: 7 7;
+  animation: basting-flow 1.4s linear infinite;
+}
+
+/* AI Elements Shimmer */
+@keyframes atelier-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.ai-shimmer {
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--ink-muted) 0%,
+    var(--ink-muted) 38%,
+    var(--accent) 50%,
+    var(--ink-muted) 62%,
+    var(--ink-muted) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: atelier-shimmer 1.6s linear infinite;
+}
+
+/* Fabric cloth wave hover */
+@keyframes cloth-wave {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-8px);
+  }
+}
+
+.cloth-wave-animate {
+  animation: cloth-wave 3.6s ease-in-out infinite;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basting-thread-active,
+  .ai-shimmer,
+  .cloth-wave-animate {
+    animation: none;
+  }
+
+  .ui-segmented-indicator,
+  .ui-slider-thumb,
+  .canvas-node {
+    transition: none;
+  }
+}

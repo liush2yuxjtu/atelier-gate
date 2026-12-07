@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 350" fill="none" stroke="#171717" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-labelledby="title">
+  <title id="title">满烫钻露背挂脖短裙三视图</title>
+  <defs>
+    <pattern id="stones" width="7" height="7" patternUnits="userSpaceOnUse">
+      <rect x="1.6" y="1.6" width="2.1" height="2.1" fill="none" stroke="#5d5d5d" stroke-width=".7"/>
+    </pattern>
+  </defs>
+  <g>
+    <path fill="url(#stones)" d="M112 37 Q149 27 187 37 C192 65 196 88 213 113 C209 136 194 155 197 175 C200 199 227 225 228 255 Q229 279 225 304 Q150 308 75 304 Q71 278 72 254 C74 224 99 199 103 175 C105 154 92 137 87 113 C104 88 108 66 112 37 Z M119 47 Q150 39 180 47 C186 82 192 102 196 113 Q172 126 150 138 Q128 126 104 113 C108 102 113 82 119 47 Z" fill-rule="evenodd"/>
+    <path d="M91 114 Q115 126 150 140 Q185 126 209 114 M75 300 Q151 304 225 300" stroke-width="1.2"/>
+  </g>
+  <g transform="translate(300)">
+    <path fill="url(#stones)" d="M88 116 Q150 132 212 116 C208 139 195 155 197 175 C200 198 226 225 228 255 Q229 279 225 304 Q150 308 75 304 Q71 278 72 254 C74 224 100 198 103 175 C105 154 92 139 88 116 Z"/>
+    <path d="M87 114 C104 89 109 63 112 37 Q149 27 187 37 C191 63 196 89 213 114 M96 118 C111 91 115 62 119 47 Q150 39 180 47 C185 62 190 91 204 118" stroke-dasharray="4 4" stroke-width="1.25"/>
+    <path d="M90 120 Q150 136 210 120 M75 300 Q150 304 225 300" stroke-width="1.2"/>
+  </g>
+  <g transform="translate(600)">
+    <path fill="url(#stones)" d="M130 44 L138 40 C142 65 151 86 165 101 Q174 117 172 137 Q167 157 164 175 Q162 200 168 222 Q177 257 175 301 Q146 307 110 304 Q109 283 100 261 C86 228 103 211 113 187 C119 172 116 163 108 149 Q103 139 105 127 C118 111 127 75 130 44 Z"/>
+    <path fill="#fff" d="M130 45 Q129 86 109 124 L106 127 Q125 127 146 118 Q134 94 135 48 Z"/>
+    <path d="M135 49 Q133 78 143 102 M108 299 Q141 303 175 297" stroke-width="1.15"/>
+  </g>
+</svg>

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Changelog · Atelier Gate Releases v1 through v7</title>
+    <meta
+      name="description"
+      content="Complete version-by-version video changelog for Atelier Gate from v1 infinite canvas routing to v7 zero-text visual workbench."
+    />
+    <link rel="canonical" href="https://atelier-gate.vercel.app/changelog" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Changelog · Atelier Gate Releases v1 through v7" />
+    <meta
+      property="og:description"
+      content="Watch every recorded Atelier Gate release video from v1 to v7 with detailed per-version engineering changes."
+    />
+    <meta property="og:url" content="https://atelier-gate.vercel.app/changelog" />
+    <meta property="og:image" content="https://atelier-gate.vercel.app/posters/v7.jpg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header is-solid" id="site-header">
+      <div class="header-inner">
+        <a class="brand-wordmark" href="/" aria-label="Atelier Gate home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>Atelier Gate</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="/changelog" aria-current="page">Changelog</a>
+          <a href="/compare">Compare</a>
+          <a href="/blog">Blog</a>
+          <a href="/app" class="nav-launch">Open app</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="page-masthead">
+        <div class="container">
+          <h1>Release changelog</h1>
+          <p class="page-masthead-sub">
+            Every milestone from v1 to v7 recorded in live Playwright sessions
+            with verified end-to-end telemetry and downloadable MP4 demos.
+          </p>
+        </div>
+      </section>
+
+      <section class="section-band" style="padding-top: 0;">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>Recorded version history</h2>
+              <p>
+                Filter by release era or play each 1440×900 demo directly in the
+                browser.
+              </p>
+            </div>
+            <div
+              class="segmented-rail"
+              role="tablist"
+              aria-label="Filter changelog releases"
+              id="changelog-filter"
+            >
+              <button
+                type="button"
+                role="tab"
+                class="seg-item"
+                aria-selected="true"
+                data-filter="all"
+              >
+                All versions
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-item"
+                aria-selected="false"
+                data-filter="latest"
+              >
+                v7 latest
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-item"
+                aria-selected="false"
+                data-filter="mid"
+              >
+                v4 to v6
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-item"
+                aria-selected="false"
+                data-filter="early"
+              >
+                v1 to v3
+              </button>
+            </div>
+          </div>
+
+          <div class="release-list" id="release-list"></div>
+        </div>
+      </section>
+
+      <section class="closing-band">
+        <div class="container closing-inner">
+          <h2>Test the latest v7 build live.</h2>
+          <p>
+            Launch the hosted workspace to try all eight visual gates, DXF
+            uploads, and zero-context ZIP handoff export.
+          </p>
+          <a class="btn-primary btn-on-dark" href="/app">
+            Open live workspace
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4.5 11.5L11.5 4.5M11.5 4.5H5.5M11.5 4.5V10.5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span class="footer-brand">Atelier Gate</span>
+        <div class="footer-links">
+          <a class="footer-link" href="/">Home</a>
+          <a class="footer-link" href="/app">Workspace</a>
+          <a class="footer-link" href="/compare">Compare</a>
+          <a class="footer-link" href="/blog">Blog</a>
+          <a class="footer-link" href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/changelog.js" defer></script>
+  </body>
+</html>

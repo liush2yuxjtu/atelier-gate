@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 350" fill="none" stroke="#202020" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-labelledby="title">
+  <title id="title">Abella 炭灰色非对称披肩针织中长裙。正面、背面和推测侧面。</title>
+  <defs>
+    <path id="body-front" d="M76 68 Q76 51 87 45 L183 19 Q208 26 215 54 L219 70 L238 218 L225 221 L204 94 L183 99 Q182 125 187 138 Q206 176 203 200 L196 326 Q151 329 106 326 L100 201 Q97 180 113 143 Q120 125 119 100 L95 110 L75 222 L62 220 Z"/>
+    <path id="body-back" d="M81 74 L85 54 Q92 27 117 19 L213 45 Q224 52 224 68 L238 220 L225 222 L207 102 L181 110 Q180 125 187 143 Q203 179 200 202 L194 326 Q150 329 106 326 L100 200 Q97 179 113 138 Q118 124 118 99 L96 94 L75 221 L62 218 Z"/>
+  </defs>
+  <g>
+    <use href="#body-front"/>
+    <path d="M78 73 Q137 60 217 58 M78 120 Q95 119 111 108 Q155 91 219 71"/>
+    <path stroke-width="1" d="M78 116 Q96 116 109 105 Q156 87 217 68 M65 214 L75 216 M226 215 L237 212 M107 322 Q150 325 195 322"/>
+    <path stroke-width="1" d="M102 62 L101 109 M127 55 L125 101 M153 47 L150 92 M179 37 L174 84 M202 41 L200 76" opacity=".3"/>
+  </g>
+  <g transform="translate(300)">
+    <use href="#body-back"/>
+    <path d="M81 74 Q133 85 213 86 L225 83 M82 72 Q89 104 124 106 Q170 114 219 106"/>
+    <path stroke-width="1" d="M84 70 Q135 82 213 83 L223 80 M85 98 Q126 109 173 108 Q199 107 217 103 M64 212 L74 215 M227 215 L236 214 M107 322 Q150 325 193 322"/>
+    <path stroke-width="1" d="M103 51 L108 103 M131 42 L133 108 M158 47 L158 111 M184 55 L181 110 M205 62 L201 108" opacity=".3"/>
+  </g>
+  <g transform="translate(600)" stroke-dasharray="4 3" aria-label="侧面推测">
+    <path d="M116 60 Q126 35 145 28 Q167 37 179 55 L187 79 L185 97 Q188 120 176 146 Q184 161 186 179 Q188 197 184 213 L175 326 Q145 329 113 326 L109 212 Q107 190 117 170 Q126 151 124 140 Q118 125 118 110 Q104 106 105 88 Q104 78 116 60 Z"/>
+    <path d="M106 102 Q135 113 183 92"/>
+    <path d="M150 99 Q159 107 164 147 L176 216 Q164 220 153 219 L140 148 Q132 115 137 104"/>
+    <path stroke-width="1" d="M153 213 L174 210 M115 321 Q145 324 174 321"/>
+  </g>
+</svg>

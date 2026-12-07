@@ -1,0 +1,367 @@
+export type ProviderId = "luna-decisions";
+
+export type FixedPresetKind =
+  | "view_pair"
+  | "color_sampling"
+  | "silhouette_stage"
+  | "hem_occlusion"
+  | "sleeve_armhole"
+  | "strap_shoulder"
+  | "landmark_pins"
+  | "corset_shaping"
+  | "ruching_pleats"
+  | "fabric_drape"
+  | "surface_splicing"
+  | "closure_studio"
+  | "dxf_frame";
+
+export type ElementKind =
+  | "source_board"
+  | FixedPresetKind
+  | "image_approval"
+  | "ready_seal";
+
+export type ApprovalGroup =
+  | "missing_view"
+  | "composite_edit"
+  | "part_macro"
+  | "final_handoff";
+
+export type ApprovalPresetId =
+  // A: Missing view & de-occlusion (US-01..US-04)
+  | "missing_back"
+  | "unoccluded_front"
+  | "front_straighten"
+  | "sketch_to_real"
+  // B: Cross-edit composite preview (US-05..US-08)
+  | "fabric_silhouette"
+  | "sleeve_proportion"
+  | "length_slit"
+  | "neckline_strap_edit"
+  // C: High-craft key-part macro approval (US-09..US-12)
+  | "ruching_knot_macro"
+  | "corset_boning_macro"
+  | "lace_sheer_macro"
+  | "back_closure_macro"
+  // E: Final sign-off & 2D/3D handoff (US-17..US-20)
+  | "final_signoff"
+  | "style3d_target"
+  | "size_base_fit"
+  | "external_review_sheet";
+
+export interface ApprovalArtifact {
+  id: string;
+  group: ApprovalGroup;
+  presetId: ApprovalPresetId;
+  storyCode: string;
+  focusLabel: string;
+  imageUrl: string;
+  model: string;
+  authSource: string;
+  size: string;
+  sha256: string;
+  latencyMs: number;
+  revisedPrompt: string;
+  promptSummary: string;
+  status: "pending" | "approved" | "rejected";
+  revisionNote: string;
+  createdAt: number;
+  approvedAt?: number;
+}
+
+// 8 Empirically Converged Fixed Verification Gates (JEV + Luna 99.5% agreement on 36 CLO3D garments)
+export type GateKey =
+  | "views"
+  | "color"
+  | "fabric"
+  | "trim"
+  | "sleeve"
+  | "silhouette"
+  | "closure"
+  | "pattern";
+
+export type SilhouetteChoice = "bodycon" | "skimming" | "draped" | "architectural";
+export type LengthChoice =
+  | "crop"
+  | "waist"
+  | "hip"
+  | "tunic"
+  | "mini"
+  | "midi"
+  | "maxi"
+  | "high_slit";
+export type FabricChoice =
+  | "satin"
+  | "jersey"
+  | "rib_knit"
+  | "twill"
+  | "poplin"
+  | "denim"
+  | "lace_mesh"
+  | "chiffon"
+  | "heavy_knit"
+  | "french_terry";
+export type LiningChoice = "full_lined" | "half_lined" | "unlined_sheer";
+export type ClosureChoice =
+  | "pull_on"
+  | "invisible_zip"
+  | "side_zip"
+  | "front_half_zip"
+  | "front_full_zip"
+  | "button_placket"
+  | "lace_up"
+  | "open_tie";
+export type ClosureLocationChoice = "none" | "center_front" | "center_back" | "left_side";
+export type HardwareFinishChoice =
+  | "none"
+  | "dyed_to_match"
+  | "silver_metal"
+  | "matte_black"
+  | "antique_brass";
+export type NecklineChoice =
+  | "crew"
+  | "v_neck"
+  | "boat"
+  | "square"
+  | "sweetheart"
+  | "stand_collar"
+  | "polo_collar"
+  | "halter"
+  | "criss_cross"
+  | "cowl_off";
+export type EdgeFinishChoice =
+  | "clean_faced"
+  | "rib_binding"
+  | "lace_trim"
+  | "lettuce_ruffle"
+  | "ruched"
+  | "boned_seam"
+  | "piping_bound"
+  | "raw_fringe";
+export type SizeBaseChoice =
+  | "XS"
+  | "S"
+  | "M"
+  | "L"
+  | "XL"
+  | "F"
+  | "US 0"
+  | "US 4"
+  | "US 8"
+  | "M / US 10";
+export type AvatarStandardChoice = "mia_apose" | "cn_165_84a" | "us_4_std";
+export type SleeveChoice =
+  | "sleeveless"
+  | "cap_sleeve"
+  | "short_cap"
+  | "three_quarter"
+  | "wrist_long";
+export type SleeveCutChoice =
+  | "set_in"
+  | "drop_shoulder"
+  | "raglan"
+  | "bishop_puff"
+  | "bell_flare"
+  | "dolman";
+export type CuffFinishChoice =
+  | "straight_hem"
+  | "rib_cuff"
+  | "elastic_gather"
+  | "button_cuff"
+  | "slit_thumbhole";
+export type StrapChoice = "spaghetti" | "halter_tie" | "off_shoulder" | "strapless_grip";
+export type CorsetChoice = "none" | "front_twin" | "full_boned" | "cup_darts";
+export type RuchingChoice =
+  | "smooth"
+  | "side_gather"
+  | "center_drawstring"
+  | "elastic_shirred"
+  | "box_pleat"
+  | "accordion_pleat";
+export type RuchingZoneChoice = "center_bust" | "side_waist" | "shoulder_cap" | "all_over";
+export type HemOcclusionChoice =
+  | "visible_level"
+  | "visible_curved"
+  | "tucked_estimate"
+  | "split_asymmetric";
+export type HemFinishChoice =
+  | "twin_needle"
+  | "rib_band"
+  | "drawcord_hem"
+  | "blind_rolled";
+export type SurfaceSplicingChoice =
+  | "solid_uniform"
+  | "sheer_sleeves_opaque_body"
+  | "lace_yoke_trim"
+  | "contrast_collar_cuff"
+  | "chest_placed_graphic"
+  | "allover_placed_print";
+export type SurfaceFinishChoice = "matte" | "soft_sheen" | "glossy_satin" | "washed_vintage";
+export type ScopeTargetChoice = "top_only" | "dress_only" | "full_set" | "bottom_only";
+export type PinRole = "craft" | "splice" | "exclude" | "color";
+
+export interface LandmarkPin {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  side: "front" | "back";
+  gate: GateKey;
+  preset?: FixedPresetKind;
+  role?: PinRole;
+}
+
+export interface DxfSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface DxfPreviewData {
+  name: string;
+  segments: DxfSegment[];
+  entityCount: number;
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+export interface GarmentPackage {
+  id: string;
+  title: string;
+  subtitle: string;
+  frontImage: string;
+  backImage: string | null;
+  technicalSvg: string | null;
+  viewsConfirmed: boolean;
+  backNote: string;
+  silhouette: SilhouetteChoice | null;
+  garmentLength: LengthChoice;
+  easeLevel: number;
+  silhouetteConfirmed: boolean;
+  fabric: FabricChoice | null;
+  lining: LiningChoice;
+  drapeLevel: number;
+  stretchLevel: number;
+  fabricConfirmed: boolean;
+  closure: ClosureChoice | null;
+  closureConfirmed: boolean;
+  neckline: NecklineChoice | null;
+  edgeFinish: EdgeFinishChoice | null;
+  pins: LandmarkPin[];
+  trimConfirmed: boolean;
+  sizeBase: SizeBaseChoice | null;
+  dxfName: string | null;
+  dxfEntityCount: number;
+  dxfPreview: DxfPreviewData | null;
+  patternConfirmed: boolean;
+  // Converged JEV + LLM preset attributes (including 36-garment CLO3D appended buckets)
+  sleeveStyle: SleeveChoice;
+  armholeEase: number;
+  sleeveConfirmed: boolean;
+  strapStyle: StrapChoice;
+  corsetBoning: CorsetChoice;
+  ruchingStyle: RuchingChoice;
+  ruchingDensity: number;
+  baseColorHex: string;
+  baseColorName: string;
+  colorConfirmed: boolean;
+  hemOcclusion: HemOcclusionChoice;
+  surfaceSplicing: SurfaceSplicingChoice;
+  // Extended zero-text-input production specs
+  scopeTarget?: ScopeTargetChoice;
+  excludeLowerGarment?: boolean;
+  excludeAccessories?: boolean;
+  surfaceFinish?: SurfaceFinishChoice;
+  secondaryColorHex?: string | null;
+  secondaryColorName?: string | null;
+  gsmWeight?: number;
+  sheerOpacity?: number;
+  sleeveCut?: SleeveCutChoice;
+  cuffFinish?: CuffFinishChoice;
+  hemFinish?: HemFinishChoice;
+  ruchingZone?: RuchingZoneChoice;
+  closureLocation?: ClosureLocationChoice;
+  hardwareFinish?: HardwareFinishChoice;
+  avatarStandard?: AvatarStandardChoice;
+  garmentLengthCm?: number;
+  chestEaseCm?: number;
+  // Visual image-generation human approval state
+  humanApproved?: boolean;
+  approvalArtifact?: ApprovalArtifact | null;
+  approvalGallery?: ApprovalArtifact[];
+}
+
+export interface HandoffPackFileEntry {
+  path: string;
+  role: string;
+  label: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface HandoffPackReceipt {
+  packId: string;
+  garmentTitle: string;
+  imageCount: number;
+  zipUrl: string;
+  galleryUrl: string;
+  manifestUrl: string;
+  zipBytes: number;
+  files: HandoffPackFileEntry[];
+  createdAt: number;
+}
+
+export interface GateProbabilities {
+  views: number;
+  color: number;
+  fabric: number;
+  trim: number;
+  sleeve: number;
+  silhouette: number;
+  closure: number;
+  pattern: number;
+}
+
+export interface RouteCandidate {
+  preset: FixedPresetKind;
+  probability: number;
+}
+
+export interface EvaluationResponse {
+  provider: ProviderId;
+  model: string;
+  label: string;
+  endpoint?: string;
+  visionAttachedCount?: number;
+  costUsd?: number;
+  visualSignals?: {
+    hemOccluded: number;
+    sheerSplicing: number;
+  };
+  latencyMs: number;
+  usage: { input_tokens?: number; output_tokens?: number } | null;
+  gates: GateProbabilities;
+  overallReady: number;
+  clarityScore: number;
+  nextElement: Exclude<ElementKind, "source_board">;
+  nextElementConfidence: number;
+  nextElementProbs: Record<string, number>;
+  routedPreset: FixedPresetKind | null;
+  routedConfidence: number;
+  uncertainSplit: boolean;
+  topCandidates: RouteCandidate[];
+  intentPatch: Partial<GarmentPackage>;
+  intentMeta: { area: string; confidence: number; latencyMs: number } | null;
+  timestamp: number;
+}
+
+export interface CanvasNode {
+  id: string;
+  kind: ElementKind;
+  x: number;
+  y: number;
+  width: number;
+  gate?: GateKey;
+  spawnedBy?: ProviderId;
+  spawnedAt: number;
+}

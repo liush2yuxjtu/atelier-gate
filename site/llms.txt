@@ -1,0 +1,20 @@
+# Atelier Gate
+
+> Atelier Gate is a visual pre-drafting garment verification and zero-context handoff platform. It sits between raw designer reference photos and downstream 2D pattern drafting or 3D CAD simulation (CLO 3D, Style3D, Browzwear), resolving construction ambiguities across 8 empirically converged gates before drafting starts.
+
+## Scope and Non-Goals
+- Purpose: Eliminate pattern-maker guesswork from reference photos using 8 multimodal verification gates, 13 zero-text interactive cards (125 typed enum choices, 9 sliders, pixel RGB/Hex eyedropper, photo pins), client-side DXF inspection, and open ZIP handoff packaging.
+- Non-goals: Atelier Gate is NOT a 3D cloth simulator, NOT a 2D pattern-grading or AAMA/ASTM DXF editor, and NOT a BOM costing / factory ERP PLM suite.
+- Cloud vs. Local: All 8 multimodal verification gates (openai/gpt-6-luna-decisions), 13 zero-text cards, client-side DXF preview (LINE/LWPOLYLINE/POLYLINE up to 3,600 segments), and Zero-Context Handoff Pack ZIP exports run live at https://atelier-gate.vercel.app/app. Live AI visual approval image generation (16 manual ABCE presets) requires local execution with Pi Codex OAuth.
+
+## Empirical Benchmark
+- Dataset: 36 verified CLO 3D garments (252 clauses: 164 design-spec + 88 design-match audit).
+- Dual-engine gate convergence: 93.7% overall agreement and 99.5% high-confidence agreement between typesafe-ai/jev and openai/gpt-6-luna-decisions across 8 gates (views, color, fabric, trim, sleeve, silhouette, closure, pattern).
+- Handoff schema: ZeroContextGarmentHandoff/1.0 ZIP bundle containing SHA-256-indexed images/, plain-language bilingual WORKER_BRIEF.md, machine-readable manifest.json, and single-file offline gallery.html.
+
+## Key Pages
+- [Landing Page](https://atelier-gate.vercel.app/): Product overview, v7 video stage, and entry to workspace.
+- [Live Workspace App](https://atelier-gate.vercel.app/app): Interactive infinite-canvas garment verification studio.
+- [Release Changelog](https://atelier-gate.vercel.app/changelog): Recorded video changelog from v1 through v7.
+- [Competitor Comparison](https://atelier-gate.vercel.app/compare): Ground-truth comparison matrix vs. CLO 3D/CLO-SET, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer (formerly CALA).
+- [Comparison Blog](https://atelier-gate.vercel.app/blog): Empirical deep dive on closing the pre-drafting gap between fashion photos and 3D CAD.

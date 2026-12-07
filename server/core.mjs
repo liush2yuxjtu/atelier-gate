@@ -1,0 +1,1238 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, extname, join, normalize, resolve } from "node:path";
+
+export const LUNA_DECISIONS_URL = "https://ai-gateway.vercel.sh/v1/decisions";
+export const LUNA_MODEL = "openai/gpt-6-luna-decisions";
+export const CODEX_RESPONSES_URL =
+  "https://chatgpt.com/backend-api/codex/responses";
+export const CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token";
+export const CODEX_OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
+export const CODEX_IMAGE_MODEL = "gpt-6-luna";
+
+export const TMP_GENERATED_DIR = "/tmp/atelier-generated";
+export const TMP_HANDOFFS_DIR = "/tmp/atelier-handoffs";
+const TMP_CODEX_AUTH_CACHE = "/tmp/pi-codex-oauth-cache.json";
+let cachedCodexAuth = null;
+
+export const PROVIDER_MODELS = {
+  "luna-decisions": {
+    id: LUNA_MODEL,
+    label: "Luna Decisions",
+    vendor: "OpenAI GPT-6 Luna Decisions (Multimodal /v1/decisions)",
+  },
+};
+
+export const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+export function resolveGatewayKey() {
+  const key = process.env.AI_GATEWAY_API_KEY || "";
+  if (key && !key.startsWith("!")) return key;
+  return null;
+}
+
+export function setCors(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
+export async function readJsonBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    return req.body ? JSON.parse(req.body) : {};
+  }
+  return await new Promise((resolveBody, rejectBody) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 12 * 1024 * 1024) {
+        rejectBody(new Error("Request body too large"));
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolveBody(data ? JSON.parse(data) : {});
+      } catch {
+        rejectBody(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", rejectBody);
+  });
+}
+
+export async function resolveLocalImageBuffer(imagePath) {
+  if (typeof imagePath !== "string" || imagePath.length === 0) return null;
+  if (imagePath.startsWith("data:")) {
+    const match = imagePath.match(/^data:([^;]+);base64,(.+)$/);
+    if (!match) return null;
+    const mime = match[1];
+    const ext =
+      mime === "image/png"
+        ? ".png"
+        : mime === "image/webp"
+          ? ".webp"
+          : mime === "image/svg+xml"
+            ? ".svg"
+            : ".jpg";
+    return { buffer: Buffer.from(match[2], "base64"), mime, ext };
+  }
+  if (imagePath.startsWith("/api/generated/")) {
+    const filename = basename(imagePath.slice("/api/generated/".length));
+    if (!filename || !/^[a-zA-Z0-9._-]+\.(png|jpg|jpeg|webp)$/.test(filename)) {
+      return null;
+    }
+    try {
+      const buffer = await readFile(join(TMP_GENERATED_DIR, filename));
+      const ext = extname(filename).toLowerCase() || ".png";
+      const mime = MIME_TYPES[ext] || "image/png";
+      return { buffer, mime, ext };
+    } catch {
+      return null;
+    }
+  }
+  if (imagePath.startsWith("/samples/")) {
+    const safeRel = normalize(imagePath)
+      .replace(/^(\.\.[/\\])+/, "")
+      .replace(/^\/+/, "");
+    const candidates = [
+      join(resolve(process.cwd(), "public"), safeRel),
+      join(resolve(process.cwd(), "dist"), safeRel),
+    ];
+    for (const candidate of candidates) {
+      try {
+        const buffer = await readFile(candidate);
+        const ext = extname(candidate).toLowerCase() || ".jpg";
+        const mime = MIME_TYPES[ext] || "image/jpeg";
+        return { buffer, mime, ext };
+      } catch {
+        // try next
+      }
+    }
+  }
+  return null;
+}
+
+export async function resolveSampleImageDataUrl(imagePath) {
+  const resolved = await resolveLocalImageBuffer(imagePath);
+  if (!resolved || resolved.mime === "image/svg+xml") return null;
+  return `data:${resolved.mime};base64,${resolved.buffer.toString("base64")}`;
+}
+
+export function criteriaToChoices(criteriaObj) {
+  return Object.entries(criteriaObj).map(([value, description]) => ({
+    value,
+    description,
+  }));
+}
+
+export const FIXED_PRESET_ROUTING_CRITERIA = {
+  view_pair:
+    "Missing back photo, angled or occluded reference image, or separating excluded styling items (jeans, skirt, belt, hair, jewelry).",
+  color_sampling:
+    "Base garment RGB/Hex color sampling, washed/shadow brightness calibration, highlight exclusion, or solid base color fidelity.",
+  silhouette_stage:
+    "Bodice/torso ease, overall silhouette shape, waist looseness, garment length, or skirt slit height.",
+  hem_occlusion:
+    "Hem shape (level, curved, high-low, asymmetric) or resolving tucked-in and waistband-concealed hems obscured by trousers or skirts.",
+  sleeve_armhole:
+    "Sleeve type (set-in, drop-shoulder, raglan, bishop, sleeveless), sleeve length, cuff opening, armhole depth, or forearm clipping.",
+  strap_shoulder:
+    "Shoulder straps, off-shoulder slip, halter neck support, strapless stay-up tension, or shoulder seam slide.",
+  landmark_pins:
+    "Neckline shape (stand collar, boat, sweetheart, square, V-neck, U-scoop, cowl drape, criss-cross cutouts) or neckband binding.",
+  corset_shaping:
+    "Structured corset boning channels, bustier cup contour, rigid waist cinching, or princess-seam bust darts.",
+  ruching_pleats:
+    "Ruching gathers, center-front or side elastic shirring channels, box/accordion pleats, tie-gather knots, or draped fold density.",
+  fabric_drape:
+    "Base fabric class, weight, drape, stretch recovery, matte/sheen finish, or inner lining opacity.",
+  surface_splicing:
+    "Multi-fabric zoning or splicing (sheer mesh sleeves/yokes joined to opaque bodice), lace overlay zones, or placed floral/leopard prints.",
+  closure_studio:
+    "Garment entry and hardware: half-zipper, center/side invisible zipper, front placket/buttons, corset lace-up back, tie-back bow, rings, or pull-on.",
+  dxf_frame:
+    "Base avatar size chart (US 0 to M / US 10), Mia A-pose vs reference pose limits, DXF pattern upload, or 2D seam-length truing.",
+};
+
+export function buildIntentDecisionQuestions() {
+  return [
+    {
+      name: "route_preset",
+      type: "choice",
+      instructions:
+        "Route the designer message to the single best fixed Preset UI card from the 13 converged Atelier Gate buckets.",
+      choices: criteriaToChoices(FIXED_PRESET_ROUTING_CRITERIA),
+    },
+    {
+      name: "intent_area",
+      type: "choice",
+      instructions:
+        "Identify the primary garment design verification topic the designer message addresses.",
+      choices: criteriaToChoices({
+        views: "Adding, checking, or confirming front or back reference photos.",
+        color: "Sampling or locking base garment RGB/Hex color or brightness.",
+        silhouette: "Adjusting fit, ease, waist shaping, hem occlusion, length, or sleeves.",
+        fabric: "Specifying fabric handfeel, drape, stretch, lining, or sheer/print splicing.",
+        closure: "Specifying back opening, invisible zip, half-zip, lace-up corset, tie strap, or pull-on entry.",
+        trim: "Specifying neckline curve, collar, straps, ruching, pleats, lace edge, or hem finish.",
+        pattern: "Specifying DXF pattern pieces, base avatar size, or pattern alignment.",
+        approve: "Confirming everything looks right or asking to run a full final check.",
+      }),
+    },
+    {
+      name: "silhouette_value",
+      type: "choice",
+      instructions:
+        "If the designer message mentions a silhouette or fit preference, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        bodycon: "Tight, bodycon, sculpted, second-skin, or close-fitted silhouette.",
+        skimming: "Softly tailored, semi-fitted, skimming, or gently contoured silhouette.",
+        draped: "Flowing, fluid, draped, ruched, or bias-cut movement.",
+        architectural: "Structured, boned, crisp A-line, corset, or sculptural volume.",
+        unchanged: "Message does not specify silhouette or fit.",
+      }),
+    },
+    {
+      name: "fabric_value",
+      type: "choice",
+      instructions:
+        "If the designer message mentions a fabric type or drape feel, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        satin: "Liquid satin, silk charmeuse, glossy drape, or bias satin.",
+        jersey: "Soft stretch jersey, modal knit, slinky elastic knit.",
+        twill: "Structured woven twill, crisp cotton, boned corset fabric.",
+        lace_mesh: "Sheer mesh, floral lace overlay, tulle, or lace trim.",
+        heavy_knit: "Thick rib knit, heavy sweater knit, cozy structured jersey.",
+        unchanged: "Message does not specify fabric.",
+      }),
+    },
+    {
+      name: "closure_value",
+      type: "choice",
+      instructions:
+        "If the designer message specifies a garment closure or back construction, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        invisible_zip: "Center back or side invisible zipper.",
+        lace_up: "Corset lacing, eyelets, ribbon tie-up back.",
+        open_tie: "Open back with halter tie, knot strap, or draped tie.",
+        pull_on: "No zipper, elastic pull-on stretch entry.",
+        unchanged: "Message does not specify closure.",
+      }),
+    },
+    {
+      name: "neckline_value",
+      type: "choice",
+      instructions:
+        "If the designer message mentions a neckline shape, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        boat: "Boat neck, slash neck, or off-shoulder horizontal line.",
+        sweetheart: "Sweetheart, curved bustier, or bandeau neckline.",
+        square: "Soft square neck, corset square front.",
+        halter: "Halter neck, tie behind neck, or high draped collar.",
+        unchanged: "Message does not specify neckline.",
+      }),
+    },
+    {
+      name: "finish_value",
+      type: "choice",
+      instructions:
+        "If the designer message mentions an edge trim or surface detail, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        ruched: "Gathered ruching, tie-gather, or draped pleats.",
+        lace_trim: "Scalloped lace edge, embroidered lace trim, or sheer border.",
+        clean_faced: "Clean turned hem, invisible facing, minimal topstitch.",
+        boned_seam: "Exposed boning channels, corset seams, or structured piping.",
+        unchanged: "Message does not specify edge finish.",
+      }),
+    },
+    {
+      name: "size_value",
+      type: "choice",
+      instructions:
+        "If the designer message mentions a base fit size or avatar size, pick it; otherwise pick unchanged.",
+      choices: criteriaToChoices({
+        "US 0": "XS, US 0, or petite sample model size.",
+        "US 4": "S or US 4 sample size.",
+        "US 8": "Medium-small or US 8 size.",
+        "M / US 10": "Standard M, 40, or US 10 base block.",
+        unchanged: "Message does not specify size.",
+      }),
+    },
+  ];
+}
+
+export function buildEvaluationState(garment, message) {
+  return {
+    garment_title: garment.title || "Untitled Garment",
+    views_scope: {
+      has_front_photo: Boolean(garment.frontImage),
+      has_back_photo: Boolean(garment.backImage),
+      views_confirmed: Boolean(garment.viewsConfirmed),
+      scope_target: garment.scopeTarget || "top_only",
+      exclude_lower: garment.excludeLowerGarment !== false,
+      exclude_accessories: garment.excludeAccessories !== false,
+      back_note: garment.backNote || "none",
+    },
+    color_sampling: {
+      base_color_hex: garment.baseColorHex || "unspecified",
+      base_color_name: garment.baseColorName || "unspecified",
+      surface_finish: garment.surfaceFinish || "matte",
+      secondary_color_hex: garment.secondaryColorHex || "none",
+      confirmed: Boolean(garment.colorConfirmed),
+    },
+    fabric_splicing: {
+      chosen: garment.fabric || "unspecified",
+      surface_splicing: garment.surfaceSplicing || "solid_uniform",
+      drape_level: garment.drapeLevel ?? null,
+      stretch_level: garment.stretchLevel ?? null,
+      gsm_weight: garment.gsmWeight ?? 220,
+      sheer_opacity: garment.sheerOpacity ?? 0,
+      confirmed: Boolean(garment.fabricConfirmed),
+    },
+    neckline_strap: {
+      neckline: garment.neckline || "unspecified",
+      edge_finish: garment.edgeFinish || "unspecified",
+      strap_style: garment.strapStyle || "unspecified",
+      ruching_style: garment.ruchingStyle || "smooth",
+      ruching_zone: garment.ruchingZone || "side_waist",
+      pins_placed: Array.isArray(garment.pins) ? garment.pins.length : 0,
+      confirmed: Boolean(garment.trimConfirmed),
+    },
+    sleeve_shoulder: {
+      sleeve_style: garment.sleeveStyle || "unspecified",
+      sleeve_cut: garment.sleeveCut || "set_in",
+      cuff_finish: garment.cuffFinish || "straight_hem",
+      armhole_ease: garment.armholeEase ?? null,
+      confirmed: Boolean(garment.sleeveConfirmed),
+    },
+    torso_hem: {
+      chosen: garment.silhouette || "unspecified",
+      garment_length: garment.garmentLength || "hip",
+      hem_occlusion: garment.hemOcclusion || "visible_level",
+      hem_finish: garment.hemFinish || "twin_needle",
+      ease_level: garment.easeLevel ?? null,
+      confirmed: Boolean(garment.silhouetteConfirmed),
+    },
+    closure_hardware: {
+      chosen: garment.closure || "unspecified",
+      closure_location: garment.closureLocation || "none",
+      hardware_finish: garment.hardwareFinish || "none",
+      confirmed: Boolean(garment.closureConfirmed),
+    },
+    pattern_avatar: {
+      size_base: garment.sizeBase || "unspecified",
+      avatar_standard: garment.avatarStandard || "mia_apose",
+      garment_length_cm: garment.garmentLengthCm ?? null,
+      chest_ease_cm: garment.chestEaseCm ?? null,
+      has_dxf: Boolean(garment.dxfName),
+      dxf_entities: garment.dxfEntityCount || 0,
+      confirmed: Boolean(garment.patternConfirmed),
+    },
+    designer_latest_message: message || "none",
+  };
+}
+
+export function buildEvaluationDecisionQuestions() {
+  return [
+    {
+      name: "gate_views",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if views_scope.has_front_photo is true, views_scope.has_back_photo is true, AND views_scope.views_confirmed is true.",
+    },
+    {
+      name: "gate_color",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if color_sampling.base_color_hex is specified (not unspecified) AND color_sampling.confirmed is true.",
+    },
+    {
+      name: "gate_fabric",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if fabric_splicing.chosen is specified (not unspecified) AND fabric_splicing.confirmed is true.",
+    },
+    {
+      name: "gate_trim",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if neckline_strap.neckline is not unspecified, neckline_strap.edge_finish is not unspecified, AND neckline_strap.confirmed is true.",
+    },
+    {
+      name: "gate_sleeve",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if sleeve_shoulder.sleeve_style is specified (not unspecified), sleeve_shoulder.armhole_ease is provided, AND sleeve_shoulder.confirmed is true.",
+    },
+    {
+      name: "gate_silhouette",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if torso_hem.chosen is specified (not unspecified) AND torso_hem.confirmed is true.",
+    },
+    {
+      name: "gate_closure",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if closure_hardware.chosen is specified (not unspecified) AND closure_hardware.confirmed is true.",
+    },
+    {
+      name: "gate_pattern",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if pattern_avatar.size_base is specified (not unspecified) AND pattern_avatar.confirmed is true.",
+    },
+    {
+      name: "overall_ready",
+      type: "predicate",
+      instructions:
+        "Return true ONLY if ALL EIGHT gate sections (views_scope, color_sampling, fabric_splicing, neckline_strap, sleeve_shoulder, torso_hem, closure_hardware, pattern_avatar) are specified and confirmed.",
+    },
+    {
+      name: "visual_hem_occluded",
+      type: "predicate",
+      instructions:
+        "Inspect the attached reference photo(s): is the garment's bottom hem tucked into or concealed by trousers, a skirt, or a waistband?",
+    },
+    {
+      name: "visual_sheer_splicing",
+      type: "predicate",
+      instructions:
+        "Inspect the attached reference photo(s): does this garment combine sheer mesh/lace zones with opaque fabric panels or placed surface prints?",
+    },
+    {
+      name: "clarity_score",
+      type: "score",
+      instructions:
+        "Rate overall designer intake completeness across the eight converged verification gates from 0 (incomplete) to 4 (all eight gates confirmed and pattern-ready).",
+      levels: [
+        { label: "0_incomplete" },
+        { label: "1_early_draft" },
+        { label: "2_half_verified" },
+        { label: "3_nearly_ready" },
+        { label: "4_pattern_ready" },
+      ],
+    },
+    {
+      name: "next_element",
+      type: "choice",
+      instructions:
+        "Select the single highest-priority pre-saved interactive UI card to spawn on the infinite canvas next based on the first unconfirmed gate. If all eight gates are confirmed, choose ready_seal.",
+      choices: criteriaToChoices({
+        view_pair: "Front or back reference view is missing or views_scope.views_confirmed is false.",
+        color_sampling: "Views are confirmed, and color_sampling.confirmed is false.",
+        fabric_drape: "fabric_splicing.confirmed is false.",
+        landmark_pins: "neckline_strap.confirmed is false.",
+        sleeve_armhole: "sleeve_shoulder.confirmed is false.",
+        silhouette_stage: "torso_hem.confirmed is false.",
+        closure_studio: "closure_hardware.confirmed is false.",
+        dxf_frame: "pattern_avatar.confirmed is false.",
+        ready_seal: "All eight gates are confirmed and ready to issue the Pattern-Ready Atelier Seal.",
+      }),
+    },
+  ];
+}
+
+export async function callLunaDecisions({
+  promptText,
+  imageDataUrls = [],
+  questions,
+  apiKey,
+}) {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 35_000);
+  try {
+    const content = [{ type: "input_text", text: promptText }];
+    for (const url of imageDataUrls) {
+      if (typeof url === "string" && url.startsWith("data:image/")) {
+        content.push({ type: "input_image", image_url: url });
+      }
+    }
+
+    const response = await fetch(LUNA_DECISIONS_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: LUNA_MODEL,
+        input: [{ role: "user", content }],
+        questions,
+      }),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { raw: text };
+    }
+    if (!response.ok) {
+      throw new Error(
+        `Luna Decisions (${LUNA_MODEL}) HTTP ${response.status}: ${payload?.error?.message || payload?.message || text.slice(0, 240)}`,
+      );
+    }
+
+    const answersMap = {};
+    if (Array.isArray(payload.answers)) {
+      for (const a of payload.answers) {
+        if (a && a.name) answersMap[a.name] = a;
+      }
+    }
+    const gwMeta = payload?.provider_metadata?.gateway || {};
+    return {
+      latencyMs: Date.now() - startedAt,
+      model: payload.model || LUNA_MODEL,
+      answers: answersMap,
+      usage: payload.usage || null,
+      costUsd: Number(gwMeta.cost || 0),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function evaluateDeterministicFallback(garment, visionCount) {
+  const gates = {
+    views:
+      Boolean(garment.frontImage) &&
+      Boolean(garment.backImage) &&
+      Boolean(garment.viewsConfirmed)
+        ? 0.99
+        : Boolean(garment.frontImage)
+          ? 0.35
+          : 0.02,
+    color:
+      Boolean(garment.baseColorHex) && Boolean(garment.colorConfirmed)
+        ? 0.99
+        : 0.12,
+    fabric:
+      Boolean(garment.fabric) && Boolean(garment.fabricConfirmed) ? 0.99 : 0.12,
+    trim:
+      Boolean(garment.neckline) &&
+      Boolean(garment.edgeFinish) &&
+      Boolean(garment.trimConfirmed)
+        ? 0.99
+        : 0.15,
+    sleeve:
+      Boolean(garment.sleeveStyle) &&
+      garment.armholeEase != null &&
+      Boolean(garment.sleeveConfirmed)
+        ? 0.99
+        : 0.15,
+    silhouette:
+      Boolean(garment.silhouette) && Boolean(garment.silhouetteConfirmed)
+        ? 0.99
+        : 0.15,
+    closure:
+      Boolean(garment.closure) && Boolean(garment.closureConfirmed)
+        ? 0.99
+        : 0.12,
+    pattern:
+      Boolean(garment.sizeBase) && Boolean(garment.patternConfirmed)
+        ? 0.99
+        : 0.12,
+  };
+  const passed = Object.values(gates).filter((v) => v >= 0.85).length;
+  const order = [
+    ["views", "view_pair"],
+    ["color", "color_sampling"],
+    ["fabric", "fabric_drape"],
+    ["trim", "landmark_pins"],
+    ["sleeve", "sleeve_armhole"],
+    ["silhouette", "silhouette_stage"],
+    ["closure", "closure_studio"],
+    ["pattern", "dxf_frame"],
+  ];
+  const nextEntry = order.find(([k]) => gates[k] < 0.85);
+  return {
+    provider: "luna-decisions",
+    model: "atelier-deterministic-fallback",
+    label: "Atelier Gate Rules",
+    endpoint: "local/fallback",
+    visionAttachedCount: visionCount,
+    costUsd: 0,
+    visualSignals: {
+      hemOccluded: garment.hemOcclusion === "tucked_estimate" ? 0.88 : 0.12,
+      sheerSplicing:
+        garment.surfaceSplicing && garment.surfaceSplicing !== "solid_uniform"
+          ? 0.9
+          : 0.12,
+    },
+    latencyMs: 8,
+    usage: null,
+    gates,
+    overallReady: passed === 8 ? 0.99 : Number((passed / 8) * 0.65),
+    clarityScore: Math.round((passed / 8) * 4),
+    nextElement: nextEntry ? nextEntry[1] : "ready_seal",
+    nextElementConfidence: 0.94,
+    nextElementProbs: {},
+    routedPreset: null,
+    routedConfidence: 0,
+    uncertainSplit: false,
+    topCandidates: [],
+    intentPatch: {},
+    intentMeta: null,
+    timestamp: Date.now(),
+  };
+}
+
+export function decodeJwtAccountId(accessToken) {
+  try {
+    const parts = String(accessToken || "").split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8"),
+    );
+    return (
+      payload?.["https://api.openai.com/auth"]?.chatgpt_account_id || null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function readEnvCodexOAuth() {
+  const rawJson = (process.env.PI_CODEX_OAUTH_JSON || "").trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      const cred = parsed?.["openai-codex"] || parsed;
+      if (cred && typeof cred.access === "string" && cred.access.length > 0) {
+        return {
+          type: cred.type || "oauth",
+          access: cred.access,
+          refresh: typeof cred.refresh === "string" ? cred.refresh : "",
+          expires: typeof cred.expires === "number" ? cred.expires : 0,
+          accountId:
+            cred.accountId || decodeJwtAccountId(cred.access) || "",
+        };
+      }
+    } catch {
+      // ignore malformed JSON env var
+    }
+  }
+
+  const access = (process.env.PI_CODEX_ACCESS_TOKEN || "").trim();
+  if (access) {
+    const expiresRaw = Number(process.env.PI_CODEX_EXPIRES || 0);
+    return {
+      type: "oauth",
+      access,
+      refresh: (process.env.PI_CODEX_REFRESH_TOKEN || "").trim(),
+      expires: Number.isFinite(expiresRaw) ? expiresRaw : 0,
+      accountId:
+        (process.env.PI_CODEX_ACCOUNT_ID || "").trim() ||
+        decodeJwtAccountId(access) ||
+        "",
+    };
+  }
+
+  return null;
+}
+
+export async function resolvePiCodexOAuth({ forceRefresh = false } = {}) {
+  let cred = cachedCodexAuth;
+  if (!cred) {
+    try {
+      const disk = JSON.parse(await readFile(TMP_CODEX_AUTH_CACHE, "utf8"));
+      if (disk && typeof disk.access === "string" && disk.access.length > 0) {
+        cred = disk;
+      }
+    } catch {
+      // ignore missing cache
+    }
+  }
+
+  const envCred = readEnvCodexOAuth();
+  if (!cred) {
+    cred = envCred;
+  } else if (
+    envCred &&
+    typeof envCred.expires === "number" &&
+    envCred.expires > (cred.expires || 0)
+  ) {
+    cred = envCred;
+  }
+
+  if (!cred || typeof cred.access !== "string" || cred.access.length === 0) {
+    return null;
+  }
+
+  const needsRefresh =
+    forceRefresh ||
+    (typeof cred.expires === "number" &&
+      cred.expires > 0 &&
+      Date.now() >= cred.expires - 60_000);
+
+  if (needsRefresh && typeof cred.refresh === "string" && cred.refresh.length > 0) {
+    try {
+      const tokenRes = await fetch(CODEX_TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: CODEX_OAUTH_CLIENT_ID,
+          refresh_token: cred.refresh,
+        }),
+      });
+      if (tokenRes.ok) {
+        const json = await tokenRes.json();
+        if (json?.access_token && typeof json?.expires_in === "number") {
+          const nextAccountId =
+            decodeJwtAccountId(json.access_token) || cred.accountId || "";
+          const refreshed = {
+            ...cred,
+            access: json.access_token,
+            refresh: json.refresh_token || cred.refresh,
+            expires: Date.now() + json.expires_in * 1000,
+            accountId: nextAccountId,
+          };
+          cachedCodexAuth = refreshed;
+          await writeFile(
+            TMP_CODEX_AUTH_CACHE,
+            JSON.stringify(refreshed),
+            { mode: 0o600 },
+          ).catch(() => {});
+          return refreshed;
+        }
+      }
+    } catch {
+      // fall back to existing access token if refresh network fails
+    }
+  }
+
+  const normalized = {
+    ...cred,
+    accountId: cred.accountId || decodeJwtAccountId(cred.access) || "",
+  };
+  cachedCodexAuth = normalized;
+  return normalized;
+}
+
+export const APPROVAL_PRESETS = {
+  // A: Missing view & de-occlusion (US-01..US-04)
+  missing_back: {
+    group: "missing_view",
+    storyCode: "US-01",
+    label: "补齐同款背面图",
+    framing:
+      "Clean studio BACK-VIEW photograph of the exact same garment shown in the reference front photo. Keep identical garment category, color, fabric texture, silhouette, hem length, sleeve cut, and hem finish while clearly revealing the back neckline depth, shoulder anchoring, and back closure construction.",
+  },
+  unoccluded_front: {
+    group: "missing_view",
+    storyCode: "US-02",
+    label: "无遮挡标准正视图",
+    framing:
+      "Clean front-facing studio approval photograph with hair neatly tied up behind the head and arms relaxed slightly away from the torso so the entire neckline curve, shoulder straps, armholes, waist shaping, and side seams are 100% unobstructed.",
+  },
+  front_straighten: {
+    group: "missing_view",
+    storyCode: "US-03",
+    label: "斜拍转正面平视定版",
+    framing:
+      "Straight-on, eye-level front symmetrical studio photograph transforming the angled reference pose into a neutral balanced front stance so left-right symmetry, hem balance, and garment proportions are unmistakably clear.",
+  },
+  sketch_to_real: {
+    group: "missing_view",
+    storyCode: "US-04",
+    label: "线稿渲染真实面料图",
+    framing:
+      "Photorealistic couture studio photograph translating the garment silhouette and construction seams into real tactile fabric on a neutral fashion model with natural gravity drape and realistic seam shading.",
+  },
+
+  // B: Local edit & cross-part composite preview (US-05..US-08)
+  fabric_silhouette: {
+    group: "composite_edit",
+    storyCode: "US-05",
+    label: "换料与廓形总览",
+    framing:
+      "Full-length front studio approval photograph combining the updated fabric handfeel, specular sheen, drape gravity, lining opacity, and overall silhouette fit while preserving the garment's core identity.",
+  },
+  sleeve_proportion: {
+    group: "composite_edit",
+    storyCode: "US-06",
+    label: "袖长与袖口比例",
+    framing:
+      "Three-quarter studio approval view with arms softly lowered to clearly show the updated sleeve length, armhole ease, forearm fit, and clean cuff finish without bunching.",
+  },
+  length_slit: {
+    group: "composite_edit",
+    storyCode: "US-07",
+    label: "裙长与开衩重心",
+    framing:
+      "Full-length studio standing photograph emphasizing the updated garment length, hem flare, and leg slit height and placement in natural movement balance.",
+  },
+  neckline_strap_edit: {
+    group: "composite_edit",
+    storyCode: "US-08",
+    label: "改领与肩带支撑",
+    framing:
+      "Waist-up front studio approval photograph emphasizing the updated neckline geometry, upper bodice support line, and shoulder strap or off-shoulder/halter anchor placement.",
+  },
+
+  // C: High-craft key-part macro approval (US-09..US-12)
+  ruching_knot_macro: {
+    group: "part_macro",
+    storyCode: "US-09",
+    label: "腰侧抽褶结饰特写",
+    framing:
+      "Crisp mid-torso studio close-up magnifying the waist ruching folds, side-knot gather drape, elastic shirring or accordion pleat rhythm, and fabric recovery tension.",
+  },
+  corset_boning_macro: {
+    group: "part_macro",
+    storyCode: "US-10",
+    label: "鱼骨与胸杯省道特写",
+    framing:
+      "Crisp bodice studio close-up magnifying structured corset boning seam channels, princess bust darts, cup contour shaping, and smooth waist cinching without horizontal drag.",
+  },
+  lace_sheer_macro: {
+    group: "part_macro",
+    storyCode: "US-11",
+    label: "蕾丝花边与网纱透度特写",
+    framing:
+      "Crisp upper-bodice studio close-up magnifying scalloped lace edge trim placement, sheer mesh overlay transparency, and clean inner lining edge alignment.",
+  },
+  back_closure_macro: {
+    group: "part_macro",
+    storyCode: "US-12",
+    label: "后背绑带与拉链特写",
+    framing:
+      "Crisp back-torso studio close-up magnifying the center-back closure construction: invisible zipper seam flatness, corset eyelet ribbon lacing rhythm, tie-back knot anchoring, or seamless pull-on back.",
+  },
+
+  // E: Final sign-off & 2D/3D handoff (US-17..US-20)
+  final_signoff: {
+    group: "final_handoff",
+    storyCode: "US-17",
+    label: "定稿总图人工签核",
+    framing:
+      "Definitive full-length couture studio approval photograph synthesizing every confirmed garment attribute into one crisp final sign-off reference ready for 2D pattern drafting.",
+  },
+  style3d_target: {
+    group: "final_handoff",
+    storyCode: "US-18",
+    label: "3D仿真纯白靶标图",
+    framing:
+      "Ultra-clean pure-white seamless studio backdrop, neutral standing A-pose, hair neatly tied away, zero props and zero cast shadows, engineered as a golden target reference for Style3D 3D garment comparison.",
+  },
+  size_base_fit: {
+    group: "final_handoff",
+    storyCode: "US-19",
+    label: "按选定基码体型试穿",
+    framing:
+      "Full-length front studio fit-check photograph accurately reflecting the selected base avatar size proportions, waist ease, hip balance, and overall garment drape on that specific size.",
+  },
+  external_review_sheet: {
+    group: "final_handoff",
+    storyCode: "US-20",
+    label: "外部审稿定版图",
+    framing:
+      "Editorial gallery-grade full-length studio approval photograph with crisp fabric texture and clear construction lines suitable for buyer or client visual sign-off.",
+  },
+};
+
+export const LEGACY_FOCUS_TO_PRESET = {
+  full_garment: "final_signoff",
+  neckline_strap: "neckline_strap_edit",
+  sleeve_ruching: "ruching_knot_macro",
+  back_closure: "back_closure_macro",
+};
+
+const QUALITATIVE_MAP = {
+  scopeTarget: {
+    top_only:
+      "UPPER-BODY TOP ONLY — strictly preserve the exact top category and hip/upper-thigh hem length shown in the front reference; NEVER lengthen a top into a dress or one-piece skirt",
+    dress_only:
+      "ONE-PIECE DRESS ONLY — preserve the dress silhouette and exclude coats or outerwear",
+    full_set:
+      "FULL COORDINATED SET — matching upper and lower garments together",
+    bottom_only:
+      "LOWER-BODY GARMENT ONLY — trousers or skirt as the sole target piece",
+  },
+  silhouette: {
+    bodycon: "close-fitted bodycon sculpted silhouette",
+    skimming: "softly tailored skimming silhouette",
+    draped: "fluid draped silhouette with gentle movement",
+    architectural: "structured architectural tailored silhouette",
+  },
+  length: {
+    crop: "cropped waist-above top length",
+    waist: "regular waist-length top",
+    hip: "standard hip-covering top length",
+    tunic: "relaxed mid-thigh tunic top length",
+    mini: "mini length above mid-thigh",
+    midi: "midi length below the knee",
+    maxi: "floor-skimming maxi length",
+    high_slit: "maxi length with a clean high leg slit",
+  },
+  fabric: {
+    satin: "liquid silk satin with soft specular drape",
+    jersey: "soft stretch jersey knit with smooth recovery",
+    rib_knit: "textured ribbed knit fabric",
+    twill: "crisp structured woven cotton twill",
+    poplin: "crisp woven cotton poplin shirting",
+    denim: "structured woven denim",
+    lace_mesh: "delicate floral lace and sheer stretch mesh",
+    chiffon: "airy lightweight sheer chiffon",
+    heavy_knit: "substantial textured sweater rib knit",
+    french_terry: "soft structured French terry fleece",
+  },
+  lining: {
+    full_lined: "fully lined opaque interior",
+    half_lined: "half-lined bodice with airy lower drape",
+    unlined_sheer: "single-layer unlined construction",
+  },
+  closure: {
+    invisible_zip: "clean center-back invisible zipper closure",
+    side_zip: "clean left side-seam invisible zipper closure",
+    front_half_zip: "center-front half-zip placket",
+    front_full_zip: "full center-front zipper placket",
+    button_placket: "clean front button placket",
+    lace_up: "corset eyelet ribbon lace-up back closure",
+    open_tie: "open back with knotted tie straps",
+    pull_on: "seamless pull-on back with no exposed hardware",
+  },
+  neckline: {
+    crew: "classic round crew neckline",
+    v_neck: "clean V-neckline",
+    boat: "wide horizontal boat neckline",
+    sweetheart: "curved sweetheart neckline",
+    square: "clean soft square neckline",
+    stand_collar: "structured stand mock collar",
+    polo_collar: "turn-down polo shirt collar",
+    halter: "halter neckline tied cleanly at the back neck",
+    criss_cross: "criss-cross wrapped neckline",
+    cowl_off: "soft draped cowl or off-shoulder neckline",
+  },
+  edgeFinish: {
+    ruched: "gathered ruching and knot drape trim",
+    lace_trim: "delicate scalloped lace border trim",
+    lettuce_ruffle: "delicate lettuce-edge ruffled hem trim",
+    rib_binding: "clean ribbed knit neckline binding",
+    clean_faced: "clean invisible faced edge with minimal stitching",
+    boned_seam: "structured visible boning seam channels",
+    piping_bound: "contrast or self-fabric piped edge finish",
+    raw_fringe: "textured raw frayed edge finish",
+  },
+  sleeve: {
+    sleeveless: "sleeveless clean-finished armhole",
+    cap_sleeve: "short cap sleeves covering shoulder edge",
+    short_cap: "relaxed short sleeves",
+    three_quarter: "three-quarter sleeves",
+    wrist_long: "long wrist-length sleeves",
+  },
+  strap: {
+    spaghetti: "slender spaghetti shoulder straps",
+    halter_tie: "halter tie neck straps",
+    off_shoulder: "off-shoulder draped band",
+    strapless_grip: "clean strapless sculpted upper edge",
+  },
+  corset: {
+    none: "soft unboned bodice",
+    front_twin: "subtle twin front boning channels",
+    full_boned: "structured full corset boning channels",
+    cup_darts: "sculpted contoured bust cup darts",
+  },
+  ruching: {
+    smooth: "smooth flat surface without gathers",
+    side_gather: "focused side-waist gathered ruching folds",
+    center_drawstring: "center-front drawstring gathered ruching",
+    elastic_shirred: "fine elastic shirred channel gathers",
+    box_pleat: "crisp box pleated folds",
+    accordion_pleat: "crisp accordion pleated folds",
+  },
+};
+
+export function buildApprovalPrompt(garment, presetId, revisionNote) {
+  const preset =
+    APPROVAL_PRESETS[presetId] || APPROVAL_PRESETS.final_signoff;
+  const backdrop =
+    presetId === "style3d_target"
+      ? "Lighting and backdrop: pure seamless white studio backdrop (#ffffff), flat neutral shadowless lighting, hair neatly pinned up, zero props. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks."
+      : "Lighting and backdrop: clean warm alabaster couture studio backdrop, even diffused editorial lighting showing true fabric texture and construction seams. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks.";
+
+  const silhouetteReady = garment.silhouetteConfirmed !== false;
+  const fabricReady = garment.fabricConfirmed !== false;
+  const trimReady = garment.trimConfirmed !== false;
+  const sleeveReady = garment.sleeveConfirmed !== false;
+  const closureReady = garment.closureConfirmed !== false;
+  const scopeTarget = garment.scopeTarget || null;
+  const excludeLower = garment.excludeLowerGarment !== false;
+  const excludeAccessories = garment.excludeAccessories !== false;
+
+  const framingNote =
+    scopeTarget === "top_only" &&
+    (presetId === "missing_back" ||
+      presetId === "unoccluded_front" ||
+      presetId === "front_straighten" ||
+      presetId === "final_signoff" ||
+      presetId === "style3d_target")
+      ? excludeLower
+        ? "Framing for TOP ONLY: frame cleanly from head/shoulders to mid-thigh just below the top's true hem (or pair with an unobtrusive neutral fitted studio under-layer if full figure is shown) so the top hem silhouette is unmistakable and clearly a separate upper-body top, NEVER a bare-leg dress."
+        : "Framing for TOP ONLY: strictly preserve the exact top hem length and proportions shown in the front reference; NEVER lengthen the top into a dress."
+      : null;
+
+  const parts = [
+    preset.framing,
+    `Garment: ${garment.title || "Atelier Garment"}.`,
+    scopeTarget && QUALITATIVE_MAP.scopeTarget[scopeTarget]
+      ? `Target scope: ${QUALITATIVE_MAP.scopeTarget[scopeTarget]}.`
+      : null,
+    framingNote,
+    excludeAccessories
+      ? "Styling exclusion: remove all jewelry, necklaces, earrings, handbags, hats, and props; tie hair neatly up or away so neckline and shoulders are 100% unobstructed."
+      : null,
+    silhouetteReady && garment.silhouette
+      ? `Silhouette: ${QUALITATIVE_MAP.silhouette[garment.silhouette] || garment.silhouette}.`
+      : null,
+    silhouetteReady && garment.garmentLength
+      ? `Length: ${QUALITATIVE_MAP.length[garment.garmentLength] || garment.garmentLength}.`
+      : null,
+    fabricReady && garment.fabric
+      ? `Fabric: ${QUALITATIVE_MAP.fabric[garment.fabric] || garment.fabric}.`
+      : null,
+    fabricReady && garment.lining
+      ? `Lining: ${QUALITATIVE_MAP.lining[garment.lining] || garment.lining}.`
+      : null,
+    trimReady && garment.neckline
+      ? `Neckline: ${QUALITATIVE_MAP.neckline[garment.neckline] || garment.neckline}.`
+      : null,
+    sleeveReady && garment.sleeveStyle
+      ? `Sleeves: ${QUALITATIVE_MAP.sleeve[garment.sleeveStyle] || garment.sleeveStyle}.`
+      : null,
+    sleeveReady && garment.strapStyle && garment.sleeveStyle === "sleeveless"
+      ? `Shoulder/Straps: ${QUALITATIVE_MAP.strap[garment.strapStyle] || garment.strapStyle}.`
+      : null,
+    silhouetteReady && garment.corsetBoning && garment.corsetBoning !== "none"
+      ? `Bodice structure: ${QUALITATIVE_MAP.corset[garment.corsetBoning] || garment.corsetBoning}.`
+      : null,
+    trimReady && garment.ruchingStyle
+      ? `Surface folds: ${QUALITATIVE_MAP.ruching[garment.ruchingStyle] || garment.ruchingStyle}.`
+      : null,
+    trimReady && garment.edgeFinish
+      ? `Edge finish: ${QUALITATIVE_MAP.edgeFinish[garment.edgeFinish] || garment.edgeFinish}.`
+      : null,
+    closureReady && garment.closure
+      ? `Back closure: ${QUALITATIVE_MAP.closure[garment.closure] || garment.closure}.`
+      : null,
+    presetId === "size_base_fit" && garment.sizeBase
+      ? `Base fit model body proportion: ${garment.sizeBase} standard couture fit form.`
+      : null,
+    revisionNote && revisionNote.trim().length > 0
+      ? `Designer revision request to apply clearly: ${revisionNote.trim()}.`
+      : null,
+    backdrop,
+  ].filter(Boolean);
+  return {
+    group: preset.group,
+    storyCode: preset.storyCode,
+    focusLabel: preset.label,
+    prompt: parts.join(" "),
+    summary: [
+      `${preset.storyCode} ${preset.label}`,
+      scopeTarget === "top_only"
+        ? "仅上衣"
+        : scopeTarget === "dress_only"
+          ? "连衣裙"
+          : scopeTarget === "full_set"
+            ? "整套"
+            : scopeTarget === "bottom_only"
+              ? "仅下装"
+              : null,
+      silhouetteReady && garment.silhouette ? garment.silhouette : null,
+      fabricReady && garment.fabric ? garment.fabric : null,
+      closureReady && garment.closure ? garment.closure : null,
+      revisionNote?.trim() ? `修订：${revisionNote.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
+
+function detectImageMime(buffer, declaredFormat) {
+  if (buffer.length >= 4) {
+    if (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    ) {
+      return { mime: "image/png", ext: ".png" };
+    }
+    if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+      return { mime: "image/jpeg", ext: ".jpg" };
+    }
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    ) {
+      return { mime: "image/webp", ext: ".webp" };
+    }
+  }
+  const fmt = String(declaredFormat || "").toLowerCase();
+  if (fmt === "jpeg" || fmt === "jpg") return { mime: "image/jpeg", ext: ".jpg" };
+  if (fmt === "webp") return { mime: "image/webp", ext: ".webp" };
+  return { mime: "image/png", ext: ".png" };
+}
+
+export async function callCodexImageGeneration({
+  codexAuth,
+  prompt,
+  referenceDataUrls,
+  useJpeg = true,
+}) {
+  const startedAt = Date.now();
+  const content = [{ type: "input_text", text: prompt }];
+  for (const dataUrl of referenceDataUrls) {
+    if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
+      content.push({ type: "input_image", image_url: dataUrl });
+    }
+  }
+
+  const toolConfig = useJpeg
+    ? {
+        type: "image_generation",
+        quality: "medium",
+        size: "1024x1536",
+        output_format: "jpeg",
+        output_compression: 88,
+      }
+    : {
+        type: "image_generation",
+        quality: "medium",
+        size: "1024x1536",
+      };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 150_000);
+  try {
+    const response = await fetch(CODEX_RESPONSES_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${codexAuth.access}`,
+        "chatgpt-account-id": codexAuth.accountId,
+        "OpenAI-Beta": "responses=experimental",
+        originator: "pi",
+        accept: "text/event-stream",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: CODEX_IMAGE_MODEL,
+        instructions:
+          "You are a couture atelier visual approval renderer. Always call the image_generation tool to render a photorealistic, text-free fashion studio approval image matching the attached garment reference and designer specifications.",
+        store: false,
+        stream: true,
+        tools: [toolConfig],
+        tool_choice: { type: "image_generation" },
+        input: [{ role: "user", content }],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      if (useJpeg && response.status === 400 && /output_format|output_compression/i.test(errText)) {
+        return await callCodexImageGeneration({
+          codexAuth,
+          prompt,
+          referenceDataUrls,
+          useJpeg: false,
+        });
+      }
+      const err = new Error(
+        `Pi Codex image_generation HTTP ${response.status}: ${errText.slice(0, 320)}`,
+      );
+      err.statusCode = response.status;
+      throw err;
+    }
+
+    const sseText = await response.text();
+    let b64 = null;
+    let revisedPrompt = "";
+    let size = "1024x1536";
+    let outputFormat = useJpeg ? "jpeg" : "png";
+    let failedMessage = null;
+
+    for (const line of sseText.split("\n")) {
+      if (!line.startsWith("data:")) continue;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === "[DONE]") continue;
+      try {
+        const evt = JSON.parse(raw);
+        if (evt.type === "error" || evt.type === "response.failed") {
+          failedMessage =
+            evt.error?.message ||
+            evt.response?.error?.message ||
+            JSON.stringify(evt).slice(0, 240);
+        }
+        if (
+          evt.type === "response.output_item.done" &&
+          evt.item?.type === "image_generation_call" &&
+          typeof evt.item.result === "string" &&
+          evt.item.result.length > 0
+        ) {
+          b64 = evt.item.result;
+          revisedPrompt = evt.item.revised_prompt || "";
+          size = evt.item.size || size;
+          outputFormat = evt.item.output_format || outputFormat;
+        }
+        if (
+          !b64 &&
+          evt.type === "response.completed" &&
+          Array.isArray(evt.response?.output)
+        ) {
+          const imgItem = evt.response.output.find(
+            (o) => o?.type === "image_generation_call" && typeof o.result === "string",
+          );
+          if (imgItem) {
+            b64 = imgItem.result;
+            revisedPrompt = imgItem.revised_prompt || revisedPrompt;
+            size = imgItem.size || size;
+            outputFormat = imgItem.output_format || outputFormat;
+          }
+        }
+      } catch {
+        // ignore partial keepalive SSE lines
+      }
+    }
+
+    if (!b64) {
+      throw new Error(
+        failedMessage ||
+          "Pi Codex image_generation finished without returning image bytes.",
+      );
+    }
+
+    const buffer = Buffer.from(b64, "base64");
+    const { mime, ext } = detectImageMime(buffer, outputFormat);
+
+    return {
+      buffer,
+      b64,
+      mime,
+      ext,
+      revisedPrompt,
+      size,
+      latencyMs: Date.now() - startedAt,
+      model: CODEX_IMAGE_MODEL,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
