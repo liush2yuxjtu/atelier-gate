@@ -1221,7 +1221,7 @@ export function App() {
 <meta charset="utf-8" />
 <title>${t("reviewSheet.docTitle", { title: localizedTitle })}</title>
 <style>
-  body { margin: 0; padding: 32px; background: #f6f5f0; color: #111214; font-family: -apple-system, BlinkMacSystemFont, "Instrument Sans", "Noto Sans SC", sans-serif; }
+  body { margin: 0; padding: 32px; background: #f6f5f0; color: #111214; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; }
   .sheet { max-width: 920px; margin: 0 auto; background: #ffffff; border: 1px solid #e1dfd6; border-radius: 20px; padding: 28px; }
   h1 { margin: 0 0 8px; font-size: 22px; }
   .meta { color: #56585e; font-size: 14px; margin-bottom: 20px; }

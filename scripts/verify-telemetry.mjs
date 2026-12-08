@@ -530,6 +530,7 @@ test("client telemetry helper supports URL developer claim, cookie sync, and pre
 
   assert.equal(isPreviewHost("atelier-gate-pr0icc7vq-nyn5255-8475s-projects.vercel.app"), true);
   assert.equal(isPreviewHost("atelier-gate.vercel.app"), false);
+  assert.equal(isPreviewHost("atelier.inkwellnote.com"), false);
 
   const store = new Map();
   let replacedUrl = null;

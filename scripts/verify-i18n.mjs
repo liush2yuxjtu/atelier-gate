@@ -90,7 +90,7 @@ if (existsSync(resolve(root, "site/funnel/index.html"))) {
 for (const { file, pageKey } of SITE_PAGES) {
   const html = readFileSync(resolve(root, file), "utf8");
   assert.ok(html.includes('data-lang-toggle="true"'), `${file}: missing language toggle button`);
-  assert.ok(html.includes("Noto+Sans+SC"), `${file}: missing Noto Sans SC webfont`);
+  assert.ok(!html.includes("fonts.googleapis.com") && !html.includes("fonts.gstatic.com"), `${file}: must not depend on blocked Google Fonts CDN`);
   assert.ok(html.includes('href="/app"'), `${file}: must preserve href="/app" for telemetry`);
   assert.ok(!html.includes('href="/app?lang='), `${file}: must not append ?lang= to /app links`);
   assert.ok(Object.hasOwn(allSiteEn, `meta.${pageKey}.title`), `${file}: missing meta.${pageKey}.title`);
@@ -112,6 +112,8 @@ for (const { file, pageKey } of SITE_PAGES) {
   }
 }
 console.log(`[PASS] Static site HTML i18n keys & attributes (${SITE_PAGES.length} pages)`);
+const siteStyles = readFileSync(resolve(root, "site/styles.css"), "utf8");
+assert.ok(siteStyles.includes("PingFang SC") && siteStyles.includes("Microsoft YaHei"), "site/styles.css: missing local CJK system font fallbacks");
 
 // 4. Changelog (& optional Funnel) completeness
 for (const [id, count] of [["v8", 3], ["v7", 3], ["v6", 3], ["v5", 3], ["v4", 3], ["v3", 3], ["v2", 3], ["v1", 3]]) {

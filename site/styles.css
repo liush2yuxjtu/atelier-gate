@@ -13,8 +13,8 @@
   --accent-hover: #b82d16;
   --pass: #0f7b4f;
 
-  --font-display: "Syne", "Noto Sans SC", system-ui, sans-serif;
-  --font-body: "Instrument Sans", "Noto Sans SC", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
 
   /* Strict 3-size body scale below hero (hero h1 & navbar wordmark exempt) */
   --text-heading: 1.5rem;

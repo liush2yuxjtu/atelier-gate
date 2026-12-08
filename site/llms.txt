@@ -8,8 +8,8 @@
 - Handoff format: Downloadable ZIP bundle containing original reference photos, designer-chosen zoom-in detail plates, additional unoccluded angles, plain-language pattern notes, and an offline visual gallery.
 
 ## Key Pages
-- [Home](https://atelier-gate.vercel.app/): Visual product overview and live demo.
-- [Workspace](https://atelier-gate.vercel.app/app): Interactive garment verification and visual detail studio.
-- [Changelog](https://atelier-gate.vercel.app/changelog): Recorded product walkthroughs from v1 through v8.
-- [Compare](https://atelier-gate.vercel.app/compare): Comparison against CLO 3D, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer.
-- [Blog](https://atelier-gate.vercel.app/blog): Editorial guide on turning one garment photo into a clear pattern brief.
+- [Home](https://atelier.inkwellnote.com/): Visual product overview and live demo.
+- [Workspace](https://atelier.inkwellnote.com/app): Interactive garment verification and visual detail studio.
+- [Changelog](https://atelier.inkwellnote.com/changelog): Recorded product walkthroughs from v1 through v8.
+- [Compare](https://atelier.inkwellnote.com/compare): Comparison against CLO 3D, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer.
+- [Blog](https://atelier.inkwellnote.com/blog): Editorial guide on turning one garment photo into a clear pattern brief.

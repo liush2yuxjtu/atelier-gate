@@ -368,7 +368,7 @@ const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const CUSTOM_PROJECT = /^custom-\d{13}$/;
 const RANGE_MS = { "24h": 86_400_000, "7d": 604_800_000, "30d": 2_592_000_000, all: 0 };
 const TRAFFIC_MODES = new Set(["external", "developer", "all"]);
-const DEFAULT_PRODUCTION_HOSTS = new Set(["atelier-gate.vercel.app"]);
+const DEFAULT_PRODUCTION_HOSTS = new Set(["atelier-gate.vercel.app", "atelier.inkwellnote.com"]);
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const AUTOMATED_UA = /HeadlessChrome|vercel-favicon|PhantomJS|Playwright|Puppeteer|Selenium|DuckDuckBot|Googlebot|Bingbot|RecordedFuture|Slurp|Baiduspider|YandexBot|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|Bytespider|crawler|spider|scrapy/i;
 const DEVELOPER_UA = /T3CodeBeta|Electron\/|^curl\/|^Python-urllib\/|^node$|^Undici/i;
@@ -404,6 +404,8 @@ function pageOf(value) {
 
 const REGISTERED_REFERRERS = {
   "atelier-gate.vercel.app": "https://atelier-gate.vercel.app",
+  "atelier.inkwellnote.com": "https://atelier.inkwellnote.com",
+  "atelier-landing.inkwellnote.com": "https://atelier-landing.inkwellnote.com",
   "github.com": "https://github.com",
   "google.com": "https://google.com",
   "bing.com": "https://bing.com",
