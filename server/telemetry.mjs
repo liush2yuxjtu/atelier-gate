@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS public.telemetry_sessions (
   eval_count integer NOT NULL DEFAULT 0,
   card_confirm_count integer NOT NULL DEFAULT 0,
   total_cost_usd numeric(12,6) NOT NULL DEFAULT 0,
-  total_latency_ms bigint NOT NULL DEFAULT 0
+  total_latency_ms bigint NOT NULL DEFAULT 0,
+  traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  dev_claim boolean NOT NULL DEFAULT false
 );
 
 CREATE TABLE IF NOT EXISTS public.telemetry_events (
@@ -53,8 +55,18 @@ CREATE TABLE IF NOT EXISTS public.telemetry_events (
   latency_ms integer,
   cost_usd numeric(12,6),
   success boolean NOT NULL DEFAULT true,
+  traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  dev_claim boolean NOT NULL DEFAULT false,
   properties jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+
+ALTER TABLE public.telemetry_sessions
+  ADD COLUMN IF NOT EXISTS traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  ADD COLUMN IF NOT EXISTS dev_claim boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.telemetry_events
+  ADD COLUMN IF NOT EXISTS traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  ADD COLUMN IF NOT EXISTS dev_claim boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS telemetry_events_time_idx ON public.telemetry_events (occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_name_time_idx ON public.telemetry_events (event_name, occurred_at DESC);
@@ -62,6 +74,7 @@ CREATE INDEX IF NOT EXISTS telemetry_events_session_time_idx ON public.telemetry
 CREATE INDEX IF NOT EXISTS telemetry_events_stage_time_idx ON public.telemetry_events (funnel_stage, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_gate_time_idx ON public.telemetry_events (gate_key, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_card_time_idx ON public.telemetry_events (card_kind, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS telemetry_events_traffic_time_idx ON public.telemetry_events (traffic_class, occurred_at DESC);
 
 ALTER TABLE public.telemetry_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.telemetry_events ENABLE ROW LEVEL SECURITY;
@@ -77,6 +90,8 @@ DECLARE
   stage integer;
   stage_time jsonb;
   passed integer;
+  ev_traffic text;
+  ev_dev boolean;
   inserted integer := 0;
 BEGIN
   FOR e IN
@@ -86,7 +101,8 @@ BEGIN
       preset_id text, project_id text, gate_key text, card_kind text,
       latency_ms integer, cost_usd numeric, success boolean, properties jsonb,
       referrer text, utm_source text, utm_medium text, utm_campaign text,
-      device_type text, viewport_w integer, viewport_h integer, user_agent text
+      device_type text, viewport_w integer, viewport_h integer, user_agent text,
+      traffic_class text, dev_claim boolean
     )
     ORDER BY session_id, occurred_at, event_uid
   LOOP
@@ -94,9 +110,14 @@ BEGIN
       CONTINUE;
     END IF;
 
+    ev_dev := COALESCE(e.dev_claim, false) OR COALESCE(e.traffic_class, 'external') = 'developer'
+      OR COALESCE(e.properties->>'devClaim' = 'true', false)
+      OR COALESCE(e.properties->>'trafficClass', 'external') = 'developer';
+    ev_traffic := CASE WHEN ev_dev THEN 'developer' ELSE 'external' END;
+
     BEGIN
-      INSERT INTO public.telemetry_sessions (session_id, visitor_id, first_seen_at, last_seen_at)
-      VALUES (e.session_id, e.visitor_id, e.occurred_at, e.occurred_at)
+      INSERT INTO public.telemetry_sessions (session_id, visitor_id, first_seen_at, last_seen_at, traffic_class, dev_claim)
+      VALUES (e.session_id, e.visitor_id, e.occurred_at, e.occurred_at, ev_traffic, ev_dev)
       ON CONFLICT (session_id) DO NOTHING;
 
       PERFORM 1 FROM public.telemetry_sessions
@@ -107,11 +128,11 @@ BEGIN
       INSERT INTO public.telemetry_events (
         event_uid, occurred_at, session_id, visitor_id, event_name, funnel_stage,
         source, page_path, preset_id, project_id, gate_key, card_kind, latency_ms,
-        cost_usd, success, properties
+        cost_usd, success, traffic_class, dev_claim, properties
       ) VALUES (
         e.event_uid, e.occurred_at, e.session_id, e.visitor_id, e.event_name,
         e.funnel_stage, e.source, e.page_path, e.preset_id, e.project_id, e.gate_key,
-        e.card_kind, e.latency_ms, e.cost_usd, e.success, e.properties
+        e.card_kind, e.latency_ms, e.cost_usd, e.success, ev_traffic, ev_dev, e.properties
       ) ON CONFLICT (event_uid) DO NOTHING;
       IF NOT FOUND THEN
         -- Roll back a provisional session if another transaction won this event UID.
@@ -171,7 +192,9 @@ BEGIN
       eval_count = s.eval_count + (e.event_name IN ('eval_completed', 'eval_failed'))::integer,
       card_confirm_count = s.card_confirm_count + (e.event_name = 'card_confirmed')::integer,
       total_cost_usd = s.total_cost_usd + COALESCE(e.cost_usd, 0),
-      total_latency_ms = s.total_latency_ms + COALESCE(e.latency_ms, 0)
+      total_latency_ms = s.total_latency_ms + COALESCE(e.latency_ms, 0),
+      traffic_class = CASE WHEN s.traffic_class = 'developer' OR ev_dev THEN 'developer' ELSE 'external' END,
+      dev_claim = s.dev_claim OR ev_dev
     WHERE s.session_id = e.session_id;
     inserted := inserted + 1;
   END LOOP;
@@ -181,9 +204,9 @@ $$;
 
 CREATE OR REPLACE VIEW public.v_funnel_summary WITH (security_invoker = true) AS
 SELECT stage, count(s.session_id) AS sessions,
-  COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions), 0), 2), 0) AS pct_of_total
+  COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions WHERE traffic_class = 'external'), 0), 2), 0) AS pct_of_total
 FROM generate_series(0, 6) AS stages(stage)
-LEFT JOIN public.telemetry_sessions s ON (
+LEFT JOIN public.telemetry_sessions s ON s.traffic_class = 'external' AND (
   CASE
     WHEN stages.stage <= 3 THEN s.furthest_stage >= stages.stage
     WHEN stages.stage = 4 THEN s.stage_timestamps ? '4'
@@ -199,10 +222,10 @@ WITH gate_keys(gate_key) AS (
   SELECT gate.key, gate.value::numeric AS probability
   FROM public.telemetry_events e
   CROSS JOIN LATERAL jsonb_each_text(e.properties->'gates') AS gate
-  WHERE e.event_name = 'eval_completed' AND e.success
+  WHERE e.traffic_class = 'external' AND e.event_name = 'eval_completed' AND e.success
 ), confirms AS (
   SELECT gate_key, count(*) AS confirm_count FROM public.telemetry_events
-  WHERE event_name = 'card_confirmed' GROUP BY gate_key
+  WHERE traffic_class = 'external' AND event_name = 'card_confirmed' GROUP BY gate_key
 )
 SELECT g.gate_key, count(s.probability) AS eval_samples,
   COALESCE(avg(s.probability), 0) AS avg_probability,
@@ -220,7 +243,7 @@ WITH card_kinds(card_kind) AS (
   SELECT card_kind,
     count(*) FILTER (WHERE event_name = 'card_opened') AS opens,
     count(*) FILTER (WHERE event_name = 'card_confirmed') AS confirms
-  FROM public.telemetry_events WHERE card_kind IS NOT NULL GROUP BY card_kind
+  FROM public.telemetry_events WHERE traffic_class = 'external' AND card_kind IS NOT NULL GROUP BY card_kind
 )
 SELECT k.card_kind, COALESCE(c.opens, 0) AS opens, COALESCE(c.confirms, 0) AS confirms,
   COALESCE(100.0 * LEAST(c.confirms, c.opens) / NULLIF(c.opens, 0), 0) AS confirm_rate_pct
@@ -233,7 +256,7 @@ SELECT a.endpoint, count(e.id) AS calls,
   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.latency_ms), 0) AS p50_latency_ms,
   COALESCE(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms), 0) AS p95_latency_ms,
   COALESCE(sum(e.cost_usd), 0) AS total_cost_usd
-FROM endpoints a LEFT JOIN public.telemetry_events e ON e.source = 'server' AND a.endpoint = CASE
+FROM endpoints a LEFT JOIN public.telemetry_events e ON e.traffic_class = 'external' AND e.source = 'server' AND a.endpoint = CASE
   WHEN e.event_name IN ('eval_completed', 'eval_failed') THEN 'evaluate'
   WHEN e.event_name IN ('approval_image_generated', 'approval_image_failed') THEN 'generate_approval_image'
   WHEN e.event_name IN ('handoff_pack_exported', 'handoff_export_failed') THEN 'export_handoff_pack'
@@ -344,7 +367,12 @@ const PAGES = new Set(["/", "/app", "/blog", "/changelog", "/compare"]);
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const CUSTOM_PROJECT = /^custom-\d{13}$/;
 const RANGE_MS = { "24h": 86_400_000, "7d": 604_800_000, "30d": 2_592_000_000, all: 0 };
-const SCHEMA_ERRORS = new Set(["PGRST202", "PGRST204", "PGRST205", "42P01", "42883"]);
+const TRAFFIC_MODES = new Set(["external", "developer", "all"]);
+const DEFAULT_PRODUCTION_HOSTS = new Set(["atelier-gate.vercel.app"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+const AUTOMATED_UA = /HeadlessChrome|vercel-favicon|PhantomJS|Playwright|Puppeteer|Selenium|DuckDuckBot|Googlebot|Bingbot|RecordedFuture|Slurp|Baiduspider|YandexBot|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|Bytespider|crawler|spider|scrapy/i;
+const DEVELOPER_UA = /T3CodeBeta|Electron\/|^curl\/|^Python-urllib\/|^node$|^Undici/i;
+const SCHEMA_ERRORS = new Set(["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"]);
 const ENDPOINTS = ["evaluate", "generate_approval_image", "export_handoff_pack"];
 const APPROVAL_COUNTERS = {
   approval_card_opened: "opened",
@@ -354,7 +382,7 @@ const APPROVAL_COUNTERS = {
   approval_review_sheet_exported: "reviewSheetExported",
 };
 const EVENT_COLUMNS =
-  "id,occurred_at,session_id,visitor_id,event_name,funnel_stage,source,preset_id,gate_key,card_kind,latency_ms,cost_usd,success,properties";
+  "id,occurred_at,session_id,visitor_id,event_name,funnel_stage,source,preset_id,gate_key,card_kind,latency_ms,cost_usd,success,traffic_class,dev_claim,properties";
 
 const pick = (value, allowed) => allowed.includes(value) ? value : null;
 const own = (object, key) => typeof key === "string" && Object.hasOwn(object, key);
@@ -429,18 +457,90 @@ function campaignToken(value, allowed) {
 
 function browserFamily(value) {
   if (typeof value !== "string" || value.length > 2048) return null;
+  const platform = /iPhone|iPad/.test(value) ? "iOS"
+    : /Android/.test(value) ? "Android"
+      : /Windows/.test(value) ? "Windows"
+        : /Macintosh/.test(value) ? "macOS"
+          : /Linux/.test(value) ? "Linux" : null;
+  const headless = value.match(/HeadlessChrome\/(\d{1,3})/i);
+  if (headless) return `HeadlessChrome/${headless[1]}${platform ? ` (${platform})` : ""}`;
+  const t3 = value.match(/T3CodeBeta\/(\d{1,3})/i);
+  if (t3) return `T3CodeBeta/${t3[1]}${platform ? ` (${platform})` : ""}`;
   const browser = /(?:EdgA?|EdgiOS|OPR|Chrome|CriOS|Firefox|FxiOS|Version)\/(\d{1,3})/g;
   const versions = Array.from(value.matchAll(browser));
   const version = versions.find(([token]) => /^(?:Edg|OPR)/.test(token)) ?? versions[0];
   if (!version) return null;
   const family = version[0].split("/")[0];
   const label = { Edg: "Edge", EdgA: "Edge", EdgiOS: "Edge", OPR: "Opera", CriOS: "Chrome", FxiOS: "Firefox", Version: "Safari" }[family] ?? family;
-  const platform = /iPhone|iPad/.test(value) ? "iOS"
-    : /Android/.test(value) ? "Android"
-      : /Windows/.test(value) ? "Windows"
-        : /Macintosh/.test(value) ? "macOS"
-          : /Linux/.test(value) ? "Linux" : null;
   return `${label}/${version[1]}${platform ? ` (${platform})` : ""}`;
+}
+
+function productionHosts(env = process.env) {
+  const configured = typeof env?.TELEMETRY_PRODUCTION_HOSTS === "string"
+    ? env.TELEMETRY_PRODUCTION_HOSTS.split(",").map((host) => host.trim().toLowerCase()).filter(Boolean)
+    : [];
+  return configured.length ? new Set([...DEFAULT_PRODUCTION_HOSTS, ...configured]) : DEFAULT_PRODUCTION_HOSTS;
+}
+
+function extractHost(value) {
+  if (typeof value !== "string") return "";
+  const first = value.split(",", 1)[0].trim();
+  if (!first) return "";
+  try {
+    const parsed = /^https?:\/\//i.test(first) ? new URL(first) : new URL(`https://${first}`);
+    return parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+export function isPreviewHost(host, env = process.env) {
+  if (env?.VERCEL_ENV === "preview") return true;
+  const normalized = extractHost(host);
+  if (!normalized) return false;
+  return normalized.endsWith(".vercel.app") && !productionHosts(env).has(normalized);
+}
+
+export function isLocalHost(host) {
+  const normalized = extractHost(host);
+  return LOCAL_HOSTS.has(normalized) || normalized.endsWith(".local");
+}
+
+export function isAutomatedUserAgent(value) {
+  return typeof value === "string" && AUTOMATED_UA.test(value);
+}
+
+export function isDeveloperUserAgent(value) {
+  return typeof value === "string" && DEVELOPER_UA.test(value);
+}
+
+function hasDeveloperCookie(cookieHeader) {
+  if (typeof cookieHeader !== "string" || !cookieHeader) return false;
+  return /(?:^|;\s*)ag_dev=1(?:;|$)/.test(cookieHeader);
+}
+
+export function classifyRequestTraffic(req, env = process.env) {
+  const headers = req?.headers ?? {};
+  const hosts = [headers["x-forwarded-host"], headers.host, headers.origin, headers.referer]
+    .map(extractHost)
+    .filter(Boolean);
+  if (env?.VERCEL_ENV === "preview" || hosts.some((host) => isPreviewHost(host, env))) {
+    return { filteredReason: "preview_host", developerClaim: false, trafficClass: "external" };
+  }
+  const ua = typeof headers["user-agent"] === "string" ? headers["user-agent"] : "";
+  if (isAutomatedUserAgent(ua)) {
+    return { filteredReason: "automated_ua", developerClaim: false, trafficClass: "external" };
+  }
+  const devHeader = String(headers["x-atelier-dev"] ?? "").trim().toLowerCase();
+  const developerClaim = devHeader === "1" || devHeader === "true"
+    || hasDeveloperCookie(headers.cookie)
+    || hosts.some((host) => isLocalHost(host))
+    || isDeveloperUserAgent(ua);
+  return {
+    filteredReason: null,
+    developerClaim,
+    trafficClass: developerClaim ? "developer" : "external",
+  };
 }
 
 const propertyKeys = {
@@ -501,8 +601,14 @@ function cleanProperties(name, raw) {
   return properties;
 }
 
-export function sanitizeEvent(raw, { source = "client", sessionId, visitorId, now = Date.now() } = {}) {
+export function sanitizeEvent(raw, {
+  source = "client", sessionId, visitorId, developerClaim = false, trafficClass = "external",
+  filteredReason = null, now = Date.now(),
+} = {}) {
+  if (filteredReason) return null;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rawUserAgent = raw.userAgent ?? raw.user_agent;
+  if (isAutomatedUserAgent(rawUserAgent)) return null;
   const eventName = raw.eventName ?? raw.event_name ?? raw.name;
   const server = source === "server" && own(SERVER_RESULTS, eventName) ? SERVER_RESULTS[eventName] : null;
   if (!server && (source !== "client" || !own(CLIENT_STAGES, eventName))) return null;
@@ -510,7 +616,21 @@ export function sanitizeEvent(raw, { source = "client", sessionId, visitorId, no
   const vid = opaqueId(visitorId ?? raw.visitorId ?? raw.visitor_id);
   if (!sid || !vid) return null;
 
+  const isDeveloper = Boolean(
+    developerClaim
+    || trafficClass === "developer"
+    || raw.developerClaim === true
+    || raw.dev_claim === true
+    || raw.trafficClass === "developer"
+    || raw.traffic_class === "developer"
+    || isDeveloperUserAgent(rawUserAgent),
+  );
+  const normalizedTraffic = isDeveloper ? "developer" : "external";
   const properties = cleanProperties(eventName, raw.properties);
+  if (isDeveloper) {
+    properties.trafficClass = "developer";
+    properties.devClaim = true;
+  }
   let stage = server?.stage ?? CLIENT_STAGES[eventName];
   if (eventName === "gate_milestone_reached" && properties.gatesPassed === 8) stage = 4;
   const time = raw.occurredAt ?? raw.occurred_at;
@@ -540,6 +660,8 @@ export function sanitizeEvent(raw, { source = "client", sessionId, visitorId, no
     latency_ms: latency,
     cost_usd: cost === null ? null : Number(cost.toFixed(6)),
     success: server?.success ?? true,
+    traffic_class: normalizedTraffic,
+    dev_claim: isDeveloper,
     properties,
     referrer: referrerOrigin(raw.referrer),
     utm_source: campaignToken(raw.utmSource ?? raw.utm_source, UTM_SOURCES),
@@ -548,7 +670,7 @@ export function sanitizeEvent(raw, { source = "client", sessionId, visitorId, no
     device_type: pick(raw.deviceType ?? raw.device_type, ["desktop", "tablet", "mobile"]),
     viewport_w: integer(raw.viewportW ?? raw.viewport_w, 1, 10_000),
     viewport_h: integer(raw.viewportH ?? raw.viewport_h, 1, 10_000),
-    user_agent: browserFamily(raw.userAgent ?? raw.user_agent),
+    user_agent: browserFamily(rawUserAgent),
   };
 }
 
@@ -564,9 +686,13 @@ export function isTelemetryConfigured() {
 }
 
 export function requestTelemetryIdentity(req) {
+  const traffic = classifyRequestTraffic(req);
   return {
-    sessionId: req.headers?.["x-atelier-session-id"],
-    visitorId: req.headers?.["x-atelier-visitor-id"],
+    sessionId: req?.headers?.["x-atelier-session-id"],
+    visitorId: req?.headers?.["x-atelier-visitor-id"],
+    developerClaim: traffic.developerClaim,
+    trafficClass: traffic.trafficClass,
+    filteredReason: traffic.filteredReason,
   };
 }
 
@@ -673,17 +799,60 @@ async function storeEvents(events, signal) {
 
 export async function ingestTelemetryBatch(events, identity = {}) {
   const batch = Array.isArray(events) ? events.slice(0, 50) : [];
+  if (identity.filteredReason) {
+    return {
+      accepted: 0,
+      received: batch.length,
+      valid: batch.length,
+      filtered: batch.length,
+      filterReason: identity.filteredReason,
+      storageMode: "filtered",
+    };
+  }
   const now = Date.now();
-  const clean = batch.map((event) => sanitizeEvent(event, { ...identity, source: "client", now })).filter(Boolean);
-  if (!clean.length) return { accepted: 0, received: batch.length, valid: 0 };
+  let automatedFiltered = 0;
+  const clean = [];
+  for (const event of batch) {
+    if (event && typeof event === "object" && isAutomatedUserAgent(event.userAgent ?? event.user_agent)) {
+      automatedFiltered += 1;
+      continue;
+    }
+    const sanitized = sanitizeEvent(event, { ...identity, source: "client", now });
+    if (sanitized) clean.push(sanitized);
+  }
+  if (!clean.length) {
+    if (automatedFiltered > 0) {
+      return {
+        accepted: 0,
+        received: batch.length,
+        valid: 0,
+        filtered: automatedFiltered,
+        filterReason: "automated_ua",
+        storageMode: "filtered",
+      };
+    }
+    return { accepted: 0, received: batch.length, valid: 0 };
+  }
   const result = await withDeadline(10_000, (signal) => storeEvents(clean, signal));
-  return { accepted: result.data ?? 0, received: batch.length, valid: clean.length, storageMode: result.storageMode };
+  const summary = {
+    accepted: result.data ?? 0,
+    received: batch.length,
+    valid: clean.length,
+    storageMode: result.storageMode,
+  };
+  if (automatedFiltered > 0) summary.filtered = automatedFiltered;
+  return summary;
 }
 
 export async function recordServerTelemetry(event, { timeoutMs = 2_500 } = {}) {
   try {
-    if (!isTelemetryConfigured()) return false;
-    const clean = sanitizeEvent(event, { source: "server" });
+    if (!isTelemetryConfigured() || event?.filteredReason) return false;
+    const clean = sanitizeEvent(event, {
+      source: "server",
+      developerClaim: Boolean(event?.developerClaim),
+      trafficClass: event?.trafficClass,
+      filteredReason: event?.filteredReason ?? null,
+    });
     if (!clean) return false;
     const { data } = await withDeadline(timeoutMs, (signal) => storeEvents([clean], signal));
     return data === 1;
@@ -702,14 +871,25 @@ const approvalCounts = () => ({
   opened: 0, requested: 0, generated: 0, failed: 0, approved: 0, rejected: 0, reviewSheetExported: 0,
 });
 
-function windowOf(range, preset, now) {
+function windowOf(range, preset, traffic, now) {
   const validRange = own(RANGE_MS, range) ? range : "7d";
+  const validTraffic = TRAFFIC_MODES.has(traffic) ? traffic : "external";
   return {
     range: validRange,
     preset: presetOf(preset) ?? "all",
+    traffic: validTraffic,
     since: RANGE_MS[validRange] ? new Date(now - RANGE_MS[validRange]).toISOString() : null,
     generatedAt: new Date(now).toISOString(),
   };
+}
+
+function eventIsDeveloper(event) {
+  return Boolean(
+    event?.traffic_class === "developer"
+    || event?.dev_claim === true
+    || event?.properties?.trafficClass === "developer"
+    || event?.properties?.devClaim === true,
+  );
 }
 
 function percentile(sorted, fraction) {
@@ -719,9 +899,10 @@ function percentile(sorted, fraction) {
   return rounded(sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower), 2);
 }
 
-function newSession(event, time) {
+function newSession(event, time, trafficClass) {
   return {
     visitorId: event.visitor_id,
+    trafficClass,
     firstSeenAt: time,
     lastSeenAt: time,
     stages: Array(7).fill(null),
@@ -755,24 +936,55 @@ function addSessionEvent(session, event, time, stage) {
 }
 
 export function computeFunnelMetrics(events = [], {
-  range = "7d", preset = "all", now = Date.now(), storageMode = "unconfigured",
+  range = "7d", preset = "all", traffic = "external", now = Date.now(), storageMode = "unconfigured",
 } = {}) {
-  const meta = windowOf(range, preset, now);
+  const meta = windowOf(range, preset, traffic, now);
   const lower = meta.since ? Date.parse(meta.since) : -Infinity;
   const available = new Set();
   const matchingSessions = new Set();
-  const rows = [];
+  const devSessions = new Set();
+  const devVisitors = new Set();
+  const windowRows = [];
   for (const event of events) {
     const time = event.occurred_at instanceof Date ? event.occurred_at.getTime() : Date.parse(event.occurred_at);
     if (!Number.isFinite(time) || time < lower || time > now || !event.session_id) continue;
     if (!own(CLIENT_STAGES, event.event_name) && !own(SERVER_RESULTS, event.event_name)) continue;
-    const eventPreset = presetOf(event.preset_id);
-    if (eventPreset) available.add(eventPreset);
-    if (meta.preset === eventPreset) matchingSessions.add(event.session_id);
-    rows.push({ event, eventPreset, time });
+    if (eventIsDeveloper(event)) {
+      devSessions.add(event.session_id);
+      if (event.visitor_id) devVisitors.add(event.visitor_id);
+    }
+    windowRows.push({ event, eventPreset: presetOf(event.preset_id), time });
   }
+
+  const allSessionIds = new Set();
+  const developerSessionIds = new Set();
+  let developerEventCount = 0;
+  const trafficRows = [];
+  for (const row of windowRows) {
+    const isDev = devSessions.has(row.event.session_id) || (row.event.visitor_id && devVisitors.has(row.event.visitor_id));
+    const rowTraffic = isDev ? "developer" : "external";
+    allSessionIds.add(row.event.session_id);
+    if (isDev) {
+      developerSessionIds.add(row.event.session_id);
+      developerEventCount += 1;
+    }
+    if (meta.traffic !== "all" && rowTraffic !== meta.traffic) continue;
+    if (row.eventPreset) available.add(row.eventPreset);
+    if (meta.preset === row.eventPreset) matchingSessions.add(row.event.session_id);
+    trafficRows.push({ ...row, rowTraffic });
+  }
+
+  const trafficCounts = {
+    allSessions: allSessionIds.size,
+    externalSessions: allSessionIds.size - developerSessionIds.size,
+    developerSessions: developerSessionIds.size,
+    allEvents: windowRows.length,
+    externalEvents: windowRows.length - developerEventCount,
+    developerEvents: developerEventCount,
+  };
+
   // Keep the matching sessions' marketing events with a preset slice.
-  const scoped = (meta.preset === "all" ? rows : rows.filter(({ event, eventPreset }) =>
+  const scoped = (meta.preset === "all" ? trafficRows : trafficRows.filter(({ event, eventPreset }) =>
     eventPreset === meta.preset || (!eventPreset && event.funnel_stage === 0 && matchingSessions.has(event.session_id))
   )).sort(compareOccurrence);
 
@@ -785,11 +997,11 @@ export function computeFunnelMetrics(events = [], {
   const approvalByPreset = new Map();
   const daily = new Map();
 
-  for (const { event, time } of scoped) {
+  for (const { event, time, rowTraffic } of scoped) {
     const stage = integer(event.funnel_stage, 0, 6) ?? 0;
     const name = event.event_name;
     const props = event.properties ?? {};
-    const session = sessions.get(event.session_id) ?? newSession(event, time);
+    const session = sessions.get(event.session_id) ?? newSession(event, time, rowTraffic);
     addSessionEvent(session, event, time, stage);
     sessions.set(event.session_id, session);
     countInto(stageCounts[stage], name);
@@ -903,6 +1115,7 @@ export function computeFunnelMetrics(events = [], {
     .slice(0, 25)
     .map(([id, session]) => ({
       sessionId: displaySessionId(id),
+      trafficClass: session.trafficClass,
       firstSeenAt: new Date(session.firstSeenAt).toISOString(),
       lastSeenAt: new Date(session.lastSeenAt).toISOString(),
       furthestStage: session.furthestStage,
@@ -913,9 +1126,10 @@ export function computeFunnelMetrics(events = [], {
       cardConfirmCount: session.cardConfirmCount,
       totalCostUsd: rounded(session.totalCostUsd, 6),
     }));
-  const recentEvents = scoped.slice(-40).reverse().map(({ event, time }) => ({
+  const recentEvents = scoped.slice(-40).reverse().map(({ event, time, rowTraffic }) => ({
     occurredAt: new Date(time).toISOString(),
     sessionId: displaySessionId(event.session_id),
+    trafficClass: rowTraffic,
     eventName: event.event_name,
     source: event.source,
     stage: event.funnel_stage,
@@ -939,6 +1153,7 @@ export function computeFunnelMetrics(events = [], {
       totalEvents: scoped.length,
       totalSessions: total,
       availablePresets: Array.from(available).sort(),
+      trafficCounts,
     },
     kpis: {
       uniqueSessions: total,
@@ -957,9 +1172,9 @@ export function computeFunnelMetrics(events = [], {
   };
 }
 
-export async function queryFunnelDashboard({ range = "7d", preset = "all" } = {}) {
+export async function queryFunnelDashboard({ range = "7d", preset = "all", traffic = "external" } = {}) {
   const now = Date.now();
-  const { since, generatedAt } = windowOf(range, preset, now);
+  const { since, generatedAt } = windowOf(range, preset, traffic, now);
   const { data, storageMode } = await withDeadline(15_000, (signal) => withStorage(
     async (client) => {
       const events = [];
@@ -987,5 +1202,5 @@ export async function queryFunnelDashboard({ range = "7d", preset = "all" } = {}
     },
     signal,
   ));
-  return computeFunnelMetrics(data ?? [], { range, preset, now, storageMode });
+  return computeFunnelMetrics(data ?? [], { range, preset, traffic, now, storageMode });
 }

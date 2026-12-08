@@ -1,6 +1,10 @@
+import { getDeveloperClaim, setDeveloperClaim } from "/telemetry.js";
+
 const find = (id) => document.getElementById(`funnel-${id}`);
 const rangeControl = find("range");
 const presetControl = find("preset");
+const trafficControl = find("traffic");
+const devClaimButton = find("dev-claim");
 const refreshButton = find("refresh");
 const exportButton = find("export");
 const stageList = find("stages");
@@ -19,8 +23,10 @@ const series = [
 ];
 const params = new URLSearchParams(location.search);
 const ranges = new Set(["24h", "7d", "30d", "all"]);
+const trafficModes = new Set(["external", "developer", "all"]);
 let range = ranges.has(params.get("range")) ? params.get("range") : "7d";
 let preset = /^[a-z\d-]{1,30}$/.test(params.get("preset") ?? "") ? params.get("preset") : "all";
+let traffic = trafficModes.has(params.get("traffic")) ? params.get("traffic") : "external";
 let activeStage = 1;
 let controller;
 let dashboard;
@@ -30,7 +36,23 @@ const pct = (value) => `${count(value)}%`;
 const latency = (value) => value == null ? "—" : `${count(value)} ms`;
 const title = (value) => value ? value.replace(/[_-]/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase()) : "—";
 const presetLabel = (value) => value === "all" ? "All presets" : value === "custom" ? "Custom projects" : title(value);
-const matchingDashboard = () => dashboard?.meta.range === range && dashboard.meta.preset === preset;
+const trafficLabel = (value) => value === "developer" ? "Developer" : "External";
+const matchingDashboard = () =>
+  dashboard?.meta.range === range && dashboard.meta.preset === preset && (dashboard.meta.traffic ?? "external") === traffic;
+
+function renderDevClaim() {
+  if (!devClaimButton) return;
+  const claim = getDeveloperClaim();
+  devClaimButton.setAttribute("aria-pressed", String(claim.claimed));
+  devClaimButton.dataset.mode = claim.mode;
+  if (claim.mode === "manual") {
+    devClaimButton.textContent = "Dev browser: Claimed";
+  } else if (claim.mode === "auto") {
+    devClaimButton.textContent = `Dev browser: Auto (${claim.reason})`;
+  } else {
+    devClaimButton.textContent = "Dev browser: Off";
+  }
+}
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -92,6 +114,21 @@ function renderControls(available = dashboard?.meta.availablePresets ?? []) {
     presetControl.replaceChildren(...options.map((id) => new Option(presetLabel(id), id)));
   }
   presetControl.value = preset;
+  if (trafficControl) {
+    const counts = dashboard?.meta.trafficCounts;
+    const labels = counts
+      ? {
+          external: `External only (${count(counts.externalSessions)})`,
+          all: `All traffic (${count(counts.allSessions)})`,
+          developer: `Developer only (${count(counts.developerSessions)})`,
+        }
+      : { external: "External only", all: "All traffic", developer: "Developer only" };
+    for (const option of trafficControl.options) {
+      if (labels[option.value]) option.textContent = labels[option.value];
+    }
+    trafficControl.value = traffic;
+  }
+  renderDevClaim();
   exportButton.disabled = !matchingDashboard() || !dashboard.meta.supabaseConnected;
 }
 
@@ -321,17 +358,18 @@ function time(value) {
 function renderLive(data) {
   const stage = (id) => `S${id} · ${data.funnel[id]?.label ?? "—"}`;
   renderTable(find("sessions"), "Recent sessions",
-    [["Session"], ["Last seen"], ["Stage"], ["Preset"], ["Gates", true], ["Evaluations", true], ["Confirms", true], ["Cost", true]],
+    [["Session"], ["Traffic"], ["Last seen"], ["Stage"], ["Preset"], ["Gates", true], ["Evaluations", true], ["Confirms", true], ["Cost", true]],
     data.recentSessions.map((row) => [
-      element("code", "funnel-session-id", row.sessionId), time(row.lastSeenAt), stage(row.furthestStage),
-      row.lastPresetId ? presetLabel(row.lastPresetId) : "—", `${row.maxGatesPassed}/8`, count(row.evalCount),
-      count(row.cardConfirmCount), money.format(row.totalCostUsd),
+      element("code", "funnel-session-id", row.sessionId), trafficLabel(row.trafficClass), time(row.lastSeenAt),
+      stage(row.furthestStage), row.lastPresetId ? presetLabel(row.lastPresetId) : "—", `${row.maxGatesPassed}/8`,
+      count(row.evalCount), count(row.cardConfirmCount), money.format(row.totalCostUsd),
     ]), "No sessions in this selection.");
   renderTable(find("events"), "Recent events",
-    [["Time"], ["Event"], ["Session"], ["Stage"], ["Source"], ["Preset"], ["Result"], ["Latency", true]],
+    [["Time"], ["Event"], ["Session"], ["Traffic"], ["Stage"], ["Source"], ["Preset"], ["Result"], ["Latency", true]],
     data.recentEvents.map((row) => [
-      time(row.occurredAt), row.eventName, element("code", "funnel-session-id", row.sessionId), stage(row.stage),
-      title(row.source), row.presetId ? presetLabel(row.presetId) : "—",
+      time(row.occurredAt), row.eventName, element("code", "funnel-session-id", row.sessionId),
+      trafficLabel(row.trafficClass), stage(row.stage), title(row.source),
+      row.presetId ? presetLabel(row.presetId) : "—",
       row.source === "server" ? row.success ? "OK" : "Failed" : "—", latency(row.latencyMs),
     ]), "No events in this selection.");
 }
@@ -346,8 +384,16 @@ function render(data) {
   renderTrendTable();
   renderDetails(data);
   renderLive(data);
-  setNotice(!data.meta.supabaseConnected ? "Telemetry storage is unconfigured."
-    : !data.meta.totalEvents ? "No telemetry in this selection. Try a wider range or all presets." : "");
+  const devHidden = data.meta.traffic === "external" ? data.meta.trafficCounts?.developerSessions ?? 0 : 0;
+  setNotice(!data.meta.supabaseConnected
+    ? "Telemetry storage is unconfigured."
+    : !data.meta.totalEvents
+      ? devHidden > 0
+        ? `No external telemetry in this selection. ${count(devHidden)} developer session${devHidden === 1 ? "" : "s"} hidden by Traffic filter.`
+        : "No telemetry in this selection. Try a wider range, all presets, or another traffic view."
+      : devHidden > 0
+        ? `Showing external traffic. ${count(devHidden)} developer session${devHidden === 1 ? "" : "s"} excluded.`
+        : "");
 }
 
 function updateLocation() {
@@ -355,6 +401,8 @@ function updateLocation() {
   next.searchParams.set("range", range);
   if (preset === "all") next.searchParams.delete("preset");
   else next.searchParams.set("preset", preset);
+  if (traffic === "external") next.searchParams.delete("traffic");
+  else next.searchParams.set("traffic", traffic);
   history.replaceState(history.state, "", next);
 }
 
@@ -364,7 +412,7 @@ async function refresh({ automatic = false } = {}) {
   const request = new AbortController();
   controller = request;
   const deadline = setTimeout(() => request.abort(), 17_000);
-  const query = new URLSearchParams({ range, preset });
+  const query = new URLSearchParams({ range, preset, traffic });
   renderControls();
   if (!automatic && !matchingDashboard()) setNotice("Loading telemetry…");
   refreshButton.setAttribute("aria-busy", "true");
@@ -376,6 +424,7 @@ async function refresh({ automatic = false } = {}) {
     if (request !== controller) return;
     range = data.meta.range;
     preset = data.meta.preset;
+    traffic = data.meta.traffic ?? traffic;
     dashboard = data;
     updateLocation();
     render(data);
@@ -404,6 +453,15 @@ presetControl.addEventListener("change", () => {
   preset = presetControl.value;
   void refresh();
 });
+trafficControl?.addEventListener("change", () => {
+  traffic = trafficControl.value;
+  void refresh();
+});
+devClaimButton?.addEventListener("click", () => {
+  const current = getDeveloperClaim();
+  setDeveloperClaim(!current.manual);
+  renderDevClaim();
+});
 refreshButton.addEventListener("click", () => void refresh());
 exportButton.addEventListener("click", () => {
   if (!matchingDashboard()) return;
@@ -412,7 +470,8 @@ exportButton.addEventListener("click", () => {
   const url = URL.createObjectURL(json);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `atelier-gate-funnel-${meta.range}-${meta.preset}-${meta.generatedAt.slice(0, 10)}.json`;
+  const trafficSuffix = meta.traffic && meta.traffic !== "external" ? `-${meta.traffic}` : "";
+  link.download = `atelier-gate-funnel-${meta.range}-${meta.preset}${trafficSuffix}-${meta.generatedAt.slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 });

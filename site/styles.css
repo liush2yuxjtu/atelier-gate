@@ -1269,6 +1269,18 @@ body {
   background: var(--surface);
 }
 
+.funnel-dev-claim[aria-pressed="true"] {
+  border-color: #c5dfd2;
+  background: #eef7f2;
+  color: var(--pass);
+}
+
+.funnel-dev-claim[data-mode="auto"] {
+  border-color: #e4d7bd;
+  background: #fdf7ec;
+  color: #8a5a00;
+}
+
 .funnel-export {
   border-color: var(--ink);
   background: var(--ink);

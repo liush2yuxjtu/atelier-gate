@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS public.telemetry_sessions (
   eval_count integer NOT NULL DEFAULT 0,
   card_confirm_count integer NOT NULL DEFAULT 0,
   total_cost_usd numeric(12,6) NOT NULL DEFAULT 0,
-  total_latency_ms bigint NOT NULL DEFAULT 0
+  total_latency_ms bigint NOT NULL DEFAULT 0,
+  traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  dev_claim boolean NOT NULL DEFAULT false
 );
 
 CREATE TABLE IF NOT EXISTS public.telemetry_events (
@@ -47,8 +49,18 @@ CREATE TABLE IF NOT EXISTS public.telemetry_events (
   latency_ms integer,
   cost_usd numeric(12,6),
   success boolean NOT NULL DEFAULT true,
+  traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  dev_claim boolean NOT NULL DEFAULT false,
   properties jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+
+ALTER TABLE public.telemetry_sessions
+  ADD COLUMN IF NOT EXISTS traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  ADD COLUMN IF NOT EXISTS dev_claim boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.telemetry_events
+  ADD COLUMN IF NOT EXISTS traffic_class text NOT NULL DEFAULT 'external' CHECK (traffic_class IN ('external', 'developer')),
+  ADD COLUMN IF NOT EXISTS dev_claim boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS telemetry_events_time_idx ON public.telemetry_events (occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_name_time_idx ON public.telemetry_events (event_name, occurred_at DESC);
@@ -56,6 +68,7 @@ CREATE INDEX IF NOT EXISTS telemetry_events_session_time_idx ON public.telemetry
 CREATE INDEX IF NOT EXISTS telemetry_events_stage_time_idx ON public.telemetry_events (funnel_stage, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_gate_time_idx ON public.telemetry_events (gate_key, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS telemetry_events_card_time_idx ON public.telemetry_events (card_kind, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS telemetry_events_traffic_time_idx ON public.telemetry_events (traffic_class, occurred_at DESC);
 
 ALTER TABLE public.telemetry_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.telemetry_events ENABLE ROW LEVEL SECURITY;
@@ -71,6 +84,8 @@ DECLARE
   stage integer;
   stage_time jsonb;
   passed integer;
+  ev_traffic text;
+  ev_dev boolean;
   inserted integer := 0;
 BEGIN
   FOR e IN
@@ -80,7 +95,8 @@ BEGIN
       preset_id text, project_id text, gate_key text, card_kind text,
       latency_ms integer, cost_usd numeric, success boolean, properties jsonb,
       referrer text, utm_source text, utm_medium text, utm_campaign text,
-      device_type text, viewport_w integer, viewport_h integer, user_agent text
+      device_type text, viewport_w integer, viewport_h integer, user_agent text,
+      traffic_class text, dev_claim boolean
     )
     ORDER BY session_id, occurred_at, event_uid
   LOOP
@@ -88,9 +104,14 @@ BEGIN
       CONTINUE;
     END IF;
 
+    ev_dev := COALESCE(e.dev_claim, false) OR COALESCE(e.traffic_class, 'external') = 'developer'
+      OR COALESCE(e.properties->>'devClaim' = 'true', false)
+      OR COALESCE(e.properties->>'trafficClass', 'external') = 'developer';
+    ev_traffic := CASE WHEN ev_dev THEN 'developer' ELSE 'external' END;
+
     BEGIN
-      INSERT INTO public.telemetry_sessions (session_id, visitor_id, first_seen_at, last_seen_at)
-      VALUES (e.session_id, e.visitor_id, e.occurred_at, e.occurred_at)
+      INSERT INTO public.telemetry_sessions (session_id, visitor_id, first_seen_at, last_seen_at, traffic_class, dev_claim)
+      VALUES (e.session_id, e.visitor_id, e.occurred_at, e.occurred_at, ev_traffic, ev_dev)
       ON CONFLICT (session_id) DO NOTHING;
 
       PERFORM 1 FROM public.telemetry_sessions
@@ -101,11 +122,11 @@ BEGIN
       INSERT INTO public.telemetry_events (
         event_uid, occurred_at, session_id, visitor_id, event_name, funnel_stage,
         source, page_path, preset_id, project_id, gate_key, card_kind, latency_ms,
-        cost_usd, success, properties
+        cost_usd, success, traffic_class, dev_claim, properties
       ) VALUES (
         e.event_uid, e.occurred_at, e.session_id, e.visitor_id, e.event_name,
         e.funnel_stage, e.source, e.page_path, e.preset_id, e.project_id, e.gate_key,
-        e.card_kind, e.latency_ms, e.cost_usd, e.success, e.properties
+        e.card_kind, e.latency_ms, e.cost_usd, e.success, ev_traffic, ev_dev, e.properties
       ) ON CONFLICT (event_uid) DO NOTHING;
       IF NOT FOUND THEN
         -- Roll back a provisional session if another transaction won this event UID.
@@ -165,7 +186,9 @@ BEGIN
       eval_count = s.eval_count + (e.event_name IN ('eval_completed', 'eval_failed'))::integer,
       card_confirm_count = s.card_confirm_count + (e.event_name = 'card_confirmed')::integer,
       total_cost_usd = s.total_cost_usd + COALESCE(e.cost_usd, 0),
-      total_latency_ms = s.total_latency_ms + COALESCE(e.latency_ms, 0)
+      total_latency_ms = s.total_latency_ms + COALESCE(e.latency_ms, 0),
+      traffic_class = CASE WHEN s.traffic_class = 'developer' OR ev_dev THEN 'developer' ELSE 'external' END,
+      dev_claim = s.dev_claim OR ev_dev
     WHERE s.session_id = e.session_id;
     inserted := inserted + 1;
   END LOOP;
@@ -175,9 +198,9 @@ $$;
 
 CREATE OR REPLACE VIEW public.v_funnel_summary WITH (security_invoker = true) AS
 SELECT stage, count(s.session_id) AS sessions,
-  COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions), 0), 2), 0) AS pct_of_total
+  COALESCE(round(100.0 * count(s.session_id) / NULLIF((SELECT count(*) FROM public.telemetry_sessions WHERE traffic_class = 'external'), 0), 2), 0) AS pct_of_total
 FROM generate_series(0, 6) AS stages(stage)
-LEFT JOIN public.telemetry_sessions s ON (
+LEFT JOIN public.telemetry_sessions s ON s.traffic_class = 'external' AND (
   CASE
     WHEN stages.stage <= 3 THEN s.furthest_stage >= stages.stage
     WHEN stages.stage = 4 THEN s.stage_timestamps ? '4'
@@ -193,10 +216,10 @@ WITH gate_keys(gate_key) AS (
   SELECT gate.key, gate.value::numeric AS probability
   FROM public.telemetry_events e
   CROSS JOIN LATERAL jsonb_each_text(e.properties->'gates') AS gate
-  WHERE e.event_name = 'eval_completed' AND e.success
+  WHERE e.traffic_class = 'external' AND e.event_name = 'eval_completed' AND e.success
 ), confirms AS (
   SELECT gate_key, count(*) AS confirm_count FROM public.telemetry_events
-  WHERE event_name = 'card_confirmed' GROUP BY gate_key
+  WHERE traffic_class = 'external' AND event_name = 'card_confirmed' GROUP BY gate_key
 )
 SELECT g.gate_key, count(s.probability) AS eval_samples,
   COALESCE(avg(s.probability), 0) AS avg_probability,
@@ -214,7 +237,7 @@ WITH card_kinds(card_kind) AS (
   SELECT card_kind,
     count(*) FILTER (WHERE event_name = 'card_opened') AS opens,
     count(*) FILTER (WHERE event_name = 'card_confirmed') AS confirms
-  FROM public.telemetry_events WHERE card_kind IS NOT NULL GROUP BY card_kind
+  FROM public.telemetry_events WHERE traffic_class = 'external' AND card_kind IS NOT NULL GROUP BY card_kind
 )
 SELECT k.card_kind, COALESCE(c.opens, 0) AS opens, COALESCE(c.confirms, 0) AS confirms,
   COALESCE(100.0 * LEAST(c.confirms, c.opens) / NULLIF(c.opens, 0), 0) AS confirm_rate_pct
@@ -227,7 +250,7 @@ SELECT a.endpoint, count(e.id) AS calls,
   COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.latency_ms), 0) AS p50_latency_ms,
   COALESCE(percentile_cont(0.95) WITHIN GROUP (ORDER BY e.latency_ms), 0) AS p95_latency_ms,
   COALESCE(sum(e.cost_usd), 0) AS total_cost_usd
-FROM endpoints a LEFT JOIN public.telemetry_events e ON e.source = 'server' AND a.endpoint = CASE
+FROM endpoints a LEFT JOIN public.telemetry_events e ON e.traffic_class = 'external' AND e.source = 'server' AND a.endpoint = CASE
   WHEN e.event_name IN ('eval_completed', 'eval_failed') THEN 'evaluate'
   WHEN e.event_name IN ('approval_image_generated', 'approval_image_failed') THEN 'generate_approval_image'
   WHEN e.event_name IN ('handoff_pack_exported', 'handoff_export_failed') THEN 'export_handoff_pack'

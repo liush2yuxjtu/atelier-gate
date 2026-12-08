@@ -1,6 +1,13 @@
 const ENDPOINT = "/api/telemetry/ingest";
 const VISITOR_KEY = "ag_visitor_id";
 const SESSION_KEY = "ag_session_id";
+const DEV_CLAIM_KEY = "ag_dev_claim";
+const DEV_COOKIE_NAME = "ag_dev";
+const DEV_COOKIE_MAX_AGE = 31_536_000;
+const PRODUCTION_HOSTS = new Set(["atelier-gate.vercel.app"]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const AUTOMATED_UA = /HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|vercel-favicon|Googlebot|Bingbot|DuckDuckBot|RecordedFuture|Slurp|Baiduspider|YandexBot|AhrefsBot|SemrushBot|GPTBot|ClaudeBot|Bytespider/i;
+const DEVELOPER_UA = /T3CodeBeta|Electron\//i;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const MARKETING_PAGES = new Set(["/", "/changelog", "/compare", "/blog"]);
 const MILESTONES = [25, 50, 75, 100];
@@ -11,6 +18,111 @@ let identity;
 let pending = [];
 let inFlight = [];
 let timer;
+
+function normalizedHost(hostname = typeof location === "undefined" ? "" : location.hostname) {
+  return String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+}
+
+export function isPreviewHost(hostname) {
+  const host = normalizedHost(hostname);
+  return Boolean(host) && host.endsWith(".vercel.app") && !PRODUCTION_HOSTS.has(host);
+}
+
+export function isLocalHost(hostname) {
+  const host = normalizedHost(hostname);
+  return LOCAL_HOSTS.has(host) || host.endsWith(".local");
+}
+
+export function isAutomatedBrowser() {
+  if (typeof navigator === "undefined") return false;
+  if (navigator.webdriver === true) return true;
+  return AUTOMATED_UA.test(navigator.userAgent || "");
+}
+
+export function shouldSuppressTelemetry() {
+  if (typeof window === "undefined") return true;
+  return isPreviewHost() || isAutomatedBrowser();
+}
+
+function readCookie(name) {
+  if (typeof document === "undefined" || !document.cookie) return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+  }
+  return null;
+}
+
+function writeDevCookie(enabled) {
+  if (typeof document === "undefined") return;
+  const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = enabled
+    ? `${DEV_COOKIE_NAME}=1; Path=/; Max-Age=${DEV_COOKIE_MAX_AGE}; SameSite=Lax${secure}`
+    : `${DEV_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+}
+
+/** @returns {{ claimed: boolean, manual: boolean, auto: boolean, mode: "manual" | "auto" | "none", reason: string | null }} */
+export function getDeveloperClaim() {
+  let manual = false;
+  let manualReason = null;
+  if (typeof window !== "undefined") {
+    try {
+      if (window.localStorage.getItem(DEV_CLAIM_KEY) === "1") {
+        manual = true;
+        manualReason = "storage";
+      }
+    } catch {
+      // Storage can be unavailable in private or embedded contexts.
+    }
+    if (!manual && readCookie(DEV_COOKIE_NAME) === "1") {
+      manual = true;
+      manualReason = "cookie";
+    }
+  }
+  const autoReason = isLocalHost() ? "localhost"
+    : typeof navigator !== "undefined" && DEVELOPER_UA.test(navigator.userAgent || "") ? "t3code" : null;
+  const auto = Boolean(autoReason);
+  if (manual) return { claimed: true, manual: true, auto, mode: "manual", reason: manualReason };
+  if (auto) return { claimed: true, manual: false, auto: true, mode: "auto", reason: autoReason };
+  return { claimed: false, manual: false, auto: false, mode: "none", reason: null };
+}
+
+/** @param {boolean} enabled */
+export function setDeveloperClaim(enabled) {
+  const next = Boolean(enabled);
+  if (typeof window !== "undefined") {
+    try {
+      if (next) window.localStorage.setItem(DEV_CLAIM_KEY, "1");
+      else window.localStorage.removeItem(DEV_CLAIM_KEY);
+    } catch {
+      // Storage can be unavailable in private or embedded contexts.
+    }
+    writeDevCookie(next);
+  }
+  return getDeveloperClaim();
+}
+
+export function syncDeveloperClaimFromUrl() {
+  if (typeof window === "undefined" || typeof location === "undefined") return getDeveloperClaim();
+  try {
+    const url = new URL(location.href);
+    const raw = url.searchParams.get("dev") ?? url.searchParams.get("ag_dev");
+    if (raw === "1" || raw === "true" || raw === "0" || raw === "false") {
+      setDeveloperClaim(raw === "1" || raw === "true");
+      url.searchParams.delete("dev");
+      url.searchParams.delete("ag_dev");
+      if (typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(history.state, "", url);
+      }
+    } else if (getDeveloperClaim().manual && readCookie(DEV_COOKIE_NAME) !== "1") {
+      writeDevCookie(true);
+    }
+  } catch {
+    // Ignore malformed URLs in embedded contexts.
+  }
+  return getDeveloperClaim();
+}
 
 function savedId(storageName, key) {
   const fresh = crypto.randomUUID();
@@ -37,7 +149,11 @@ function getIdentity() {
 /** @returns {Record<string, string>} */
 export function getTelemetryHeaders() {
   const ids = getIdentity();
-  return ids ? { "X-Atelier-Session-Id": ids.sessionId, "X-Atelier-Visitor-Id": ids.visitorId } : {};
+  const claim = getDeveloperClaim();
+  /** @type {Record<string, string>} */
+  const headers = ids ? { "X-Atelier-Session-Id": ids.sessionId, "X-Atelier-Visitor-Id": ids.visitorId } : {};
+  if (claim.claimed) headers["X-Atelier-Dev"] = "1";
+  return headers;
 }
 
 const currentPage = () => location.pathname.replace(/\/+$/, "") || "/";
@@ -74,9 +190,10 @@ async function flush() {
   inFlight = pending.splice(0, MAX_BATCH);
   let retry = false;
   try {
+    const headers = { "Content-Type": "application/json", ...getTelemetryHeaders() };
     const response = await fetch(ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ events: inFlight }),
       keepalive: true,
       signal: AbortSignal.timeout(12_000),
@@ -109,8 +226,10 @@ function flushOnExit() {
  */
 export function trackTelemetry(eventName, context = {}, properties = {}) {
   try {
+    if (shouldSuppressTelemetry()) return;
     const ids = getIdentity();
     if (!ids) return;
+    const claim = getDeveloperClaim();
     const isEntry = eventName === "site_page_view" || eventName === "app_session_start";
     pending.push({
       ...context,
@@ -120,6 +239,7 @@ export function trackTelemetry(eventName, context = {}, properties = {}) {
       occurredAt: new Date().toISOString(),
       pagePath: currentPage(),
       properties,
+      ...(claim.claimed ? { developerClaim: true, trafficClass: "developer" } : {}),
       ...(isEntry ? entryMetadata() : {}),
     });
     if (pending.length > MAX_PENDING) pending.shift();
@@ -130,6 +250,7 @@ export function trackTelemetry(eventName, context = {}, properties = {}) {
 }
 
 function startMarketingTelemetry() {
+  if (shouldSuppressTelemetry()) return;
   trackTelemetry("site_page_view");
 
   const seenDepth = new Set();
@@ -190,6 +311,7 @@ function startMarketingTelemetry() {
 }
 
 if (typeof window !== "undefined") {
+  syncDeveloperClaimFromUrl();
   window.addEventListener("pagehide", flushOnExit);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flushOnExit();

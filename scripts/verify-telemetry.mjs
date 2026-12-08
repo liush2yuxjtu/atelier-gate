@@ -9,7 +9,16 @@ for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "POSTGRES_URL", 
 }
 
 const {
-  TELEMETRY_SCHEMA_SQL, computeFunnelMetrics, isTelemetryConfigured, recordServerTelemetry, sanitizeEvent,
+  TELEMETRY_SCHEMA_SQL,
+  classifyRequestTraffic,
+  computeFunnelMetrics,
+  ingestTelemetryBatch,
+  isAutomatedUserAgent,
+  isPreviewHost,
+  isTelemetryConfigured,
+  recordServerTelemetry,
+  requestTelemetryIdentity,
+  sanitizeEvent,
 } = await import("../server/telemetry.mjs");
 const { default: ingest } = await import("../api/telemetry/ingest.mjs");
 const { default: funnel } = await import("../api/telemetry/funnel.mjs");
@@ -298,4 +307,246 @@ test("REST ingest accepts JSON and beacon streams and the dashboard reads every 
   mode = "outage";
   assert.equal((await call(funnel, { method: "GET" })).statusCode, 503);
   assert.equal((await call(ingest, { ...POST, body: packet })).statusCode, 503);
+});
+
+test("preview hosts and HeadlessChrome or bots are filtered without writing to storage", async () => {
+  assert.equal(isPreviewHost("atelier-gate-22uflb0yw-nyn5255-8475s-projects.vercel.app"), true);
+  assert.equal(isPreviewHost("atelier-gate.vercel.app"), false);
+  assert.equal(isPreviewHost("atelier-gate.vercel.app", { VERCEL_ENV: "preview" }), true);
+  assert.equal(isAutomatedUserAgent("Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0 Safari/537.36"), true);
+  assert.equal(isAutomatedUserAgent("vercel-favicon/1.0"), true);
+  assert.equal(isAutomatedUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/152.0.0.0 Safari/537.36"), false);
+
+  const previewClass = classifyRequestTraffic({
+    headers: { host: "atelier-gate-abc123-nyn5255-8475s-projects.vercel.app", "user-agent": "Mozilla/5.0 Chrome/152.0.0.0" },
+  });
+  assert.equal(previewClass.filteredReason, "preview_host");
+
+  const headlessClass = classifyRequestTraffic({
+    headers: { host: "atelier-gate.vercel.app", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0" },
+  });
+  assert.equal(headlessClass.filteredReason, "automated_ua");
+
+  const packet = { events: [{ eventName: "site_page_view", sessionId: session, visitorId: visitor, eventUid: id(301), pagePath: "/" }] };
+  const previewRes = await call(ingest, {
+    ...POST,
+    headers: { ...POST.headers, host: "atelier-gate-abc123-nyn5255-8475s-projects.vercel.app" },
+    body: packet,
+  });
+  assert.equal(previewRes.statusCode, 200);
+  assert.equal(previewRes.headers["x-atelier-traffic"], "filtered");
+  assert.equal(previewRes.data.accepted, 0);
+  assert.equal(previewRes.data.filtered, 1);
+  assert.equal(previewRes.data.filterReason, "preview_host");
+
+  const headlessRes = await call(ingest, {
+    ...POST,
+    headers: { ...POST.headers, host: "atelier-gate.vercel.app", "user-agent": "HeadlessChrome/158.0.8127.0" },
+    body: packet,
+  });
+  assert.equal(headlessRes.statusCode, 200);
+  assert.equal(headlessRes.data.accepted, 0);
+  assert.equal(headlessRes.data.filterReason, "automated_ua");
+
+  const eventLevelHeadless = await call(ingest, {
+    ...POST,
+    headers: { ...POST.headers, host: "atelier-gate.vercel.app" },
+    body: {
+      events: [{
+        eventName: "site_page_view",
+        sessionId: session,
+        visitorId: visitor,
+        eventUid: id(302),
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0 Safari/537.36",
+      }],
+    },
+  });
+  assert.equal(eventLevelHeadless.statusCode, 200);
+  assert.equal(eventLevelHeadless.data.filterReason, "automated_ua");
+
+  assert.equal(sanitizeEvent({
+    sessionId: session, visitorId: visitor, eventName: "site_page_view",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0 Safari/537.36",
+  }, { now }), null);
+});
+
+test("developer identity claims tag sessions and filter funnel metrics cleanly", async (t) => {
+  const headerId = requestTelemetryIdentity({
+    headers: { host: "atelier-gate.vercel.app", "x-atelier-dev": "1", "x-atelier-session-id": session, "x-atelier-visitor-id": visitor },
+  });
+  assert.equal(headerId.developerClaim, true);
+  assert.equal(headerId.trafficClass, "developer");
+
+  const cookieId = requestTelemetryIdentity({
+    headers: { host: "atelier-gate.vercel.app", cookie: "theme=light; ag_dev=1" },
+  });
+  assert.equal(cookieId.developerClaim, true);
+  assert.equal(cookieId.trafficClass, "developer");
+
+  const t3Id = requestTelemetryIdentity({
+    headers: {
+      host: "atelier-gate.vercel.app",
+      "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) T3CodeBeta/0.1.13 Chrome/152.0.7977.169 Electron/44.10.1 Safari/537.36",
+    },
+  });
+  assert.equal(t3Id.developerClaim, true);
+  assert.equal(t3Id.trafficClass, "developer");
+
+  const curlId = requestTelemetryIdentity({
+    headers: { host: "atelier-gate.vercel.app", "user-agent": "curl/8.7.1" },
+  });
+  assert.equal(curlId.developerClaim, true);
+
+  const devEvent = sanitizeEvent({
+    sessionId: id(40), visitorId: id(41), eventUid: id(42), eventName: "app_session_start",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) T3CodeBeta/0.1.13 Chrome/152.0.7977.169 Electron/44.10.1 Safari/537.36",
+  }, { now });
+  assert.equal(devEvent.traffic_class, "developer");
+  assert.equal(devEvent.dev_claim, true);
+  assert.equal(devEvent.user_agent, "T3CodeBeta/0 (macOS)");
+  assert.deepEqual(devEvent.properties, { trafficClass: "developer", devClaim: true });
+
+  // Propagate developer claim across sessions belonging to the same developer visitor.
+  const mixed = [
+    entry(50, "site_page_view", 0, { sessionId: id(51), visitorId: id(52) }),
+    entry(51, "app_session_start", 20, { sessionId: id(53), visitorId: id(52), developerClaim: true, presetId: "draped-maxi" }),
+    entry(52, "site_page_view", 30, { sessionId: id(61), visitorId: id(62) }),
+    entry(53, "app_session_start", 40, { sessionId: id(61), visitorId: id(62), presetId: "ivory-corset" }),
+  ];
+
+  const externalOnly = computeFunnelMetrics(mixed, { now, range: "24h" });
+  assert.equal(externalOnly.meta.traffic, "external");
+  assert.equal(externalOnly.kpis.uniqueSessions, 1);
+  assert.equal(externalOnly.kpis.uniqueVisitors, 1);
+  assert.deepEqual(externalOnly.meta.availablePresets, ["ivory-corset"]);
+  assert.deepEqual(externalOnly.meta.trafficCounts, {
+    allSessions: 3, externalSessions: 1, developerSessions: 2,
+    allEvents: 4, externalEvents: 2, developerEvents: 2,
+  });
+  assert.equal(externalOnly.recentSessions[0].trafficClass, "external");
+
+  const devOnly = computeFunnelMetrics(mixed, { now, range: "24h", traffic: "developer" });
+  assert.equal(devOnly.meta.traffic, "developer");
+  assert.equal(devOnly.kpis.uniqueSessions, 2);
+  assert.equal(devOnly.kpis.uniqueVisitors, 1);
+  assert.deepEqual(devOnly.meta.availablePresets, ["draped-maxi"]);
+  assert.equal(devOnly.recentSessions[0].trafficClass, "developer");
+
+  const allTraffic = computeFunnelMetrics(mixed, { now, range: "24h", traffic: "all" });
+  assert.equal(allTraffic.kpis.uniqueSessions, 3);
+  assert.equal(allTraffic.kpis.uniqueVisitors, 2);
+
+  // Verify ingest + recordServerTelemetry preserve developer claim and skip filtered requests over REST.
+  process.env.SUPABASE_URL = "https://telemetry-fixture.invalid";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture-value";
+  t.after(() => {
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  });
+  const stored = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname.endsWith("/rpc/ingest_telemetry_batch")) {
+      const { p_events: events } = JSON.parse(init.body);
+      for (const ev of events) stored.push({ ...ev, id: stored.length + 1 });
+      return new Response(JSON.stringify(events.length), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    const cursor = Number(url.searchParams.get("id").split(".")[1]);
+    return new Response(JSON.stringify(stored.filter((ev) => ev.id > cursor)), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  const devReqId = requestTelemetryIdentity({
+    headers: { host: "atelier-gate.vercel.app", "x-atelier-dev": "1", "x-atelier-session-id": id(70), "x-atelier-visitor-id": id(71) },
+  });
+  const devBatch = await ingestTelemetryBatch([{ eventName: "site_page_view", eventUid: id(72) }], devReqId);
+  assert.equal(devBatch.accepted, 1);
+  assert.equal(stored[0].traffic_class, "developer");
+  assert.equal(stored[0].dev_claim, true);
+
+  assert.equal(await recordServerTelemetry({
+    ...requestTelemetryIdentity({ headers: { host: "atelier-gate-abc-nyn5255-8475s-projects.vercel.app" } }),
+    sessionId: id(70), visitorId: id(71), eventName: "eval_completed",
+  }), false);
+  assert.equal(stored.length, 1);
+
+  assert.equal(await recordServerTelemetry({
+    ...devReqId, eventName: "eval_completed", presetId: "draped-maxi", properties: { gates },
+  }), true);
+  assert.equal(stored.length, 2);
+  assert.equal(stored[1].traffic_class, "developer");
+
+  const extFunnel = await call(funnel, { method: "GET", query: { range: "7d" } });
+  assert.equal(extFunnel.data.kpis.uniqueSessions, 0);
+  assert.equal(extFunnel.data.meta.trafficCounts.developerSessions, 1);
+
+  const devFunnel = await call(funnel, { method: "GET", query: { range: "7d", traffic: "developer" } });
+  assert.equal(devFunnel.data.kpis.uniqueSessions, 1);
+  assert.equal(devFunnel.data.kpis.allGatesSessions, 1);
+});
+
+test("client telemetry helper supports URL developer claim, cookie sync, and preview/HeadlessChrome suppression", async () => {
+  const {
+    getDeveloperClaim,
+    getTelemetryHeaders,
+    isAutomatedBrowser,
+    isPreviewHost,
+    setDeveloperClaim,
+    syncDeveloperClaimFromUrl,
+  } = await import("../site/telemetry.js");
+
+  assert.equal(isPreviewHost("atelier-gate-pr0icc7vq-nyn5255-8475s-projects.vercel.app"), true);
+  assert.equal(isPreviewHost("atelier-gate.vercel.app"), false);
+
+  const store = new Map();
+  let replacedUrl = null;
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    sessionStorage: {
+      getItem: (k) => store.get(`s:${k}`) ?? null,
+      setItem: (k, v) => store.set(`s:${k}`, String(v)),
+    },
+    crypto: globalThis.crypto,
+  };
+  globalThis.document = { cookie: "" };
+  globalThis.location = { hostname: "atelier-gate.vercel.app", protocol: "https:", href: "https://atelier-gate.vercel.app/?dev=1", pathname: "/", search: "?dev=1" };
+  globalThis.history = { state: null, replaceState: (_s, _t, u) => { replacedUrl = String(u); } };
+  const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/152.0.0.0 Safari/537.36", webdriver: false },
+  });
+
+  try {
+    assert.equal(isAutomatedBrowser(), false);
+    const claimed = syncDeveloperClaimFromUrl();
+    assert.equal(claimed.claimed, true);
+    assert.equal(claimed.mode, "manual");
+    assert.equal(store.get("ag_dev_claim"), "1");
+    assert.match(globalThis.document.cookie, /ag_dev=1/);
+    assert.equal(replacedUrl, "https://atelier-gate.vercel.app/");
+    assert.equal(getTelemetryHeaders()["X-Atelier-Dev"], "1");
+
+    const cleared = setDeveloperClaim(false);
+    assert.equal(cleared.claimed, false);
+    assert.equal(getTelemetryHeaders()["X-Atelier-Dev"], undefined);
+
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { userAgent: "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0 Safari/537.36", webdriver: true },
+    });
+    assert.equal(isAutomatedBrowser(), true);
+    assert.equal(getDeveloperClaim().claimed, false);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.location;
+    delete globalThis.history;
+    if (prevNavigator) Object.defineProperty(globalThis, "navigator", prevNavigator);
+  }
 });

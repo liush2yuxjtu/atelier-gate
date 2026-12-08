@@ -36,6 +36,8 @@
 - `card_confirm_count integer not null default 0`
 - `total_cost_usd numeric(12,6) not null default 0`
 - `total_latency_ms bigint not null default 0`
+- `traffic_class text not null default 'external'` (`external` | `developer`)
+- `dev_claim boolean not null default false`
 
 ### Table `public.telemetry_events`
 - `id bigserial primary key`
@@ -51,6 +53,8 @@
 - `gate_key text`, `card_kind text`
 - `latency_ms integer`, `cost_usd numeric(12,6)`
 - `success boolean not null default true`
+- `traffic_class text not null default 'external'` (`external` | `developer`)
+- `dev_claim boolean not null default false`
 - `properties jsonb not null default '{}'::jsonb`
 
 ### Indexes, RLS & Views
@@ -77,13 +81,14 @@ Export: `ensureTelemetrySchema`, `ingestTelemetryBatch`, `recordServerTelemetry`
 - Guard all divisions against zero (never `NaN` or `Infinity`).
 
 ## 3. Serverless API Endpoints
-- `deploy/app/api/telemetry/ingest.mjs`: POST (`application/json` & `text/plain` for `sendBeacon`), CORS (update `setCors` in `server/core.mjs` to allow `X-Atelier-Session-Id, X-Atelier-Visitor-Id`).
-- `deploy/app/api/telemetry/funnel.mjs`: GET (`?range=24h|7d|30d|all&preset=...`), `Cache-Control: no-store`.
+- `deploy/app/api/telemetry/ingest.mjs`: POST (`application/json` & `text/plain` for `sendBeacon`), CORS (allow `X-Atelier-Session-Id, X-Atelier-Visitor-Id, X-Atelier-Dev`), filters Vercel preview hosts and automated/HeadlessChrome user agents (`200` no-op with `filterReason`), and tags developer identity claims (`X-Atelier-Dev: 1`, `ag_dev=1` cookie, `localhost`, or developer tool user agents).
+- `deploy/app/api/telemetry/funnel.mjs`: GET (`?range=24h|7d|30d|all&preset=...&traffic=external|developer|all`, default `traffic=external`), `Cache-Control: no-store`.
 - `deploy/app/api/health.mjs`: include `telemetryConfigured: isTelemetryConfigured()`.
 - Instrument `deploy/app/api/evaluate.mjs`, `deploy/app/api/generate-approval-image.mjs`, `deploy/app/api/export-handoff-pack.mjs` to read `x-atelier-session-id` & `x-atelier-visitor-id` headers and await `recordServerTelemetry(...)` for both success and error paths.
 
 ## 4. Client Telemetry (Unified Identity Across Site + `/app`)
-- Shared keys: `localStorage["ag_visitor_id"]` and `sessionStorage["ag_session_id"]`.
+- Shared keys: `localStorage["ag_visitor_id"]`, `sessionStorage["ag_session_id"]`, `localStorage["ag_dev_claim"]`, and first-party cookie `ag_dev=1`.
+- Developer identity claim: activate on any page via `?dev=1` (deactivate via `?dev=0`) or the one-click `Dev browser` toggle on `/funnel`; auto-claimed on `localhost` and `T3CodeBeta`/`Electron`. Suppresses reporting entirely on Vercel preview URLs (`*.vercel.app` other than `atelier-gate.vercel.app`) and `HeadlessChrome`/`webdriver` browsers.
 - Marketing site: `deploy/app/site/telemetry.js` loaded on `site/index.html`, `site/changelog/index.html`, `site/compare/index.html`, `site/blog/index.html` (NOT on `/funnel`). Tracks `site_page_view`, `site_scroll_depth`, `site_video_play`, `site_video_progress`, `site_changelog_filter`, `site_cta_click`.
 - React workspace: `deploy/app/src/lib/telemetry.ts` wired into `deploy/app/src/App.tsx` for `app_session_start`, `project_preset_select`, `project_create_new`, `project_reset_canvas`, `asset_upload_photo`, `asset_upload_dxf`, `asset_canvas_drop`, `eval_started`, `card_opened`, `card_confirmed`, `photo_pin_added`, `talk_prompt_sent`, `disambiguation_picked`, `ui_panel_toggle`, `gate_milestone_reached`, `approval_card_opened`, `approval_image_requested`, `approval_decision`, `approval_review_sheet_exported`, `handoff_export_requested`, `handoff_pack_downloaded`.
 - Attach `getTelemetryHeaders()` on fetches to `/api/evaluate`, `/api/generate-approval-image`, `/api/export-handoff-pack`.

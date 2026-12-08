@@ -48,7 +48,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    const result = await ingestTelemetryBatch(events, requestTelemetryIdentity(req));
+    const identity = requestTelemetryIdentity(req);
+    res.setHeader("X-Atelier-Traffic", identity.filteredReason ? "filtered" : identity.trafficClass);
+    const result = await ingestTelemetryBatch(events, identity);
+    if (result.filterReason) return res.status(200).json(result);
     if (!result.valid) return res.status(400).json({ error: "No valid telemetry events" });
     if (result.storageMode === "unconfigured") return res.status(503).json({ error: "Telemetry is unconfigured" });
     return res.status(200).json(result);

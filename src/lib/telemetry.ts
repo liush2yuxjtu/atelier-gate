@@ -1,4 +1,9 @@
-import { getTelemetryHeaders, trackTelemetry } from "../../site/telemetry.js";
+import {
+  getDeveloperClaim,
+  getTelemetryHeaders,
+  setDeveloperClaim,
+  trackTelemetry,
+} from "../../site/telemetry.js";
 import type { ApprovalPresetId, ElementKind, GateKey } from "./types";
 
 type CardContext = {
@@ -30,7 +35,7 @@ type WorkspaceEvents = {
   handoff_pack_downloaded: { format: "zip" };
 };
 
-export { getTelemetryHeaders };
+export { getDeveloperClaim, getTelemetryHeaders, setDeveloperClaim };
 
 export function trackWorkspace<T extends keyof WorkspaceEvents>(
   event: T,

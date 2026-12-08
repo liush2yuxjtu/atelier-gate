@@ -52,7 +52,7 @@ export function resolveGatewayKey() {
 export function setCors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Atelier-Session-Id, X-Atelier-Visitor-Id");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Atelier-Session-Id, X-Atelier-Visitor-Id, X-Atelier-Dev");
 }
 
 export async function readJsonBody(req) {

@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>Conversion Funnel · Atelier Gate</title>
     <meta name="description" content="Atelier Gate session conversion, gate pass rates, and handoff activity." />
     <link rel="canonical" href="https://atelier-gate.vercel.app/funnel" />
@@ -48,6 +51,14 @@
         <label class="funnel-field" for="funnel-preset">Preset
           <select id="funnel-preset"><option value="all">All presets</option></select>
         </label>
+        <label class="funnel-field" for="funnel-traffic">Traffic
+          <select id="funnel-traffic">
+            <option value="external">External only</option>
+            <option value="all">All traffic</option>
+            <option value="developer">Developer only</option>
+          </select>
+        </label>
+        <button class="funnel-action funnel-dev-claim" id="funnel-dev-claim" type="button" aria-pressed="false" title="Mark this browser as developer traffic across the site and workspace">Dev browser: Off</button>
         <label class="funnel-auto"><input id="funnel-auto" type="checkbox" checked /> Auto-refresh (15s)</label>
         <button class="funnel-action" id="funnel-refresh" type="button">Refresh</button>
         <button class="funnel-action funnel-export" id="funnel-export" type="button" disabled>Export JSON</button>
