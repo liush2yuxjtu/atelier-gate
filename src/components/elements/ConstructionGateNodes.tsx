@@ -27,7 +27,6 @@ import type {
   NecklineChoice,
   SizeBaseChoice,
 } from "../../lib/types";
-import { DecisionTrace } from "../ai-elements";
 
 interface NodeCommonProps {
   garment: GarmentPackage;
@@ -648,7 +647,6 @@ export function DxfPatternNode({
 ------------------------------------------------------------------ */
 export function ReadySealNode({
   garment,
-  evaluation,
   handoffPack,
   isPackingHandoff,
   dragHandleProps,
@@ -924,54 +922,22 @@ export function ReadySealNode({
         </div>
 
         {handoffPack ? (
-          <DecisionTrace
-            title={t("readySeal.receiptTitle")}
-            meta={t("readySeal.receiptMeta", {
-              count: handoffPack.imageCount,
-              kb: (handoffPack.zipBytes / 1024).toFixed(0),
-            })}
-            defaultOpen={true}
-          >
-            <div className="flex flex-col gap-1.5 atelier-sm tabular-nums text-[var(--ink-muted)]">
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("readySeal.packId")}</span>
-                <span className="truncate font-medium text-[var(--ink)]">
-                  {handoffPack.packId}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("readySeal.contents")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {t("readySeal.contentsImageSet")}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("readySeal.gallery")}</span>
-                <a
-                  href={handoffPack.galleryUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-[var(--pass)] underline"
-                >
-                  {t("readySeal.openGalleryLink")}
-                </a>
-              </div>
-            </div>
-          </DecisionTrace>
-        ) : evaluation ? (
-          <DecisionTrace
-            title={t("readySeal.verifyTitle")}
-            meta={`${evaluation.latencyMs} ms`}
-            defaultOpen={false}
-          >
-            <div className="flex items-center justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-              <span className="inline-flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-[var(--pass)]" aria-hidden="true" />
-                <span>{t("readySeal.model")}</span>
-              </span>
-              <span className="font-medium text-[var(--ink)]">{evaluation.model}</span>
-            </div>
-          </DecisionTrace>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--pass-soft)] px-3 py-2 atelier-sm">
+            <span className="font-medium text-[var(--ink)] tabular-nums">
+              {t("readySeal.receiptMeta", {
+                count: handoffPack.imageCount,
+                kb: (handoffPack.zipBytes / 1024).toFixed(0),
+              })}
+            </span>
+            <a
+              href={handoffPack.galleryUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[var(--pass)] underline"
+            >
+              {t("readySeal.openGalleryLink")}
+            </a>
+          </div>
         ) : null}
       </div>
     </div>

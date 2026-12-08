@@ -293,7 +293,6 @@ export function App() {
     if ("raw" in statusNotice) return statusNotice.raw;
     if ("kind" in statusNotice) {
       return t("status.nextStep", {
-        label: statusNotice.label,
         next: t(ELEMENT_LAYOUT[statusNotice.targetKind].labelKey),
       });
     }
@@ -530,15 +529,11 @@ export function App() {
         if (routingOutcome === "split_disambiguation") {
           setStatusNotice({
             key: "status.lowConfidence",
-            params: {
-              label: data.label,
-              pct: Math.round(data.routedConfidence * 100),
-            },
           });
         } else if (triggerLabel) {
           setStatusNotice({
             key: "status.withTrigger",
-            params: { label: data.label, trigger: triggerLabel },
+            params: { trigger: triggerLabel },
           });
         } else {
           setStatusNotice({
@@ -1081,7 +1076,6 @@ export function App() {
         setStatusNotice({
           key: "status.generatedPending",
           params: {
-            code: data.storyCode,
             focus:
               t(`approval.preset.${data.presetId}` as MessageKey) ||
               data.focusLabel,
@@ -1241,7 +1235,7 @@ export function App() {
 <body>
   <main class="sheet">
     <h1>${t("reviewSheet.heading", { title: localizedTitle })}</h1>
-    <div class="meta">${t("reviewSheet.meta", { code: art.storyCode, focus: localizedFocus, model: art.model, auth: art.authSource, size: art.size })}</div>
+    <div class="meta">${t("reviewSheet.meta", { focus: localizedFocus, size: art.size })}</div>
     <div class="grid">
       <figure>
         <img src="${resolveExportSrc(garment.frontImage)}" alt="${t("reviewSheet.refAlt")}" />
@@ -1249,10 +1243,10 @@ export function App() {
       </figure>
       <figure>
         <img src="${resolveExportSrc(art.imageUrl)}" alt="${localizedFocus}" />
-        <figcaption>${t("reviewSheet.renderCaption", { code: art.storyCode })}</figcaption>
+        <figcaption>${t("reviewSheet.renderCaption", { focus: localizedFocus })}</figcaption>
       </figure>
     </div>
-    <div class="receipt">${t("reviewSheet.receipt", { status: garment.humanApproved ? t("reviewSheet.statusApproved") : t("reviewSheet.statusPending"), sha: art.sha256 })}</div>
+    <div class="receipt">${t("reviewSheet.receipt", { status: garment.humanApproved ? t("reviewSheet.statusApproved") : t("reviewSheet.statusPending") })}</div>
   </main>
 </body>
 </html>`;
@@ -1529,7 +1523,7 @@ export function App() {
               className="size-2 rounded-full bg-[var(--pass)]"
               aria-hidden="true"
             />
-            <span className="whitespace-nowrap">Luna Decisions</span>
+            <span className="whitespace-nowrap">{t("header.reviewButton")}</span>
             <Maximize2
               className="size-3.5 text-[var(--ink-muted)]"
               aria-hidden="true"

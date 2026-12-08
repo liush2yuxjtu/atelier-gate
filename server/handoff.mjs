@@ -671,35 +671,31 @@ export function buildWorkerBriefMarkdown({
 
   if (!isEn) {
     const lines = [
-      `# 打版规格图集交付说明（无 JSON）· ${garment.title || "Garment"}`,
+      `# 打版规格图集 · ${garment.title || "Garment"}`,
       "",
-      `- **图集编号 (Pack ID)**：\`${packId}\``,
-      `- **导出时间**：${new Date(createdAt).toISOString()}`,
-      `- **交付形式**：纯视觉打版规格图集（${refCount} 张参考原图 · ${zoomCount} 张局部放大特写 · ${angleCount} 张不同视角图，不含 JSON 规格文件）`,
-      `- **设计师视觉选图定稿**：${garment.humanApproved ? "已选图锁定 (APPROVED)" : "仅参考图 (REFERENCE_ONLY)"}`,
-      evaluation
-        ? `- **多模态核验**：${evaluation.model}（已查验 ${evaluation.visionAttachedCount ?? 0} 张图像）`
-        : "- **多模态核验**：未记录",
+      `- **导出日期**：${new Date(createdAt).toLocaleDateString("zh-CN")}`,
+      `- **图集组成**：${refCount} 张参考原图 · ${zoomCount} 张局部放大特写 · ${angleCount} 张不同视角图`,
+      `- **定稿状态**：${garment.humanApproved ? "设计师已选图确认" : "参考图"}`,
       "",
-      "## 1. 打版规格图集清单（所有隐藏盲区均以选定图片为准）",
+      "## 1. 图集清单",
       "",
-      "| # | 文件路径 | 视图分类 | 说明 | SHA-256 (前 12 位) |",
-      "|---:|---|---|---|---|",
+      "| # | 文件 | 视图类型 | 说明 |",
+      "|---:|---|---|---|",
       ...imageEntries.map(
         (img, idx) =>
-          `| ${idx + 1} | \`${img.path}\` | \`${img.specRole || img.role}\` | ${img.label} | \`${img.sha256.slice(0, 12)}\` |`,
+          `| ${idx + 1} | \`${img.path}\` | ${img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "局部特写" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "不同视角" : "参考原图"} | ${img.label} |`,
       ),
       "",
-      "## 2. 版师与 AI 代理制版准则（图片优先）",
+      "## 2. 制版要点",
       "",
-      "1. 以 `images/01_reference_front.*` 与 `images/02_reference_back.*` 作为客户真金白银验证的主款审美基准。",
-      "2. 凡原图存在遮挡或细节盲区，直接以 `images/zoom_*`（局部放大特写）与 `images/angle_*`（不同视角/去遮挡图）中设计师选定的实图为唯一规格。",
-      "3. 严格排除非本款搭配单品（裤装、半裙、腰带、鞋包、首饰、头发与背景）。",
-      "4. 如需复核关键工艺，请在图集画廊 `gallery.html` 中直接放大查看原图，不依赖任何 JSON 参数文件。",
+      "1. 以正面与背面原图作为成衣整体比例与审美基准。",
+      "2. 原图遮挡或细节不清处，以设计师选定的局部特写与不同视角图为准。",
+      "3. 排除非本款搭配单品（裤装、半裙、腰带、鞋包、首饰、头发与背景）。",
+      "4. 可直接打开同目录图库页面放大检视全部高清原图。",
       "",
-      "## 3. 辅助参考摘要",
+      "## 3. 辅助工艺摘要",
       "",
-      "| 规格项 | 辅助参考 |",
+      "| 规格项 | 说明 |",
       "|---|---|",
       ...specs.map(([k, v]) => `| ${k} | ${v} |`),
       "",
@@ -708,33 +704,29 @@ export function buildWorkerBriefMarkdown({
   }
 
   const lines = [
-    `# Design Spec Image Set Handoff (No JSON) · ${garment.title || "Garment"}`,
+    `# Design Spec Image Set · ${garment.title || "Garment"}`,
     "",
-    `- **Pack ID**: \`${packId}\``,
-    `- **Exported At**: ${new Date(createdAt).toISOString()}`,
-    `- **Handoff Format**: Visual Design Spec Image Set (${refCount} reference · ${zoomCount} zoom-in detail · ${angleCount} different-angle images, zero JSON spec files)`,
-    `- **Designer Visual Selection**: ${garment.humanApproved ? "LOCKED (APPROVED)" : "REFERENCE_ONLY"}`,
-    evaluation
-      ? `- **Multimodal Verification**: ${evaluation.model} (${evaluation.visionAttachedCount ?? 0} images inspected)`
-      : "- **Multimodal Verification**: Not recorded",
+    `- **Date**: ${new Date(createdAt).toLocaleDateString("en-US")}`,
+    `- **Plates**: ${refCount} reference · ${zoomCount} zoom-in detail · ${angleCount} different-angle`,
+    `- **Status**: ${garment.humanApproved ? "Designer Approved" : "Reference Only"}`,
     "",
-    "## 1. Design Spec Image Set Manifest (Images Are the Spec)",
+    "## 1. Image Index",
     "",
-    "| # | File | View Role | Description | SHA-256 (12) |",
-    "|---:|---|---|---|---|",
+    "| # | File | View Type | Description |",
+    "|---:|---|---|---|",
     ...imageEntries.map(
       (img, idx) =>
-        `| ${idx + 1} | \`${img.path}\` | \`${img.specRole || img.role}\` | ${img.label} | \`${img.sha256.slice(0, 12)}\` |`,
+        `| ${idx + 1} | \`${img.path}\` | ${img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "Zoom-In" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "Different Angle" : "Reference"} | ${img.label} |`,
     ),
     "",
-    "## 2. Pattern Maker & CLO3D Agent Guardrails (Image-First)",
+    "## 2. Pattern-Making Notes",
     "",
-    "1. Treat `images/01_reference_front.*` and `images/02_reference_back.*` as the customer-verified commercial design baseline.",
-    "2. Resolve every occluded or ambiguous drafting detail directly from the designer-chosen `images/zoom_*` (zoom-in close-ups) and `images/angle_*` (different-angle / unoccluded views).",
-    "3. Exclude separate styling items (trousers, skirts, belts, shoes, jewelry, hair, backdrop).",
-    "4. Inspect full-resolution plates inside `gallery.html` directly — this handoff intentionally delivers an image set rather than a JSON spec.",
+    "1. Follow the front and back reference photos as the overall garment baseline.",
+    "2. Resolve every occluded or ambiguous detail directly from the chosen zoom-in and different-angle images.",
+    "3. Exclude non-target styling items (trousers, skirts, belts, shoes, jewelry, hair, backdrop).",
+    "4. Open the bundled offline visual gallery to inspect every full-resolution plate.",
     "",
-    "## 3. Supporting Plain-Language Notes",
+    "## 3. Supporting Notes",
     "",
     "| Attribute | Note |",
     "|---|---|",
@@ -769,32 +761,32 @@ export function buildOfflineGalleryHtml({
         approvalStatus: garment.humanApproved ? "Design Spec Image Set · Locked" : "Reference Pack",
         dateStr: new Date(createdAt).toLocaleDateString("en-US"),
         galleryAria: "Design spec image set gallery",
-        secRef: "Customer-Verified Reference Views",
-        secZoom: "Chosen Zoom-In Detail Spec Images",
-        secAngle: "Chosen Different-Angle & Unoccluded Spec Images",
+        secRef: "Reference Photos",
+        secZoom: "Zoom-In Details",
+        secAngle: "Additional Angles",
         badgeRef: "Reference",
-        badgeZoom: "Zoom-In Detail",
-        badgeAngle: "Different Angle",
-        indexHeading: "Image Set Index (No JSON)",
+        badgeZoom: "Zoom-In",
+        badgeAngle: "Angle",
+        indexHeading: "Pattern Notes",
       }
     : {
         htmlLang: "zh-CN",
         docTitle: `打版规格图集 · ${garment.title || "Garment"}`,
         clickFull: "点击查看大图",
         downloadZip: "下载交付包 (.zip)",
-        copyBrief: "复制图集索引",
+        copyBrief: "复制制版说明",
         copied: "已复制",
-        imageCount: `${imageEntries.length} 张实图`,
-        approvalStatus: garment.humanApproved ? "打版规格图集 · 已定稿" : "参考图包",
+        imageCount: `${imageEntries.length} 张定稿图`,
+        approvalStatus: garment.humanApproved ? "已确认" : "参考图",
         dateStr: new Date(createdAt).toLocaleDateString("zh-CN"),
         galleryAria: "打版规格图集画廊",
-        secRef: "客户真金白银验证 · 原始参考图",
-        secZoom: "设计师选定 · 局部放大特写规格图",
-        secAngle: "设计师选定 · 不同视角与去遮挡规格图",
-        badgeRef: "参考原图",
-        badgeZoom: "局部特写",
-        badgeAngle: "不同视角",
-        indexHeading: "图集索引说明（无 JSON）",
+        secRef: "原始参考图",
+        secZoom: "局部放大特写",
+        secAngle: "不同视角图",
+        badgeRef: "原图",
+        badgeZoom: "特写",
+        badgeAngle: "视角",
+        indexHeading: "制版说明",
       };
 
   const renderCard = (img, idx) => {
@@ -816,7 +808,6 @@ export function buildOfflineGalleryHtml({
             <span class="idx">0${idx + 1}</span>
             <strong>${escapeHtml(img.label)}</strong>
           </div>
-          <div class="caption-meta">${escapeHtml(img.path)}</div>
         </figcaption>
       </figure>`;
   };
@@ -942,9 +933,9 @@ export function buildOfflineGalleryHtml({
     align-items: center;
     justify-content: center;
     background: var(--subtle);
-    min-height: 440px;
-    height: 480px;
-    padding: 16px;
+    min-height: 500px;
+    height: 540px;
+    padding: 12px;
   }
   .stage img {
     max-width: 100%;
@@ -1012,7 +1003,7 @@ export function buildOfflineGalleryHtml({
     <header>
       <div>
         <h1>${escapeHtml(garment.title || "Garment")}</h1>
-        <p class="sub">${escapeHtml(packId)} · ${escapeHtml(ui.imageCount)} · ${escapeHtml(ui.approvalStatus)} · ${escapeHtml(ui.dateStr)}${evaluation?.model ? ` · ${escapeHtml(evaluation.model)}` : ""}</p>
+        <p class="sub">${escapeHtml(ui.imageCount)} · ${escapeHtml(ui.approvalStatus)} · ${escapeHtml(ui.dateStr)}</p>
       </div>
       <div class="actions">
         ${downloadBtnHtml}

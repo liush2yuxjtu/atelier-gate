@@ -519,10 +519,10 @@ body {
 
 .release-entry {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
-  gap: 44px;
+  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  gap: 40px;
   align-items: start;
-  padding: 52px 0;
+  padding: 48px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -857,7 +857,35 @@ body {
 }
 
 .article-figure {
-  margin: 36px 0;
+  margin: 40px 0;
+}
+
+.article-figure-wide {
+  margin: 40px -80px;
+}
+
+.article-figure-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.article-figure-pair img {
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: top center;
+}
+
+@media (max-width: 960px) {
+  .article-figure-wide {
+    margin: 32px 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .article-figure-pair {
+    grid-template-columns: 1fr;
+  }
 }
 
 .article-figure img {

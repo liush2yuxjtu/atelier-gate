@@ -296,11 +296,6 @@ export function LunaReviewPanel({
                     })}
                   </span>
                   <span>
-                    {evaluation
-                      ? `${evaluation.latencyMs} ms`
-                      : t("reviewPanel.notRun")}
-                  </span>
-                  <span>
                     {t("reviewPanel.occlusion")}{" "}
                     {evaluation?.visualSignals
                       ? `${Math.round(evaluation.visualSignals.hemOccluded * 100)}%`
@@ -312,9 +307,6 @@ export function LunaReviewPanel({
                       ? `${Math.round(evaluation.visualSignals.sheerSplicing * 100)}%`
                       : "0%"}
                   </span>
-                  {evaluation?.costUsd ? (
-                    <span>${evaluation.costUsd.toFixed(5)}</span>
-                  ) : null}
                 </div>
               </div>
 

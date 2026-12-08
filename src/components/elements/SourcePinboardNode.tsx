@@ -26,7 +26,7 @@ import type {
   LandmarkPin,
   PinRole,
 } from "../../lib/types";
-import { DecisionTrace, Shimmer } from "../ai-elements";
+import { Shimmer } from "../ai-elements";
 
 interface SourcePinboardNodeProps {
   garment: GarmentPackage;
@@ -492,7 +492,6 @@ export function SourcePinboardNode({
               {evaluation
                 ? t("pinboard.evalMeta", {
                     count: evaluation.visionAttachedCount ?? 0,
-                    ms: evaluation.latencyMs,
                   })
                 : t("pinboard.pendingEval")}
             </span>
@@ -560,66 +559,6 @@ export function SourcePinboardNode({
             );
           })}
         </div>
-
-        {evaluation ? (
-          <DecisionTrace title={t("pinboard.traceTitle")} meta={evaluation.model}>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 atelier-sm text-[var(--ink-muted)] tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span>{t("pinboard.traceNext")}</span>
-                <span className="truncate font-medium text-[var(--ink)]">
-                  {t(`card.${evaluation.nextElement}` as MessageKey)} (
-                  {Math.round(evaluation.nextElementConfidence * 100)}%)
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>{t("pinboard.traceReady")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {Math.round(evaluation.overallReady * 100)}%
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span>{t("pinboard.traceClarity")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {evaluation.clarityScore.toFixed(2)}
-                </span>
-              </div>
-              {typeof evaluation.visionAttachedCount === "number" ? (
-                <div className="flex justify-between gap-2">
-                  <span>{t("pinboard.traceImages")}</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {t("pinboard.traceImageCount", {
-                      count: evaluation.visionAttachedCount,
-                    })}
-                  </span>
-                </div>
-              ) : null}
-              {evaluation.visualSignals ? (
-                <>
-                  <div className="flex justify-between gap-2">
-                    <span>{t("pinboard.traceOcclusion")}</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {Math.round(evaluation.visualSignals.hemOccluded * 100)}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span>{t("pinboard.traceSheer")}</span>
-                    <span className="font-medium text-[var(--ink)]">
-                      {Math.round(evaluation.visualSignals.sheerSplicing * 100)}%
-                    </span>
-                  </div>
-                </>
-              ) : null}
-              {typeof evaluation.costUsd === "number" && evaluation.costUsd > 0 ? (
-                <div className="flex justify-between gap-2">
-                  <span>{t("pinboard.traceCost")}</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    ${evaluation.costUsd.toFixed(5)}
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </DecisionTrace>
-        ) : null}
       </div>
     </div>
   );

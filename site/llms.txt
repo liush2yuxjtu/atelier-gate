@@ -1,20 +1,15 @@
 # Atelier Gate
 
-> Atelier Gate is a visual pre-drafting garment verification and zero-context handoff platform. It sits between raw designer reference photos and downstream 2D pattern drafting or 3D CAD simulation (CLO 3D, Style3D, Browzwear), resolving construction ambiguities across 8 empirically converged gates before drafting starts.
+> Atelier Gate is a visual pre-drafting garment studio. It sits between designer reference photos and 2D/3D pattern drafting (CLO 3D, Style3D, Browzwear), letting designers choose zoom-in details and additional angles on canvas and export one clean visual image set for pattern makers.
 
-## Scope and Non-Goals
-- Purpose: Eliminate pattern-maker guesswork from reference photos using 8 multimodal verification gates, 13 zero-text interactive cards (125 typed enum choices, 9 sliders, pixel RGB/Hex eyedropper, photo pins), client-side DXF inspection, and open ZIP handoff packaging.
-- Non-goals: Atelier Gate is NOT a 3D cloth simulator, NOT a 2D pattern-grading or AAMA/ASTM DXF editor, and NOT a BOM costing / factory ERP PLM suite.
-- Cloud vs. Local: All 8 multimodal verification gates (openai/gpt-6-luna-decisions), 13 zero-text cards, client-side DXF preview (LINE/LWPOLYLINE/POLYLINE up to 3,600 segments), and Zero-Context Handoff Pack ZIP exports run live at https://atelier-gate.vercel.app/app. Live AI visual approval image generation (16 manual ABCE presets) requires local execution with Pi Codex OAuth.
-
-## Empirical Benchmark
-- Dataset: 36 verified CLO 3D garments (252 clauses: 164 design-spec + 88 design-match audit).
-- Dual-engine gate convergence: 93.7% overall agreement and 99.5% high-confidence agreement between typesafe-ai/jev and openai/gpt-6-luna-decisions across 8 gates (views, color, fabric, trim, sleeve, silhouette, closure, pattern).
-- Handoff format: Visual Design Spec Image Set ZIP bundle (no JSON) containing customer-verified reference photos, designer-chosen zoom-in detail images (`images/zoom_*`), different-angle / unoccluded views (`images/angle_*`), plain-language `WORKER_BRIEF.md` image index, and single-file offline `gallery.html`.
+## Scope and Boundaries
+- Purpose: Resolve hidden garment details before pattern drafting using eight visual construction checks, zero-typing visual cards, side-by-side detail selection, DXF preview, and standalone ZIP handoff packs.
+- Non-goals: Atelier Gate is not a 3D cloth simulator, not a 2D pattern-grading DXF editor, and not a factory ERP or BOM costing suite.
+- Handoff format: Downloadable ZIP bundle containing original reference photos, designer-chosen zoom-in detail plates, additional unoccluded angles, plain-language pattern notes, and an offline visual gallery.
 
 ## Key Pages
-- [Landing Page](https://atelier-gate.vercel.app/): Product overview, v8 Screen Studio video stage, and entry to workspace.
-- [Live Workspace App](https://atelier-gate.vercel.app/app): Interactive infinite-canvas garment verification and visual design spec studio.
-- [Release Changelog](https://atelier-gate.vercel.app/changelog): Recorded video changelog from v1 through v8.
-- [Competitor Comparison](https://atelier-gate.vercel.app/compare): Ground-truth comparison matrix vs. CLO 3D/CLO-SET, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer (formerly CALA).
-- [Comparison Blog](https://atelier-gate.vercel.app/blog): Empirical deep dive on closing the pre-drafting gap between fashion photos and 3D CAD.
+- [Home](https://atelier-gate.vercel.app/): Visual product overview and live demo.
+- [Workspace](https://atelier-gate.vercel.app/app): Interactive garment verification and visual detail studio.
+- [Changelog](https://atelier-gate.vercel.app/changelog): Recorded product walkthroughs from v1 through v8.
+- [Compare](https://atelier-gate.vercel.app/compare): Comparison against CLO 3D, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer.
+- [Blog](https://atelier-gate.vercel.app/blog): Editorial guide on turning one garment photo into a clear pattern brief.

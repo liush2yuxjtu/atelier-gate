@@ -29,7 +29,7 @@ import type {
   SpecBlindSpot,
   SpecImageRole,
 } from "../../lib/types";
-import { DecisionTrace, Shimmer } from "../ai-elements";
+import { Shimmer } from "../ai-elements";
 
 export interface ApprovalPresetOption {
   id: ApprovalPresetId;
@@ -335,7 +335,7 @@ export function ImageApprovalNode({
         {blindSpots.length > 0 ? (
           <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
             <summary className="cursor-pointer select-none atelier-sm font-medium text-[var(--ink-muted)]">
-              {t("approval.morePresetsToggle")} · {currentPresetMeta.code}
+              {t("approval.morePresetsToggle")}
             </summary>
             <div className="mt-2.5 flex flex-col gap-2 pb-1">
               <SegmentedControl
@@ -380,9 +380,6 @@ export function ImageApprovalNode({
                       }}
                     >
                       <span className="truncate">{t(opt.labelKey)}</span>
-                      <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
-                        {opt.code}
-                      </span>
                     </button>
                   );
                 })}
@@ -434,9 +431,6 @@ export function ImageApprovalNode({
                     }}
                   >
                     <span className="truncate">{t(opt.labelKey)}</span>
-                    <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
-                      {opt.code}
-                    </span>
                   </button>
                 );
               })}
@@ -523,14 +517,11 @@ export function ImageApprovalNode({
                 <Shimmer>{t("approval.generating")}</Shimmer>
               </div>
               <p className="m-0 atelier-sm text-[var(--ink-muted)]">
-                {currentPresetMeta.code} · {currentPresetLabel}
+                {currentPresetLabel}
               </p>
             </div>
           ) : hasCandidateChoice ? (
-            <div className="flex flex-col gap-2.5 p-2.5">
-              <p className="m-0 px-0.5 atelier-sm text-[var(--ink-muted)]">
-                {t("approval.chooseCandidateHint")}
-              </p>
+            <div className="flex flex-col gap-2 p-2">
               <div className="grid grid-cols-2 gap-2">
                 {candidates.slice(0, 2).map((cand, idx) => {
                   const isPicked = selectedCandidateId === cand.id;
@@ -635,7 +626,7 @@ export function ImageApprovalNode({
                     draggable={false}
                   />
                   <div className="px-2.5 py-1.5 text-center atelier-sm font-medium text-[var(--ink)]">
-                    {artifact.storyCode} · {artifactFocusLabel}
+                    {artifactFocusLabel}
                   </div>
                 </div>
               </div>
@@ -663,7 +654,7 @@ export function ImageApprovalNode({
                   </div>
                 )}
                 <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/90 px-3 py-1 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
-                  {currentPresetMeta.code} · {currentPresetLabel}
+                  {currentPresetLabel}
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 atelier-sm">
@@ -814,36 +805,6 @@ export function ImageApprovalNode({
               {t("approval.btnSignoffExport")}
             </button>
           </div>
-        ) : null}
-
-        {/* Provenance & OAuth Receipt Trace */}
-        {artifact ? (
-          <DecisionTrace
-            title={t("approval.receiptTitle")}
-            meta={`${artifact.storyCode} · ${artifact.model} · ${(artifact.latencyMs / 1000).toFixed(1)} s`}
-            defaultOpen={false}
-          >
-            <div className="flex flex-col gap-1.5 atelier-sm tabular-nums text-[var(--ink-muted)]">
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("approval.authSource")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {artifact.authSource}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("approval.resolution")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {artifact.size}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span>{t("approval.sha256")}</span>
-                <span className="font-medium text-[var(--ink)]">
-                  {artifact.sha256.slice(0, 14)}
-                </span>
-              </div>
-            </div>
-          </DecisionTrace>
         ) : null}
       </div>
     </div>

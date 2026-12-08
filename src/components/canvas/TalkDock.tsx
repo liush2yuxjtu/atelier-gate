@@ -105,7 +105,6 @@ export function TalkDock({
               {statusLine ? (
                 <span className="px-2 py-1 atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
                   {statusLine}
-                  {evaluation ? ` · ${evaluation.latencyMs} ms` : ""}
                 </span>
               ) : null}
 

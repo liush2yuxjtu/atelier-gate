@@ -114,7 +114,7 @@ for (const { file, pageKey } of SITE_PAGES) {
 console.log(`[PASS] Static site HTML i18n keys & attributes (${SITE_PAGES.length} pages)`);
 
 // 4. Changelog (& optional Funnel) completeness
-for (const [id, count] of [["v8", 5], ["v7", 5], ["v6", 4], ["v5", 4], ["v4", 4], ["v3", 4], ["v2", 4], ["v1", 4]]) {
+for (const [id, count] of [["v8", 3], ["v7", 3], ["v6", 3], ["v5", 3], ["v4", 3], ["v3", 3], ["v2", 3], ["v1", 3]]) {
   for (const suffix of ["timestamp", "title", "summary"]) {
     assert.ok(Object.hasOwn(commonMessages.en, `changelog.${id}.${suffix}`), `missing changelog.${id}.${suffix}`);
   }

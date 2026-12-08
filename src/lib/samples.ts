@@ -62,12 +62,12 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
   },
   {
     id: "clo-myz0571",
-    shortLabel: "MYZ0571 · 视觉定稿图集",
+    shortLabel: "高领开肩针织上衣",
     backAsset: "/samples/clo-myz0571/back.jpg",
     garment: {
       id: "clo-myz0571",
-      title: "MYZ0571H3BXY 高领开肩贴身长袖针织上衣",
-      subtitle: "客户已下单验证 · 选定局部特写与不同视角组成打版规格图集",
+      title: "高领开肩贴身长袖针织上衣",
+      subtitle: "选定局部特写与不同视角组成打版规格图集",
       frontImage: "/samples/clo-myz0571/front.jpg",
       backImage: "/samples/clo-myz0571/back.jpg",
       technicalSvg: "/samples/clo-myz0571/pattern_2d.png",
@@ -358,12 +358,12 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
   },
   {
     id: "clo-fuz0473",
-    shortLabel: "CLO·暗紫垂领短袖",
+    shortLabel: "暗紫垂领露肩短袖",
     backAsset: "/samples/clo-fuz0473/back.jpg",
     garment: {
       id: "clo-fuz0473",
-      title: "FUZ0473C4MM 暗紫垂领双带露肩短袖",
-      subtitle: "36件CLO3D数据集 · 垂领蝴蝶结与水洗取色",
+      title: "暗紫垂领双带露肩短袖",
+      subtitle: "垂领蝴蝶结与水洗取色",
       frontImage: "/samples/clo-fuz0473/front.jpg",
       backImage: "/samples/clo-fuz0473/back.jpg",
       technicalSvg: "/samples/clo-fuz0473/pattern_2d.png",
@@ -410,12 +410,12 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
   },
   {
     id: "clo-sya0942",
-    shortLabel: "CLO·网纱交叠长袖",
+    shortLabel: "墨黑网纱交叠上衣",
     backAsset: "/samples/clo-sya0942/back.jpg",
     garment: {
       id: "clo-sya0942",
-      title: "SYA0942L9AB 墨黑网纱交叠灯笼袖上衣",
-      subtitle: "36件CLO3D数据集 · 拼料透视与下摆遮挡",
+      title: "墨黑网纱交叠灯笼袖上衣",
+      subtitle: "拼料透视与下摆遮挡",
       frontImage: "/samples/clo-sya0942/front.jpg",
       backImage: "/samples/clo-sya0942/back.jpg",
       technicalSvg: "/samples/clo-sya0942/pattern_2d.png",

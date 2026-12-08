@@ -4,13 +4,13 @@ const RELEASES = [
   {
     id: "v8",
     group: "latest",
-    duration: "28.4s",
-    size: "8.1 MB",
+    duration: "28.5s",
+    size: "7.4 MB",
     resolution: "1440×900",
     video: "/videos/atelier-gate-v8-image-spec-set.mp4",
     poster: "/posters/v8.jpg",
     filename: "atelier-gate-v8-image-spec-set.mp4",
-    changeCount: 5,
+    changeCount: 3,
   },
   {
     id: "v7",
@@ -21,7 +21,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v7-zero-text-workbench.mp4",
     poster: "/posters/v7.jpg",
     filename: "atelier-gate-v7-zero-text-workbench.mp4",
-    changeCount: 5,
+    changeCount: 3,
   },
   {
     id: "v6",
@@ -32,7 +32,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v6-newproject-dxf-handoff.mp4",
     poster: "/posters/v6.jpg",
     filename: "atelier-gate-v6-newproject-dxf-handoff.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
   {
     id: "v5",
@@ -43,7 +43,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v5-luna-8gates.mp4",
     poster: "/posters/v5.jpg",
     filename: "atelier-gate-v5-luna-8gates.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
   {
     id: "v4",
@@ -54,7 +54,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v4-abce-manual.mp4",
     poster: "/posters/v4.jpg",
     filename: "atelier-gate-v4-abce-manual.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
   {
     id: "v3",
@@ -65,7 +65,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v3-image-approval.mp4",
     poster: "/posters/v3.jpg",
     filename: "atelier-gate-v3-image-approval.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
   {
     id: "v2",
@@ -76,7 +76,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-v2-features.mp4",
     poster: "/posters/v2.jpg",
     filename: "atelier-gate-v2-features.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
   {
     id: "v1",
@@ -87,7 +87,7 @@ const RELEASES = [
     video: "/videos/atelier-gate-motion.mp4",
     poster: "/posters/v1.jpg",
     filename: "atelier-gate-motion.mp4",
-    changeCount: 4,
+    changeCount: 3,
   },
 ];
 
@@ -220,7 +220,7 @@ function renderChangelog(filterKey) {
           ></video>
         </div>
         <div class="release-video-foot">
-          <span class="tabular-nums">${item.resolution} · ${item.duration} · ${item.size}</span>
+          <span class="tabular-nums">${item.duration}</span>
           <a class="text-link" href="${item.video}" download="${item.filename}">${downloadLabel}</a>
         </div>
       </div>

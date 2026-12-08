@@ -634,7 +634,6 @@ export function BuilderTrayDock({
               {statusLine ? (
                 <span className="atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
                   {statusLine}
-                  {evaluation ? ` · ${evaluation.latencyMs} ms` : ""}
                 </span>
               ) : null}
               {imageHint ? (
