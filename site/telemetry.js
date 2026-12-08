@@ -10,6 +10,15 @@ const AUTOMATED_UA = /HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|ver
 const DEVELOPER_UA = /T3CodeBeta|Electron\//i;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const MARKETING_PAGES = new Set(["/", "/changelog", "/compare", "/blog"]);
+const WORKSPACE_PRESETS = new Set([
+  "draped-maxi",
+  "ivory-corset",
+  "clo-fuz0473",
+  "clo-sya0942",
+  "honey-halter",
+  "pink-mermaid",
+  "charcoal-knit",
+]);
 const MILESTONES = [25, 50, 75, 100];
 const MAX_BATCH = 30;
 const MAX_PENDING = 120;
@@ -243,7 +252,15 @@ export function trackTelemetry(eventName, context = {}, properties = {}) {
       ...(isEntry ? entryMetadata() : {}),
     });
     if (pending.length > MAX_PENDING) pending.shift();
-    schedule(500);
+    if (isEntry) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      void flush();
+    } else {
+      schedule(500);
+    }
   } catch {
     // Telemetry must remain independent of workspace and marketing interactions.
   }
@@ -276,14 +293,30 @@ function startMarketingTelemetry() {
     if (playback.get(video)?.src !== src) playback.set(video, { src, id, seen: new Set() });
     return playback.get(video);
   };
+  const isPassiveAutoplay = (video) =>
+    video.dataset.autoplayPreview === "true" && video.dataset.userInteracted !== "true";
+  const markVideoInteracted = (event) => {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement) || video.dataset.autoplayPreview !== "true") return;
+    if (event.type === "volumechange" && video.muted) return;
+    if (video.dataset.userInteracted === "true") return;
+    video.dataset.userInteracted = "true";
+    const state = videoState(video);
+    if (state && !video.paused) trackTelemetry("site_video_play", {}, { video: state.id });
+  };
+  document.addEventListener("pointerdown", markVideoInteracted, true);
+  document.addEventListener("seeking", markVideoInteracted, true);
+  document.addEventListener("volumechange", markVideoInteracted, true);
   document.addEventListener("play", (event) => {
     if (!(event.target instanceof HTMLVideoElement)) return;
+    if (isPassiveAutoplay(event.target)) return;
     const state = videoState(event.target);
     if (state) trackTelemetry("site_video_play", {}, { video: state.id });
   }, true);
   const recordVideoProgress = (event) => {
     const video = event.target;
     if (!(video instanceof HTMLVideoElement) || !Number.isFinite(video.duration) || !video.duration) return;
+    if (isPassiveAutoplay(video)) return;
     const state = videoState(video);
     if (!state) return;
     const progress = event.type === "ended" ? 100 : video.currentTime / video.duration * 100;
@@ -303,11 +336,23 @@ function startMarketingTelemetry() {
     if (filter && currentPage() === "/changelog") {
       trackTelemetry("site_changelog_filter", {}, { filter: filter.dataset.filter });
     }
-    const link = event.target.closest("a[href='/app'], a.btn-primary[href]");
+    const link = event.target.closest(
+      "a[href='/app'], a[href^='/app?'], a.btn-primary[href], a.btn-secondary[href], a.cinema-caption-link[href]",
+    );
     if (link?.origin === location.origin) {
       trackTelemetry("site_cta_click", {}, { target: link.pathname });
     }
   }, true);
+}
+
+export function startWorkspaceEarlyTelemetry() {
+  if (typeof window === "undefined" || shouldSuppressTelemetry()) return false;
+  if (window.__agAppSessionStarted) return false;
+  window.__agAppSessionStarted = true;
+  const requested = new URLSearchParams(location.search).get("preset");
+  const presetId = requested && WORKSPACE_PRESETS.has(requested) ? requested : "draped-maxi";
+  trackTelemetry("app_session_start", { presetId, projectId: presetId });
+  return true;
 }
 
 if (typeof window !== "undefined") {
@@ -317,4 +362,5 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden") flushOnExit();
   });
   if (MARKETING_PAGES.has(currentPage())) startMarketingTelemetry();
+  else if (currentPage() === "/app") startWorkspaceEarlyTelemetry();
 }

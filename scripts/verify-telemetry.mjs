@@ -582,3 +582,61 @@ test("client telemetry helper supports URL developer claim, cookie sync, and pre
     if (prevNavigator) Object.defineProperty(globalThis, "navigator", prevNavigator);
   }
 });
+
+test("workspace early S1 telemetry flushes app_session_start immediately once with requested preset", async (t) => {
+  const { startWorkspaceEarlyTelemetry } = await import("../site/telemetry.js");
+  const store = new Map();
+  const flushed = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    flushed.push({ url, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ accepted: 1 }), { status: 200 });
+  });
+
+  globalThis.window = {
+    localStorage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    sessionStorage: {
+      getItem: (k) => store.get(`s:${k}`) ?? null,
+      setItem: (k, v) => store.set(`s:${k}`, String(v)),
+    },
+    crypto: globalThis.crypto,
+  };
+  globalThis.document = { cookie: "", referrer: "https://atelier-gate.vercel.app/" };
+  globalThis.location = {
+    hostname: "atelier-gate.vercel.app",
+    origin: "https://atelier-gate.vercel.app",
+    protocol: "https:",
+    href: "https://atelier-gate.vercel.app/app?preset=clo-sya0942",
+    pathname: "/app",
+    search: "?preset=clo-sya0942",
+  };
+  globalThis.innerWidth = 1440;
+  globalThis.innerHeight = 900;
+  const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/152.0.0.0 Safari/537.36", webdriver: false },
+  });
+
+  try {
+    assert.equal(startWorkspaceEarlyTelemetry(), true);
+    assert.equal(globalThis.window.__agAppSessionStarted, true);
+    // Second invocation must deduplicate cleanly.
+    assert.equal(startWorkspaceEarlyTelemetry(), false);
+    assert.equal(flushed.length, 1);
+    assert.equal(flushed[0].url, "/api/telemetry/ingest");
+    assert.equal(flushed[0].body.events[0].eventName, "app_session_start");
+    assert.equal(flushed[0].body.events[0].presetId, "clo-sya0942");
+    assert.equal(flushed[0].body.events[0].pagePath, "/app");
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.location;
+    delete globalThis.innerWidth;
+    delete globalThis.innerHeight;
+    if (prevNavigator) Object.defineProperty(globalThis, "navigator", prevNavigator);
+  }
+});

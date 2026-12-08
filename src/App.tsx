@@ -243,6 +243,17 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
   };
 }
 
+function resolveInitialSamplePreset(): SamplePreset {
+  if (typeof window !== "undefined") {
+    const requested = new URLSearchParams(window.location.search).get("preset");
+    if (requested) {
+      const matched = SAMPLE_PRESETS.find((preset) => preset.id === requested);
+      if (matched) return matched;
+    }
+  }
+  return SAMPLE_PRESETS[0];
+}
+
 export function App() {
   const {
     locale,
@@ -253,11 +264,12 @@ export function App() {
     displayColorName,
     displayPinLabel,
   } = useI18n();
+  const initialSample = useMemo(resolveInitialSamplePreset, []);
   const [customProjects, setCustomProjects] = useState<SamplePreset[]>([]);
-  const [presetId, setPresetId] = useState<string>(SAMPLE_PRESETS[0].id);
+  const [presetId, setPresetId] = useState<string>(initialSample.id);
   const provider: ProviderId = "luna-decisions";
   const [garment, setGarment] = useState<GarmentPackage>(() => ({
-    ...SAMPLE_PRESETS[0].garment,
+    ...initialSample.garment,
   }));
   const [nodes, setNodes] = useState<CanvasNode[]>(initialNodes);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>("source_board");
@@ -295,7 +307,7 @@ export function App() {
   );
   const [approvalMachine, dispatchApproval] = useReducer(
     visualApprovalTransition,
-    Boolean(SAMPLE_PRESETS[0].garment.backImage),
+    Boolean(initialSample.garment.backImage),
     createInitialVisualApprovalState,
   );
   const [handoffMachine, dispatchHandoff] = useReducer(
@@ -355,8 +367,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (workspaceStarted.current) return;
+    const win = window as Window & { __agAppSessionStarted?: boolean };
+    if (workspaceStarted.current || win.__agAppSessionStarted) {
+      workspaceStarted.current = true;
+      return;
+    }
     workspaceStarted.current = true;
+    win.__agAppSessionStarted = true;
     trackWorkspace("app_session_start", presetId);
   }, [presetId]);
 

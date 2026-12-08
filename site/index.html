@@ -78,6 +78,9 @@
     <main id="top">
       <section class="hero-band hero-band-minimal">
         <div class="hero-copy hero-copy-minimal">
+          <p class="hero-eyebrow" data-i18n="home.heroAudience">
+            For CLO 3D · Style3D · Apparel Pattern Makers
+          </p>
           <h1 data-i18n="home.heroTitle">Verify garments before drafting.</h1>
           <p class="hero-sub" data-i18n="home.heroSub">
             Eight visual gates. Zero typing. Ready to draft.
@@ -101,18 +104,35 @@
                 />
               </svg>
             </a>
+            <a class="btn-secondary" href="/app?preset=clo-sya0942">
+              <span data-i18n="home.trySample">Try live sample (DXF + photos)</span>
+            </a>
           </div>
         </div>
 
         <div class="cinema-shell cinema-shell-wide">
           <div class="cinema-frame">
             <video
+              id="hero-demo-video"
+              autoplay
+              muted
+              loop
               controls
               playsinline
-              preload="metadata"
+              preload="auto"
+              data-autoplay-preview="true"
               poster="/posters/v7.jpg"
               src="/videos/atelier-gate-v7-zero-text-workbench.mp4"
             ></video>
+          </div>
+          <div class="cinema-caption-bar">
+            <span class="cinema-caption-status">
+              <span class="cinema-live-dot" aria-hidden="true"></span>
+              <span data-i18n="home.previewBadge">Auto-playing muted v7 workbench preview</span>
+            </span>
+            <a class="cinema-caption-link" href="/app?preset=clo-sya0942" data-i18n="home.previewOpenSample">
+              Open this garment in canvas →
+            </a>
           </div>
         </div>
       </section>
@@ -245,6 +265,11 @@
         const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 18);
         window.addEventListener("scroll", onScroll, { passive: true });
         onScroll();
+      }
+      const heroVideo = document.getElementById("hero-demo-video");
+      if (heroVideo && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        heroVideo.removeAttribute("autoplay");
+        heroVideo.pause();
       }
     </script>
   </body>
