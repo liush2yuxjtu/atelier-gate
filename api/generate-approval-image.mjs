@@ -66,29 +66,52 @@ export default async function handler(req, res) {
       Number(body.candidateCount) === 2 ? 2 : 1;
 
     const referenceDataUrls = [];
-    if (
+    const frontDataUrl =
+      typeof body.frontImageDataUrl === "string" &&
+      body.frontImageDataUrl.startsWith("data:image/")
+        ? body.frontImageDataUrl
+        : await resolveSampleImageDataUrl(garment.frontImage);
+    const backDataUrl =
+      typeof body.backImageDataUrl === "string" &&
+      body.backImageDataUrl.startsWith("data:image/")
+        ? body.backImageDataUrl
+        : await resolveSampleImageDataUrl(garment.backImage);
+    const legacyRefDataUrl =
       typeof body.referenceImageDataUrl === "string" &&
       body.referenceImageDataUrl.startsWith("data:image/")
-    ) {
-      referenceDataUrls.push(body.referenceImageDataUrl);
+        ? body.referenceImageDataUrl
+        : null;
+
+    const isBackMacro =
+      presetId === "back_closure_macro" || presetId === "back_neck_hairup_zoom";
+    const wantsBothViews =
+      presetId === "final_signoff" ||
+      presetId === "style3d_target" ||
+      presetId === "untucked_hem_angle" ||
+      presetId === "fabric_silhouette" ||
+      presetId === "length_slit" ||
+      presetId === "sleeve_proportion" ||
+      presetId === "size_base_fit" ||
+      presetId === "external_review_sheet";
+
+    const pushUniqueRef = (url) => {
+      if (url && !referenceDataUrls.includes(url)) {
+        referenceDataUrls.push(url);
+      }
+    };
+
+    if (isBackMacro) {
+      pushUniqueRef(backDataUrl || legacyRefDataUrl);
+      pushUniqueRef(frontDataUrl);
+    } else if (presetId === "missing_back") {
+      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+    } else if (wantsBothViews) {
+      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+      pushUniqueRef(backDataUrl);
     } else {
-      const frontDataUrl = await resolveSampleImageDataUrl(garment.frontImage);
-      const backDataUrl = await resolveSampleImageDataUrl(garment.backImage);
-      const isBackMacro =
-        presetId === "back_closure_macro" || presetId === "back_neck_hairup_zoom";
-      if (isBackMacro && backDataUrl) {
-        referenceDataUrls.push(backDataUrl);
-        if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
-      } else {
-        if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
-        if (
-          backDataUrl &&
-          (presetId === "final_signoff" ||
-            presetId === "style3d_target" ||
-            presetId === "untucked_hem_angle")
-        ) {
-          referenceDataUrls.push(backDataUrl);
-        }
+      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+      if (referenceDataUrls.length === 0) {
+        pushUniqueRef(backDataUrl);
       }
     }
 
@@ -150,6 +173,15 @@ export default async function handler(req, res) {
           () => {},
         );
 
+        const presetMeta = APPROVAL_PRESETS[presetId] || APPROVAL_PRESETS.final_signoff;
+        const customSlotTitle =
+          typeof body.slotTitle === "string" && body.slotTitle.trim()
+            ? body.slotTitle.trim()
+            : undefined;
+        const customSlotTitleEn =
+          typeof body.slotTitleEn === "string" && body.slotTitleEn.trim()
+            ? body.slotTitleEn.trim()
+            : undefined;
         const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
         return {
           id: safeId,
@@ -160,8 +192,13 @@ export default async function handler(req, res) {
           storyCode,
           focusLabel,
           variantLabel: variant?.variantLabel || undefined,
-          optionTitle: variant?.optionTitle || undefined,
-          optionTitleEn: variant?.optionTitleEn || undefined,
+          optionTitle:
+            variant?.optionTitle || customSlotTitle || presetMeta.label || undefined,
+          optionTitleEn:
+            variant?.optionTitleEn ||
+            customSlotTitleEn ||
+            presetMeta.labelEn ||
+            undefined,
           imageUrl: dataUrl,
           mime: generated.mime,
           bytes: generated.buffer.length,

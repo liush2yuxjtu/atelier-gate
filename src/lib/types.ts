@@ -335,6 +335,8 @@ export interface HandoffPackReceipt {
   galleryUrl: string;
   manifestUrl?: string;
   zipBytes: number;
+  zipBase64?: string;
+  galleryHtml?: string;
   files: HandoffPackFileEntry[];
   createdAt: number;
 }
@@ -353,6 +355,50 @@ export interface GateProbabilities {
 export interface RouteCandidate {
   preset: FixedPresetKind;
   probability: number;
+}
+
+export type OptionHintField =
+  | "scopeTarget"
+  | "silhouette"
+  | "garmentLength"
+  | "fabric"
+  | "lining"
+  | "neckline"
+  | "edgeFinish"
+  | "sleeveStyle"
+  | "sleeveCut"
+  | "cuffFinish"
+  | "surfaceFinish"
+  | "strapStyle"
+  | "corsetBoning"
+  | "ruchingStyle"
+  | "ruchingZone"
+  | "hemOcclusion"
+  | "hemFinish"
+  | "surfaceSplicing"
+  | "closure"
+  | "closureLocation"
+  | "hardwareFinish";
+
+export interface OptionProbabilityHint {
+  value: string;
+  probability: number;
+}
+
+export interface FieldHintResult {
+  status: "primary" | "split" | "abstain";
+  top: OptionProbabilityHint[];
+  distribution?: OptionProbabilityHint[];
+  maxProbability: number;
+  reasonCode?: "missing_back" | "low_confidence";
+}
+
+export type OptionHintMap = Partial<Record<OptionHintField, FieldHintResult>>;
+
+export interface NodeHintProps {
+  optionHints?: OptionHintMap;
+  showHints?: boolean;
+  isEvaluatingHints?: boolean;
 }
 
 export interface EvaluationResponse {
@@ -380,6 +426,8 @@ export interface EvaluationResponse {
   topCandidates: RouteCandidate[];
   intentPatch: Partial<GarmentPackage>;
   intentMeta: { area: string; confidence: number; latencyMs: number } | null;
+  optionHints?: OptionHintMap;
+  optionHintsLatencyMs?: number;
   timestamp: number;
 }
 

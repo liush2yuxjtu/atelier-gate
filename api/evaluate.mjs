@@ -5,6 +5,7 @@ import {
   buildIntentDecisionQuestions,
   callLunaDecisions,
   evaluateDeterministicFallback,
+  evaluateOptionHintsWithLuna,
   readJsonBody,
   resolveGatewayKey,
   resolveSampleImageDataUrl,
@@ -184,13 +185,26 @@ export default async function handler(req, res) {
       `Structured intake state:\n${JSON.stringify(evalState, null, 2)}`,
     ].join("\n\n");
 
-    const evalResult = await callLunaDecisions({
-      promptText: evalPrompt,
-      imageDataUrls: visionUrls,
-      questions: buildEvaluationDecisionQuestions(),
-      apiKey,
-    });
-    totalCostUsd += evalResult.costUsd;
+    const shouldScoreOptionHints =
+      body.includeOptionHints !== false &&
+      Boolean(frontResolved || backResolved);
+
+    const [evalResult, optionHintsResult] = await Promise.all([
+      callLunaDecisions({
+        promptText: evalPrompt,
+        imageDataUrls: visionUrls,
+        questions: buildEvaluationDecisionQuestions(),
+        apiKey,
+      }),
+      shouldScoreOptionHints
+        ? evaluateOptionHintsWithLuna({
+            frontResolved,
+            backResolved,
+            apiKey,
+          }).catch(() => ({ optionHints: {}, costUsd: 0, latencyMs: 0 }))
+        : Promise.resolve({ optionHints: undefined, costUsd: 0, latencyMs: 0 }),
+    ]);
+    totalCostUsd += evalResult.costUsd + Number(optionHintsResult.costUsd || 0);
 
     const a = evalResult.answers;
     const probOf = (ans) => Number(ans?.probability ?? ans?.noul ?? 0);
@@ -251,6 +265,8 @@ export default async function handler(req, res) {
       topCandidates,
       intentPatch,
       intentMeta,
+      optionHints: optionHintsResult.optionHints,
+      optionHintsLatencyMs: optionHintsResult.latencyMs || 0,
       timestamp: Date.now(),
     });
   } catch (error) {

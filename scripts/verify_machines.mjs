@@ -6,6 +6,18 @@ import {
   createInitialCanvasPointerState,
 } from "../src/lib/machines/canvasPointerMachine.ts";
 import {
+  assertDetailBatchInvariants,
+  createInitialDetailBatchState,
+  detailBatchTransition,
+  getDetailBatchProgress,
+} from "../src/lib/machines/detailBatchMachine.ts";
+import {
+  buildDetailBatchPlan,
+  computeGarmentDetailSignature,
+  countDistinctDetailPlates,
+  hasFinalizedDetailSet,
+} from "../src/lib/detailBatchPlan.ts";
+import {
   assertEvaluationInvariants,
   createInitialEvaluationState,
   evaluationTransition,
@@ -31,6 +43,14 @@ import {
   createInitialWorkspaceChromeState,
   workspaceChromeTransition,
 } from "../src/lib/machines/workspaceChromeMachine.ts";
+import {
+  classifyOptionProbabilities,
+  resolveOptionHintVisual,
+} from "../src/lib/optionHints.ts";
+import {
+  buildOptionHintQuestionBatches,
+  parseOptionHintsFromAnswers,
+} from "../server/core.mjs";
 import {
   assertGateRoutingInvariants,
   assertOAuthInvariants,
@@ -377,15 +397,294 @@ function testGateRoutingMachine() {
   assertGateRoutingInvariants(s);
 }
 
+function testDetailBatchMachine() {
+  const customBlouse = {
+    id: "custom-yellow-lace",
+    title: "Yellow Lace Blouse",
+    subtitle: "",
+    frontImage: "blob:front-1",
+    backImage: "data:image/jpeg;base64,BACKIMG",
+    technicalSvg: null,
+    viewsConfirmed: true,
+    backNote: "",
+    silhouette: "bodycon",
+    garmentLength: "hip",
+    easeLevel: 25,
+    silhouetteConfirmed: true,
+    fabric: "lace_mesh",
+    lining: "half_lined",
+    drapeLevel: 55,
+    stretchLevel: 30,
+    fabricConfirmed: true,
+    closure: "invisible_zip",
+    closureConfirmed: true,
+    neckline: "v_neck",
+    edgeFinish: "lace_trim",
+    pins: [],
+    trimConfirmed: true,
+    sizeBase: "M",
+    dxfName: null,
+    dxfEntityCount: 0,
+    dxfPreview: null,
+    patternConfirmed: true,
+    sleeveStyle: "wrist_long",
+    armholeEase: 40,
+    sleeveConfirmed: true,
+    strapStyle: "spaghetti",
+    corsetBoning: "none",
+    ruchingStyle: "smooth",
+    ruchingDensity: 15,
+    baseColorHex: "#d4a024",
+    baseColorName: "Mustard Yellow",
+    colorConfirmed: true,
+    hemOcclusion: "visible_level",
+    surfaceSplicing: "sheer_sleeves_opaque_body",
+    scopeTarget: "top_only",
+    humanApproved: false,
+    approvalArtifact: null,
+    approvalGallery: [
+      {
+        ...makeArtifact("back-fill", "missing_back"),
+        imageUrl: "data:image/jpeg;base64,BACKIMG",
+        status: "approved",
+      },
+    ],
+  };
+
+  // Approving missing_back alone must NEVER count as finalized detail plates
+  assert.equal(countDistinctDetailPlates(customBlouse), 0);
+  assert.equal(hasFinalizedDetailSet({ ...customBlouse, humanApproved: true }), false);
+
+  const plan = buildDetailBatchPlan(customBlouse);
+  assert.equal(plan.length, 5);
+  assert.ok(plan.some((slot) => slot.presetId === "final_signoff"));
+  assert.ok(plan.some((slot) => slot.presetId === "lace_sheer_macro"));
+  assert.ok(plan.every((slot) => slot.presetId !== "missing_back"));
+  assert.ok(plan.some((slot) => slot.specRole === "zoom_in"));
+  assert.ok(plan.some((slot) => slot.specRole === "different_angle"));
+
+  const sig1 = computeGarmentDetailSignature(customBlouse);
+  const sig2 = computeGarmentDetailSignature({
+    ...customBlouse,
+    fabric: "satin",
+  });
+  assert.notEqual(sig1, sig2);
+
+  let s = createInitialDetailBatchState();
+  assertDetailBatchInvariants(s);
+
+  s = detailBatchTransition(s, {
+    type: "START_BATCH",
+    detailSignature: sig1,
+    plan,
+    autoTriggered: true,
+  });
+  const seq1 = s.batchSeq;
+  assert.equal(s.phase, "generating");
+  assert.equal(s.slots.length, 5);
+  assertDetailBatchInvariants(s);
+
+  // Out-of-order resolution + partial failure stays in pending_review
+  for (let i = 0; i < 4; i++) {
+    const slot = plan[i];
+    s = detailBatchTransition(s, {
+      type: "PLATE_SUCCEED",
+      seq: seq1,
+      slotId: slot.id,
+      artifact: {
+        ...makeArtifact(`batch-art-${i}`, slot.presetId),
+        group: slot.group,
+        specRole: slot.specRole,
+      },
+    });
+    assert.equal(s.phase, "generating");
+    assertDetailBatchInvariants(s);
+  }
+  s = detailBatchTransition(s, {
+    type: "PLATE_FAIL",
+    seq: seq1,
+    slotId: plan[4].id,
+    error: "transient timeout",
+  });
+  assert.equal(s.phase, "pending_review");
+  assert.equal(getDetailBatchProgress(s).ready, 4);
+  assert.equal(getDetailBatchProgress(s).failed, 1);
+  assertDetailBatchInvariants(s);
+
+  // Single-slot retry recovers the failed 5th plate without losing the first 4
+  s = detailBatchTransition(s, {
+    type: "START_SLOT_REGEN",
+    slotId: plan[4].id,
+  });
+  const seq2 = s.batchSeq;
+  assert.equal(s.phase, "generating");
+  // Stale response from seq1 must be fenced and ignored
+  s = detailBatchTransition(s, {
+    type: "PLATE_FAIL",
+    seq: seq1,
+    slotId: plan[4].id,
+    error: "stale failure",
+  });
+  assert.equal(s.phase, "generating");
+
+  s = detailBatchTransition(s, {
+    type: "PLATE_SUCCEED",
+    seq: seq2,
+    slotId: plan[4].id,
+    artifact: {
+      ...makeArtifact("batch-art-4", plan[4].presetId),
+      group: plan[4].group,
+      specRole: plan[4].specRole,
+    },
+  });
+  assert.equal(s.phase, "pending_review");
+  assert.equal(getDetailBatchProgress(s).ready, 5);
+  assertDetailBatchInvariants(s);
+
+  // Finalize all 5 plates
+  s = detailBatchTransition(s, { type: "FINALIZE_BATCH", finalizedAt: 500 });
+  assert.equal(s.phase, "finalized");
+  assert.ok(s.slots.every((slot) => slot.artifact?.status === "approved"));
+  assertDetailBatchInvariants(s);
+
+  const finalizedBlouse = {
+    ...customBlouse,
+    humanApproved: true,
+    approvalGallery: s.slots.map((slot) => slot.artifact),
+  };
+  assert.equal(countDistinctDetailPlates(finalizedBlouse), 5);
+  assert.equal(hasFinalizedDetailSet(finalizedBlouse), true);
+
+  // Garment edit marks batch stale; project switch resets cleanly
+  s = detailBatchTransition(s, { type: "MARK_STALE" });
+  assert.equal(s.staleAfterEdit, true);
+  assertDetailBatchInvariants(s);
+
+  s = detailBatchTransition(s, { type: "RESET" });
+  assert.equal(s.phase, "idle");
+  assert.equal(s.slots.length, 0);
+  assertDetailBatchInvariants(s);
+}
+
+function testOptionHints() {
+  const [batchA, batchB] = buildOptionHintQuestionBatches();
+  const allQuestions = [...batchA, ...batchB];
+  assert.equal(allQuestions.length, 21);
+  const uniqueNames = new Set(allQuestions.map((q) => q.name));
+  assert.equal(uniqueNames.size, 21);
+  for (const q of allQuestions) {
+    assert.equal(q.type, "choice");
+    assert.ok(Array.isArray(q.choices) && q.choices.length >= 3);
+  }
+
+  const parsed = parseOptionHintsFromAnswers(
+    {
+      // Real openai/gpt-6-luna-decisions /v1/decisions array format
+      neckline: {
+        probabilities: [
+          { value: "criss_cross", probability: 0.91 },
+          { value: "v_neck", probability: 0.05 },
+          { value: "boat", probability: 0.04 },
+        ],
+      },
+      // Legacy object map format also supported
+      fabric: {
+        probabilities: { lace_mesh: 0.54, chiffon: 0.33, jersey: 0.13 },
+      },
+      closure: {
+        probabilities: [
+          { value: "invisible_zip", probability: 0.72 },
+          { value: "pull_on", probability: 0.2 },
+          { value: "side_zip", probability: 0.08 },
+        ],
+      },
+      edgeFinish: {
+        probabilities: [
+          { value: "ruched", probability: 0.34 },
+          { value: "clean_faced", probability: 0.31 },
+          { value: "lace_trim", probability: 0.22 },
+          { value: "rib_binding", probability: 0.13 },
+        ],
+      },
+    },
+    { hasBackPhoto: false },
+  );
+
+  // 1. Primary high-prob hint
+  assert.equal(parsed.neckline.status, "primary");
+  assert.equal(parsed.neckline.top.length, 1);
+  assert.equal(parsed.neckline.top[0].value, "criss_cross");
+
+  // 2. Top-2 split hint
+  assert.equal(parsed.fabric.status, "split");
+  assert.equal(parsed.fabric.top.length, 2);
+  assert.equal(parsed.fabric.top[0].value, "lace_mesh");
+  assert.equal(parsed.fabric.top[1].value, "chiffon");
+
+  // 3. Back-missing abstention on back-hidden closure
+  assert.equal(parsed.closure.status, "abstain");
+  assert.equal(parsed.closure.reasonCode, "missing_back");
+  assert.equal(parsed.closure.top.length, 0);
+  assert.equal(parsed.closure.distribution.length, 3);
+
+  // Front-visible closure still hints even when back photo is missing
+  const frontZipParsed = parseOptionHintsFromAnswers(
+    {
+      closure: {
+        probabilities: { front_full_zip: 0.86, pull_on: 0.09, button_placket: 0.05 },
+      },
+    },
+    { hasBackPhoto: false },
+  );
+  assert.equal(frontZipParsed.closure.status, "primary");
+  assert.equal(frontZipParsed.closure.top[0].value, "front_full_zip");
+
+  // 4. Low-confidence (< 45%) abstention
+  assert.equal(parsed.edgeFinish.status, "abstain");
+  assert.equal(parsed.edgeFinish.reasonCode, "low_confidence");
+  assert.equal(parsed.edgeFinish.top.length, 0);
+  assert.equal(parsed.edgeFinish.distribution.length, 4);
+
+  // 5. Frontend parity & visual states (pure "91%" with zero "Luna" prefix)
+  const feNeck = classifyOptionProbabilities({ criss_cross: 0.91, v_neck: 0.05 });
+  assert.equal(feNeck?.status, "primary");
+
+  const unselectedPrimary = resolveOptionHintVisual(feNeck ?? undefined, "criss_cross", null, true, false);
+  assert.equal(unselectedPrimary.role, "primary");
+  assert.equal(unselectedPrimary.dataHint, "primary");
+  assert.equal(unselectedPrimary.probText, "91%");
+  assert.equal(unselectedPrimary.barWidthPct, 91);
+  assert.equal(unselectedPrimary.showDiamond, true);
+
+  const matched = resolveOptionHintVisual(feNeck ?? undefined, "criss_cross", "criss_cross", true, false);
+  assert.equal(matched.role, "matched");
+  assert.equal(matched.dataHint, undefined);
+  assert.equal(matched.probText, "91%");
+  assert.ok(!matched.probText.includes("Luna"));
+  assert.equal(matched.barWidthPct, 0);
+
+  const overriddenGhost = resolveOptionHintVisual(feNeck ?? undefined, "criss_cross", "v_neck", true, false);
+  assert.equal(overriddenGhost.role, "ghost");
+  assert.equal(overriddenGhost.dataHint, "ghost");
+  assert.equal(overriddenGhost.probText, "91%");
+
+  const hidden = resolveOptionHintVisual(feNeck ?? undefined, "criss_cross", null, false, false);
+  assert.equal(hidden.role, "none");
+  assert.equal(hidden.probText, "");
+  assert.equal(hidden.barWidthPct, 0);
+}
+
 const suites = [
   ["EvaluationMachine", testEvaluationMachine],
   ["VisualApprovalMachine", testVisualApprovalMachine],
+  ["DetailBatchMachine", testDetailBatchMachine],
   ["HandoffPackMachine", testHandoffPackMachine],
   ["CanvasPointerMachine", testCanvasPointerMachine],
   ["WorkspaceChromeMachine", testWorkspaceChromeMachine],
   ["PinboardMachine", testPinboardMachine],
   ["OAuthCredentialMachine", testOAuthMachine],
   ["GarmentGateRoutingMachine", testGateRoutingMachine],
+  ["OptionHintsClassifier", testOptionHints],
 ];
 
 for (const [name, fn] of suites) {

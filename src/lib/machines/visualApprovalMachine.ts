@@ -179,6 +179,7 @@ export function computeVisualApprovalHint(
   passedCount: number,
   approvalState: VisualApprovalMachineState,
   locale: Locale = "zh-CN",
+  detailSetFinalized?: boolean,
 ): ImageApprovalHint | null {
   const isEn = locale === "en";
   if (!garment.frontImage && !garment.dxfPreview) {
@@ -192,7 +193,11 @@ export function computeVisualApprovalHint(
       preset: "missing_back",
     };
   }
-  if (passedCount === TOTAL_GATES && !approvalState.humanApproved) {
+  const finalized =
+    detailSetFinalized !== undefined
+      ? detailSetFinalized
+      : approvalState.humanApproved;
+  if (passedCount === TOTAL_GATES && !finalized) {
     return {
       kind: "ready_finalize",
       label: isEn ? "8/8 Ready · Final sign-off" : "8/8 就绪 · 定稿签核",

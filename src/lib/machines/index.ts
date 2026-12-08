@@ -1,4 +1,5 @@
 export * from "./canvasPointerMachine.ts";
+export * from "./detailBatchMachine.ts";
 export * from "./evaluationMachine.ts";
 export * from "./handoffPackMachine.ts";
 export * from "./pinboardMachine.ts";
@@ -38,6 +39,13 @@ export const FRONTEND_STATE_MACHINES: readonly RegisteredStateMachine[] = [
       "regenerating",
       "error",
     ],
+  },
+  {
+    id: "detail_batch",
+    name: "DetailBatchMachine",
+    tlaSpec: "tla/DetailBatchMachine.tla",
+    sourceFile: "src/lib/machines/detailBatchMachine.ts",
+    states: ["idle", "generating", "pending_review", "finalized", "error"],
   },
   {
     id: "handoff_pack",

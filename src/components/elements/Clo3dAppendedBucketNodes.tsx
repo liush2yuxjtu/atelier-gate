@@ -19,15 +19,22 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
   GarmentPackage,
   HemFinishChoice,
   HemOcclusionChoice,
+  NodeHintProps,
   SurfaceFinishChoice,
   SurfaceSplicingChoice,
 } from "../../lib/types";
+import {
+  FieldHintBanner,
+  OptionHintBar,
+  OptionHintProb,
+} from "./OptionHintPrimitives";
 
-interface NodeCommonProps {
+interface NodeCommonProps extends NodeHintProps {
   garment: GarmentPackage;
   probability: number;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
@@ -107,6 +114,9 @@ export function ColorSamplingNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t, displayColorName } = useI18n();
   const hex = garment.baseColorHex || "#16151a";
@@ -115,6 +125,12 @@ export function ColorSamplingNode({
     "color.swatch.warmCharcoal",
   );
   const finish = garment.surfaceFinish ?? "matte";
+  const finishConfirmedValue = garment.colorConfirmed ? finish : null;
+  const finishHint = optionHints?.surfaceFinish;
+  const labelForFinish = (val: string) => {
+    const found = FINISH_OPTS.find((f) => f.id === val);
+    return found ? t(found.labelKey) : val;
+  };
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [pickPoint, setPickPoint] = useState<{ x: number; y: number } | null>(
     null,
@@ -278,32 +294,70 @@ export function ColorSamplingNode({
         </div>
 
         {/* Surface Luster */}
-        <SegmentedControl
-          value={finish}
-          onValueChange={(value) => {
-            if (!value) return;
-            const opt = FINISH_OPTS.find((f) => f.id === value);
-            onConfirm(
-              {
-                surfaceFinish: value as SurfaceFinishChoice,
-                colorConfirmed: true,
-              },
-              t("color.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
-            );
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {FINISH_OPTS.map((opt) => (
-            <SegmentedControlItem
-              key={opt.id}
-              value={opt.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(opt.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={finishHint}
+            confirmedValue={finishConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForFinish}
+          />
+          <SegmentedControl
+            value={finish}
+            data-confirmed={garment.colorConfirmed ? "true" : "false"}
+            onValueChange={(value) => {
+              if (!value) return;
+              const opt = FINISH_OPTS.find((f) => f.id === value);
+              onConfirm(
+                {
+                  surfaceFinish: value as SurfaceFinishChoice,
+                  colorConfirmed: true,
+                },
+                t("color.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
+              );
+            }}
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {FINISH_OPTS.map((opt) => {
+              const visual = resolveOptionHintVisual(
+                finishHint,
+                opt.id,
+                finishConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = finishConfirmedValue === opt.id;
+              return (
+                <SegmentedControlItem
+                  key={opt.id}
+                  value={opt.id}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.colorConfirmed && opt.id === finish) {
+                      onConfirm(
+                        {
+                          surfaceFinish: opt.id,
+                          colorConfirmed: true,
+                        },
+                        t("color.triggerFinish", { label: t(opt.labelKey) }),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(opt.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
 
         <div className="grid grid-cols-4 gap-1.5">
           {COLOR_SWATCHES.map((sw) => {
@@ -408,11 +462,27 @@ export function HemOcclusionNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
   const active =
     HEM_OPTIONS.find((o) => o.id === garment.hemOcclusion) ?? HEM_OPTIONS[0];
   const isTucked = active.id === "tucked_estimate";
+  const hemConfirmedValue = garment.silhouetteConfirmed ? active.id : null;
+  const hemFinCurrent = garment.hemFinish ?? "twin_needle";
+  const hemFinConfirmedValue = garment.silhouetteConfirmed ? hemFinCurrent : null;
+  const hemHint = optionHints?.hemOcclusion;
+  const hemFinHint = optionHints?.hemFinish;
+  const labelForHem = (val: string) => {
+    const found = HEM_OPTIONS.find((o) => o.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForHemFin = (val: string) => {
+    const found = HEM_FINISHES.find((h) => h.id === val);
+    return found ? t(found.labelKey) : val;
+  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -468,66 +538,121 @@ export function HemOcclusionNode({
           </svg>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {HEM_OPTIONS.map((opt) => {
-            const selected = active.id === opt.id;
-            const label = t(opt.labelKey);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      hemOcclusion: opt.id,
-                      silhouette: garment.silhouette ?? "skimming",
-                      silhouetteConfirmed: true,
-                    },
-                    t("hem.triggerOcclusion", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-3 py-2 text-left atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected
-                    ? "var(--surface-subtle)"
-                    : "var(--surface)",
-                  color: "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={hemHint}
+            confirmedValue={hemConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForHem}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            {HEM_OPTIONS.map((opt) => {
+              const selected = hemConfirmedValue === opt.id;
+              const label = t(opt.labelKey);
+              const visual = resolveOptionHintVisual(
+                hemHint,
+                opt.id,
+                hemConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-selected={selected ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        hemOcclusion: opt.id,
+                        silhouette: garment.silhouette ?? "skimming",
+                        silhouetteConfirmed: true,
+                      },
+                      t("hem.triggerOcclusion", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[44px] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left atelier-sm font-medium"
+                >
+                  <span className="truncate">{selected ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} className="justify-start" />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <SegmentedControl
-          value={garment.hemFinish ?? "twin_needle"}
-          onValueChange={(value) => {
-            if (!value) return;
-            const opt = HEM_FINISHES.find((h) => h.id === value);
-            onConfirm(
-              {
-                hemFinish: value as HemFinishChoice,
-                silhouette: garment.silhouette ?? "skimming",
-                silhouetteConfirmed: true,
-              },
-              t("hem.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
-            );
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {HEM_FINISHES.map((fin) => (
-            <SegmentedControlItem
-              key={fin.id}
-              value={fin.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(fin.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={hemFinHint}
+            confirmedValue={hemFinConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForHemFin}
+          />
+          <SegmentedControl
+            value={hemFinCurrent}
+            data-confirmed={garment.silhouetteConfirmed ? "true" : "false"}
+            onValueChange={(value) => {
+              if (!value) return;
+              const opt = HEM_FINISHES.find((h) => h.id === value);
+              onConfirm(
+                {
+                  hemFinish: value as HemFinishChoice,
+                  silhouette: garment.silhouette ?? "skimming",
+                  silhouetteConfirmed: true,
+                },
+                t("hem.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
+              );
+            }}
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {HEM_FINISHES.map((fin) => {
+              const visual = resolveOptionHintVisual(
+                hemFinHint,
+                fin.id,
+                hemFinConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = hemFinConfirmedValue === fin.id;
+              return (
+                <SegmentedControlItem
+                  key={fin.id}
+                  value={fin.id}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.silhouetteConfirmed && fin.id === hemFinCurrent) {
+                      onConfirm(
+                        {
+                          hemFinish: fin.id,
+                          silhouette: garment.silhouette ?? "skimming",
+                          silhouetteConfirmed: true,
+                        },
+                        t("hem.triggerFinish", { label: t(fin.labelKey) }),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(fin.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
       </div>
     </div>
   );
@@ -554,9 +679,18 @@ export function SurfaceSplicingNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
   const mode = garment.surfaceSplicing ?? "solid_uniform";
+  const splicingConfirmedValue = garment.fabricConfirmed ? mode : null;
+  const splicingHint = optionHints?.surfaceSplicing;
+  const labelForSplicing = (val: string) => {
+    const found = SPLICING_OPTIONS.find((s) => s.id === val);
+    return found ? t(found.labelKey) : val;
+  };
 
   const sleeveFill =
     mode === "sheer_sleeves_opaque_body"
@@ -653,35 +787,53 @@ export function SurfaceSplicingNode({
           </svg>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
-          {SPLICING_OPTIONS.map((opt) => {
-            const selected = mode === opt.id;
-            const label = t(opt.labelKey);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      surfaceSplicing: opt.id,
-                      fabric: garment.fabric ?? "jersey",
-                      fabricConfirmed: true,
-                    },
-                    t("splicing.triggerMode", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-2 py-2 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected ? "var(--ink)" : "var(--surface)",
-                  color: selected ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={splicingHint}
+            confirmedValue={splicingConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForSplicing}
+          />
+          <div className="grid grid-cols-3 gap-1.5">
+            {SPLICING_OPTIONS.map((opt) => {
+              const selected = splicingConfirmedValue === opt.id;
+              const label = t(opt.labelKey);
+              const visual = resolveOptionHintVisual(
+                splicingHint,
+                opt.id,
+                splicingConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-selected={selected ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        surfaceSplicing: opt.id,
+                        fabric: garment.fabric ?? "jersey",
+                        fabricConfirmed: true,
+                      },
+                      t("splicing.triggerMode", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-2 atelier-sm font-medium"
+                >
+                  <span className="truncate">{selected ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <Slider

@@ -40,23 +40,36 @@ import {
   ViewPairNode,
 } from "./components/elements/VisualGateNodes";
 import {
+  buildDetailBatchPlan,
+  computeGarmentDetailSignature,
+  countDistinctDetailPlates,
+  hasFinalizedDetailSet,
+} from "./lib/detailBatchPlan";
+import {
   parseDxfText,
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
 } from "./lib/dxf";
 import { useI18n, type MessageKey } from "./lib/i18n";
+import { enMessages } from "./lib/i18n/locales/en";
+import { zhCNMessages } from "./lib/i18n/locales/zh-CN";
 import {
   FRONTEND_STATE_MACHINES,
   TOTAL_GATES,
+  buildPresetBlindSpotSlots,
   computeVisualApprovalHint,
   countPassedGates,
+  createInitialDetailBatchState,
   createInitialEvaluationState,
   createInitialHandoffPackState,
   createInitialVisualApprovalState,
   createInitialWorkspaceChromeState,
+  detailBatchTransition,
   evaluationTransition,
+  getDetailBatchProgress,
   handoffPackTransition,
   isApprovalBusy,
+  isDetailBatchBusy,
   resolveEvaluationTarget,
   visualApprovalTransition,
   workspaceChromeTransition,
@@ -74,6 +87,7 @@ import type {
   GarmentPackage,
   GateKey,
   HandoffPackReceipt,
+  OptionHintMap,
   ProviderId,
   SpecBlindSpot,
 } from "./lib/types";
@@ -133,13 +147,13 @@ const ELEMENT_LAYOUT: Record<
     ]),
   ),
   image_approval: {
-    x: 1020,
+    x: 1480,
     y: 0,
-    width: 520,
+    width: 560,
     labelKey: "card.image_approval",
   },
   ready_seal: {
-    x: 1590,
+    x: 2090,
     y: 0,
     width: 490,
     labelKey: "card.ready_seal",
@@ -197,10 +211,30 @@ function nodeHeightEstimate(kind: ElementKind): number {
 }
 
 async function blobUrlToDataUrl(url: string): Promise<string | null> {
+  if (url.startsWith("data:image/")) return url;
   if (!url.startsWith("blob:")) return null;
   try {
     const res = await fetch(url);
     const blob = await res.blob();
+    if (blob.size > 900_000 && typeof document !== "undefined") {
+      try {
+        const bitmap = await createImageBitmap(blob);
+        const maxDim = 1536;
+        const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close();
+          return canvas.toDataURL("image/jpeg", 0.88);
+        }
+        bitmap.close();
+      } catch {
+        // Fallback to raw FileReader below
+      }
+    }
     return await new Promise<string>((resolveUrl, rejectUrl) => {
       const reader = new FileReader();
       reader.onload = () => resolveUrl(String(reader.result || ""));
@@ -279,6 +313,29 @@ export function App() {
   );
   const [statusNotice, setStatusNotice] = useState<StatusNotice>(null);
   const [activePreset, setActivePreset] = useState<FixedPresetKind>("view_pair");
+  const [showHints, setShowHints] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      return window.localStorage.getItem("atelier_luna_hints") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [optionHints, setOptionHints] = useState<OptionHintMap>({});
+  const [isEvaluatingHints, setIsEvaluatingHints] = useState<boolean>(false);
+  const optionHintsCacheRef = useRef<Map<string, OptionHintMap>>(new Map());
+
+  const toggleShowHints = useCallback(() => {
+    setShowHints((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("atelier_luna_hints", next ? "1" : "0");
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
 
   const presetLabels = useMemo(
     () =>
@@ -310,6 +367,11 @@ export function App() {
     Boolean(initialSample.garment.backImage),
     createInitialVisualApprovalState,
   );
+  const [detailBatch, dispatchDetailBatch] = useReducer(
+    detailBatchTransition,
+    undefined,
+    createInitialDetailBatchState,
+  );
   const [handoffMachine, dispatchHandoff] = useReducer(
     handoffPackTransition,
     undefined,
@@ -324,11 +386,19 @@ export function App() {
   // Synchronous sequence mirrors so in-flight async closures check fencing immediately
   const evalSeqRef = useRef(0);
   const approvalSeqRef = useRef(0);
+  const detailBatchSeqRef = useRef(0);
   const handoffSeqRef = useRef(0);
   const approvalMachineRef = useRef(approvalMachine);
   approvalMachineRef.current = approvalMachine;
+  const detailBatchRef = useRef(detailBatch);
+  detailBatchRef.current = detailBatch;
   const handoffMachineRef = useRef(handoffMachine);
   handoffMachineRef.current = handoffMachine;
+  const garmentRef = useRef(garment);
+  garmentRef.current = garment;
+  const initialPresetSignatureRef = useRef(
+    computeGarmentDetailSignature(initialSample.garment),
+  );
   const workspaceStarted = useRef(false);
   const previousChrome = useRef(chromeMachine);
   const gateMilestones = useRef(new Map<string, number>());
@@ -366,6 +436,19 @@ export function App() {
     dispatchApproval({ type: "RESET", hasBackImage });
   }, []);
 
+  const resetDetailBatchMachine = useCallback(() => {
+    detailBatchSeqRef.current += 1;
+    dispatchDetailBatch({ type: "RESET" });
+  }, []);
+
+  const markDetailBatchStale = useCallback(() => {
+    if (detailBatchRef.current.phase === "idle") return;
+    if (detailBatchRef.current.phase === "generating") {
+      detailBatchSeqRef.current += 1;
+    }
+    dispatchDetailBatch({ type: "MARK_STALE" });
+  }, []);
+
   useEffect(() => {
     const win = window as Window & { __agAppSessionStarted?: boolean };
     if (workspaceStarted.current || win.__agAppSessionStarted) {
@@ -399,11 +482,12 @@ export function App() {
       snapshot: () => ({
         evaluation: evalMachine,
         visualApproval: approvalMachine,
+        detailBatch,
         handoffPack: handoffMachine,
         workspaceChrome: chromeMachine,
       }),
     };
-  }, [evalMachine, approvalMachine, handoffMachine, chromeMachine]);
+  }, [evalMachine, approvalMachine, detailBatch, handoffMachine, chromeMachine]);
 
   const allPresets = useMemo(
     () => [...customProjects, ...SAMPLE_PRESETS],
@@ -456,16 +540,215 @@ export function App() {
     [presetId],
   );
 
+  const requestApprovalPlate = useCallback(
+    async ({
+      targetGarment,
+      presetId: targetPreset,
+      revisionNote,
+      candidateCount,
+      frontImageDataUrl,
+      backImageDataUrl,
+      slotTitle,
+      slotTitleEn,
+    }: {
+      targetGarment: GarmentPackage;
+      presetId: ApprovalPresetId;
+      revisionNote: string;
+      candidateCount: 1 | 2;
+      frontImageDataUrl: string | null;
+      backImageDataUrl: string | null;
+      slotTitle?: string;
+      slotTitleEn?: string;
+    }): Promise<ApprovalArtifact[]> => {
+      const response = await fetch("/api/generate-approval-image", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept-Language": locale,
+          ...getTelemetryHeaders(),
+        },
+        body: JSON.stringify({
+          locale,
+          candidateCount,
+          garment: {
+            ...targetGarment,
+            title: displayGarmentTitle(targetGarment),
+            dxfPreview: undefined,
+            approvalArtifact: undefined,
+            approvalGallery: undefined,
+            specBlindSpots: undefined,
+          },
+          presetId: targetPreset,
+          revisionNote,
+          frontImageDataUrl: frontImageDataUrl || undefined,
+          backImageDataUrl: backImageDataUrl || undefined,
+          slotTitle,
+          slotTitleEn,
+        }),
+      });
+
+      const rawText = await response.text();
+      let data:
+        | (ApprovalArtifact & {
+            candidates?: ApprovalArtifact[];
+            error?: string;
+          })
+        | null = null;
+      try {
+        data = rawText
+          ? (JSON.parse(rawText) as ApprovalArtifact & {
+              candidates?: ApprovalArtifact[];
+              error?: string;
+            })
+          : null;
+      } catch {
+        data = null;
+      }
+      if (!response.ok || !data) {
+        throw new Error(
+          data?.error ||
+            (rawText ? rawText.slice(0, 220) : `HTTP ${response.status}`),
+        );
+      }
+      return Array.isArray(data.candidates) && data.candidates.length > 0
+        ? data.candidates
+        : [data];
+    },
+    [displayGarmentTitle, locale],
+  );
+
+  const runBatchDetailGeneration = useCallback(
+    async (
+      targetGarment: GarmentPackage,
+      options: { autoTriggered: boolean; revisionNote?: string },
+    ) => {
+      const plan = buildDetailBatchPlan(targetGarment);
+      if (plan.length === 0) return;
+
+      const detailSignature = computeGarmentDetailSignature(targetGarment);
+      const seq = ++detailBatchSeqRef.current;
+      dispatchDetailBatch({
+        type: "START_BATCH",
+        detailSignature,
+        plan,
+        autoTriggered: options.autoTriggered,
+      });
+      spawnOrFocusElement("image_approval", provider, true, targetGarment.id, false);
+      setStatusNotice({
+        key: options.autoTriggered
+          ? "status.batchAutoStarted"
+          : "status.batchManualStarted",
+        params: { total: plan.length },
+      });
+
+      const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
+        targetGarment.frontImage
+          ? blobUrlToDataUrl(targetGarment.frontImage)
+          : Promise.resolve(null),
+        targetGarment.backImage
+          ? blobUrlToDataUrl(targetGarment.backImage)
+          : Promise.resolve(null),
+      ]);
+      if (seq !== detailBatchSeqRef.current) return;
+
+      const userNote = (options.revisionNote || "").trim();
+      let nextIndex = 0;
+      let doneCount = 0;
+      let readyCount = 0;
+      const concurrency = Math.min(3, plan.length);
+
+      const worker = async () => {
+        while (nextIndex < plan.length) {
+          if (seq !== detailBatchSeqRef.current) return;
+          const slot = plan[nextIndex++];
+          const combinedNote = userNote
+            ? `${slot.detailHintEn} Additional designer note: ${userNote}`
+            : slot.detailHintEn;
+          trackWorkspace("approval_image_requested", targetGarment.id, {
+            approvalPreset: slot.presetId,
+          });
+          try {
+            const generatedCandidates = await requestApprovalPlate({
+              targetGarment,
+              presetId: slot.presetId,
+              revisionNote: combinedNote,
+              candidateCount: 1,
+              frontImageDataUrl,
+              backImageDataUrl,
+              slotTitle: zhCNMessages[slot.titleKey],
+              slotTitleEn: enMessages[slot.titleKey],
+            });
+            if (seq !== detailBatchSeqRef.current) return;
+            readyCount += 1;
+            doneCount += 1;
+            dispatchDetailBatch({
+              type: "PLATE_SUCCEED",
+              seq,
+              slotId: slot.id,
+              artifact: generatedCandidates[0],
+              candidates: generatedCandidates,
+            });
+            if (doneCount < plan.length) {
+              setStatusNotice({
+                key: "status.batchProgress",
+                params: { done: doneCount, total: plan.length },
+              });
+            }
+          } catch (err) {
+            if (seq !== detailBatchSeqRef.current) return;
+            doneCount += 1;
+            dispatchDetailBatch({
+              type: "PLATE_FAIL",
+              seq,
+              slotId: slot.id,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : t("error.approvalGenFailed"),
+            });
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      if (seq !== detailBatchSeqRef.current) return;
+
+      if (readyCount > 0) {
+        setStatusNotice({
+          key: "status.batchReadyReview",
+          params: { ready: readyCount, total: plan.length },
+        });
+      } else {
+        setStatusNotice({ key: "status.batchFailed" });
+      }
+    },
+    [provider, requestApprovalPlate, spawnOrFocusElement, t],
+  );
+
   const runEvaluation = useCallback(
     async (
       targetGarment: GarmentPackage,
       targetProvider: ProviderId,
       message?: string,
       triggerLabel?: string,
+      forceRefreshHints = false,
     ) => {
       const seq = ++evalSeqRef.current;
       dispatchEval({ type: "START" });
       trackWorkspace("eval_started", targetGarment.id);
+
+      const visionKey = `${targetGarment.id}|${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
+      const cachedHints = !forceRefreshHints
+        ? optionHintsCacheRef.current.get(visionKey)
+        : undefined;
+      const shouldRequestHints =
+        Boolean(targetGarment.frontImage || targetGarment.backImage) &&
+        !cachedHints;
+      if (shouldRequestHints) {
+        setIsEvaluatingHints(true);
+      } else if (cachedHints) {
+        setOptionHints(cachedHints);
+      }
 
       try {
         const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
@@ -498,6 +781,7 @@ export function App() {
             backImageDataUrl: backImageDataUrl || undefined,
             dxfImageDataUrl: dxfImageDataUrl || undefined,
             message: message || "",
+            includeOptionHints: shouldRequestHints,
           }),
         });
 
@@ -508,6 +792,22 @@ export function App() {
           throw new Error(data.error || `HTTP ${response.status}`);
         }
         if (seq !== evalSeqRef.current) return;
+
+        if (shouldRequestHints) {
+          const freshHints = data.optionHints ?? {};
+          if (Object.keys(freshHints).length > 0) {
+            optionHintsCacheRef.current.set(visionKey, freshHints);
+          }
+          setOptionHints(freshHints);
+          setIsEvaluatingHints(false);
+        } else if (cachedHints) {
+          setOptionHints(cachedHints);
+        }
+
+        const effectiveGarment: GarmentPackage =
+          data.intentPatch && Object.keys(data.intentPatch).length > 0
+            ? { ...targetGarment, ...data.intentPatch }
+            : targetGarment;
 
         if (data.intentPatch && Object.keys(data.intentPatch).length > 0) {
           setGarment((prev) => ({ ...prev, ...data.intentPatch }));
@@ -526,6 +826,58 @@ export function App() {
 
         const { routingOutcome, targetElement: targetKind } =
           resolveEvaluationTarget(data, hadMessage);
+
+        // Final step (8/8 passed): automatically run batch detail image generation
+        // so all selected garment details are rendered and finalized into the image-set.
+        if (routingOutcome === "ready_seal") {
+          const currentBatch = detailBatchRef.current;
+          const sig = computeGarmentDetailSignature(effectiveGarment);
+          const alreadyFinalized =
+            hasFinalizedDetailSet(effectiveGarment) && !currentBatch.staleAfterEdit;
+
+          if (!alreadyFinalized && currentBatch.phase === "idle") {
+            const blindSpots = effectiveGarment.specBlindSpots ?? [];
+            if (
+              blindSpots.length > 0 &&
+              sig === initialPresetSignatureRef.current
+            ) {
+              const presetSlots = buildPresetBlindSpotSlots(
+                blindSpots,
+                effectiveGarment.approvalGallery ?? [],
+              );
+              if (presetSlots.length > 0) {
+                detailBatchSeqRef.current += 1;
+                dispatchDetailBatch({
+                  type: "LOAD_PRESET_BATCH",
+                  detailSignature: sig,
+                  slots: presetSlots,
+                });
+                setStatusNotice({
+                  key: "status.batchReadyReview",
+                  params: {
+                    ready: presetSlots.length,
+                    total: presetSlots.length,
+                  },
+                });
+                spawnOrFocusElement("image_approval", targetProvider, true, effectiveGarment.id);
+                return;
+              }
+            }
+            if (effectiveGarment.frontImage && effectiveGarment.backImage) {
+              void runBatchDetailGeneration(effectiveGarment, {
+                autoTriggered: true,
+              });
+              return;
+            }
+          } else if (
+            currentBatch.phase === "generating" ||
+            currentBatch.phase === "pending_review"
+          ) {
+            spawnOrFocusElement("image_approval", targetProvider, true, effectiveGarment.id);
+            return;
+          }
+        }
+
         if (routingOutcome === "split_disambiguation") {
           setStatusNotice({
             key: "status.lowConfidence",
@@ -545,6 +897,7 @@ export function App() {
         spawnOrFocusElement(targetKind, targetProvider, true, targetGarment.id);
       } catch (err) {
         if (seq !== evalSeqRef.current) return;
+        setIsEvaluatingHints(false);
         dispatchEval({
           type: "FAIL",
           seq,
@@ -552,7 +905,7 @@ export function App() {
         });
       }
     },
-    [spawnOrFocusElement, t],
+    [runBatchDetailGeneration, spawnOrFocusElement, t],
   );
 
   useEffect(() => {
@@ -570,13 +923,21 @@ export function App() {
       trackWorkspace(reset ? "project_reset_canvas" : "project_preset_select", found.id);
       setPresetId(found.id);
       const fresh = { ...found.garment };
+      const freshVisionKey = `${fresh.id}|${fresh.frontImage || ""}|${fresh.backImage || ""}`;
+      if (reset) {
+        optionHintsCacheRef.current.delete(freshVisionKey);
+      }
+      setOptionHints(optionHintsCacheRef.current.get(freshVisionKey) ?? {});
+      setIsEvaluatingHints(false);
       setGarment(fresh);
+      initialPresetSignatureRef.current = computeGarmentDetailSignature(fresh);
       const base = initialNodes();
       setNodes(base);
       setFocusedNodeId("source_board");
       setCamera(centerCameraForNodes(base));
       resetEvaluationMachine();
       resetApprovalMachine(Boolean(fresh.backImage));
+      resetDetailBatchMachine();
       invalidateHandoffMachine();
       setStatusNotice(
         !fresh.frontImage && !fresh.dxfPreview
@@ -588,6 +949,7 @@ export function App() {
       allPresets,
       invalidateHandoffMachine,
       resetApprovalMachine,
+      resetDetailBatchMachine,
       resetEvaluationMachine,
     ],
   );
@@ -667,19 +1029,24 @@ export function App() {
     };
     setCustomProjects((prev) => [newPreset, ...prev]);
     setPresetId(id);
+    setOptionHints({});
+    setIsEvaluatingHints(false);
     setGarment(blankGarment);
+    initialPresetSignatureRef.current = computeGarmentDetailSignature(blankGarment);
     const base = initialNodes();
     setNodes(base);
     setFocusedNodeId("source_board");
     setCamera(centerCameraForNodes(base));
     resetEvaluationMachine();
     resetApprovalMachine(false);
+    resetDetailBatchMachine();
     invalidateHandoffMachine();
     setStatusNotice({ key: "status.blankProject" });
   }, [
     customProjects.length,
     invalidateHandoffMachine,
     resetApprovalMachine,
+    resetDetailBatchMachine,
     resetEvaluationMachine,
     t,
   ]);
@@ -711,10 +1078,11 @@ export function App() {
       });
       setGarment(updated);
       syncCustomProject(updated);
+      markDetailBatchStale();
       invalidateHandoffMachine();
       void runEvaluation(updated, provider, undefined, triggerLabel);
     },
-    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject],
+    [garment, invalidateHandoffMachine, markDetailBatchStale, provider, runEvaluation, syncCustomProject],
   );
 
   const handleUploadPhoto = useCallback(
@@ -740,6 +1108,7 @@ export function App() {
       trackWorkspace("asset_upload_photo", garment.id, { side });
       setGarment(updated);
       syncCustomProject(updated);
+      markDetailBatchStale();
       invalidateHandoffMachine();
       void runEvaluation(
         updated,
@@ -765,7 +1134,7 @@ export function App() {
         });
       }
     },
-    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject, t],
+    [garment, invalidateHandoffMachine, markDetailBatchStale, provider, runEvaluation, syncCustomProject, t],
   );
 
   const handleUploadDxf = useCallback(
@@ -900,6 +1269,7 @@ export function App() {
         };
         setGarment(nextGarment);
         syncCustomProject(nextGarment);
+        markDetailBatchStale();
         invalidateHandoffMachine();
         void runEvaluation(
           nextGarment,
@@ -913,6 +1283,7 @@ export function App() {
       garment,
       handleAttachFile,
       invalidateHandoffMachine,
+      markDetailBatchStale,
       provider,
       runEvaluation,
       spawnOrFocusElement,
@@ -1002,83 +1373,42 @@ export function App() {
       spawnOrFocusElement("image_approval", provider, true, garment.id, false);
 
       try {
-        const refUrl =
-          (targetPreset === "back_closure_macro" ||
-            targetPreset === "back_neck_hairup_zoom") &&
+        const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
+          garment.frontImage
+            ? blobUrlToDataUrl(garment.frontImage)
+            : Promise.resolve(null),
           garment.backImage
-            ? garment.backImage
-            : garment.frontImage;
-        const referenceImageDataUrl = await blobUrlToDataUrl(refUrl);
+            ? blobUrlToDataUrl(garment.backImage)
+            : Promise.resolve(null),
+        ]);
 
-        const response = await fetch("/api/generate-approval-image", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept-Language": locale,
-            ...getTelemetryHeaders(),
-          },
-          body: JSON.stringify({
-            locale,
-            candidateCount,
-            garment: {
-              ...garment,
-              title: displayGarmentTitle(garment),
-              dxfPreview: undefined,
-              approvalArtifact: undefined,
-              approvalGallery: undefined,
-              specBlindSpots: undefined,
-            },
-            presetId: targetPreset,
-            revisionNote,
-            referenceImageDataUrl: referenceImageDataUrl || undefined,
-          }),
+        const returnedCandidates = await requestApprovalPlate({
+          targetGarment: garment,
+          presetId: targetPreset,
+          revisionNote,
+          candidateCount,
+          frontImageDataUrl,
+          backImageDataUrl,
         });
-
-        const rawText = await response.text();
-        let data:
-          | (ApprovalArtifact & {
-              candidates?: ApprovalArtifact[];
-              error?: string;
-            })
-          | null = null;
-        try {
-          data = rawText
-            ? (JSON.parse(rawText) as ApprovalArtifact & {
-                candidates?: ApprovalArtifact[];
-                error?: string;
-              })
-            : null;
-        } catch {
-          data = null;
-        }
-        if (!response.ok || !data) {
-          throw new Error(
-            data?.error ||
-              (rawText ? rawText.slice(0, 220) : `HTTP ${response.status}`),
-          );
-        }
         if (seq !== approvalSeqRef.current) return;
 
-        const returnedCandidates =
-          Array.isArray(data.candidates) && data.candidates.length > 0
-            ? data.candidates
-            : [data];
+        const primary = returnedCandidates[0];
         dispatchApproval({
           type: "GENERATE_SUCCEED",
           seq,
-          artifact: returnedCandidates[0],
+          artifact: primary,
           candidates: returnedCandidates,
         });
         setGarment((prev) => ({
           ...prev,
-          approvalArtifact: { ...returnedCandidates[0], status: "pending" },
+          approvalArtifact: { ...primary, status: "pending" },
         }));
         setStatusNotice({
           key: "status.generatedPending",
           params: {
             focus:
-              t(`approval.preset.${data.presetId}` as MessageKey) ||
-              data.focusLabel,
+              t(`approval.preset.${primary.presetId}` as MessageKey) ||
+              primary.focusLabel,
           },
         });
       } catch (err) {
@@ -1093,8 +1423,127 @@ export function App() {
         });
       }
     },
-    [displayGarmentTitle, garment, locale, provider, spawnOrFocusElement, t],
+    [garment, provider, requestApprovalPlate, spawnOrFocusElement, t],
   );
+
+  const handleRegenBatchSlot = useCallback(
+    async (slotId: string, candidateCount: 1 | 2, revisionNote = "") => {
+      const currentBatch = detailBatchRef.current;
+      if (isDetailBatchBusy(currentBatch)) return;
+      const targetSlot = currentBatch.slots.find((s) => s.id === slotId);
+      if (!targetSlot) return;
+
+      const targetGarment = garmentRef.current;
+      const seq = ++detailBatchSeqRef.current;
+      dispatchDetailBatch({ type: "START_SLOT_REGEN", slotId });
+      trackWorkspace("approval_image_requested", targetGarment.id, {
+        approvalPreset: targetSlot.presetId,
+      });
+
+      try {
+        const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
+          targetGarment.frontImage
+            ? blobUrlToDataUrl(targetGarment.frontImage)
+            : Promise.resolve(null),
+          targetGarment.backImage
+            ? blobUrlToDataUrl(targetGarment.backImage)
+            : Promise.resolve(null),
+        ]);
+        if (seq !== detailBatchSeqRef.current) return;
+
+        const userNote = revisionNote.trim();
+        const combinedNote = userNote
+          ? `${targetSlot.detailHintEn} Additional designer note: ${userNote}`
+          : targetSlot.detailHintEn;
+
+        const generatedCandidates = await requestApprovalPlate({
+          targetGarment,
+          presetId: targetSlot.presetId,
+          revisionNote: combinedNote,
+          candidateCount,
+          frontImageDataUrl,
+          backImageDataUrl,
+          slotTitle: targetSlot.titleZhOverride || zhCNMessages[targetSlot.titleKey],
+          slotTitleEn: targetSlot.titleEnOverride || enMessages[targetSlot.titleKey],
+        });
+        if (seq !== detailBatchSeqRef.current) return;
+
+        dispatchDetailBatch({
+          type: "PLATE_SUCCEED",
+          seq,
+          slotId,
+          artifact: generatedCandidates[0],
+          candidates: generatedCandidates,
+        });
+        const nextReady = detailBatchRef.current.slots.filter(
+          (s) => s.id === slotId || s.status === "ready",
+        ).length;
+        setStatusNotice({
+          key: "status.batchReadyReview",
+          params: { ready: nextReady, total: detailBatchRef.current.slots.length },
+        });
+      } catch (err) {
+        if (seq !== detailBatchSeqRef.current) return;
+        dispatchDetailBatch({
+          type: "PLATE_FAIL",
+          seq,
+          slotId,
+          error:
+            err instanceof Error
+              ? err.message
+              : t("error.approvalGenFailed"),
+        });
+      }
+    },
+    [requestApprovalPlate, t],
+  );
+
+  const handleFinalizeBatch = useCallback(() => {
+    const currentBatch = detailBatchRef.current;
+    if (currentBatch.phase !== "pending_review" || currentBatch.activeSeq !== null) {
+      return;
+    }
+    const includedReady = currentBatch.slots.filter(
+      (s) => s.status === "ready" && s.included && Boolean(s.artifact),
+    );
+    if (includedReady.length === 0) return;
+
+    const finalizedAt = Date.now();
+    dispatchDetailBatch({ type: "FINALIZE_BATCH", finalizedAt });
+
+    const approvedPlates: ApprovalArtifact[] = includedReady.map((slot) => ({
+      ...slot.artifact!,
+      status: "approved",
+      approvedAt: finalizedAt,
+    }));
+
+    const currentGarment = garmentRef.current;
+    const updated: GarmentPackage = {
+      ...currentGarment,
+      humanApproved: true,
+      approvalArtifact: approvedPlates[0],
+      approvalGallery: approvedPlates,
+    };
+    setGarment(updated);
+    syncCustomProject(updated);
+    invalidateHandoffMachine();
+
+    for (const plate of approvedPlates) {
+      trackWorkspace("approval_decision", updated.id, {
+        approvalPreset: plate.presetId,
+        decision: "approved",
+      });
+    }
+    trackWorkspace("card_confirmed", updated.id, undefined, {
+      cardKind: "image_approval",
+    });
+
+    setStatusNotice({
+      key: "status.batchFinalized",
+      params: { count: approvedPlates.length },
+    });
+    spawnOrFocusElement("ready_seal", provider, true, updated.id);
+  }, [invalidateHandoffMachine, provider, spawnOrFocusElement, syncCustomProject]);
 
   const handleGenerateApprovalImage = useCallback(
     async (
@@ -1133,6 +1582,12 @@ export function App() {
 
     if (art.presetId === "missing_back") {
       const hadBackImage = Boolean(garment.backImage);
+      const distinctDetailCount = countDistinctDetailPlates({
+        frontImage: garment.frontImage,
+        backImage: art.imageUrl,
+        approvalGallery: nextGallery,
+        approvalArtifact: null,
+      });
       const updated: GarmentPackage = {
         ...garment,
         backImage: art.imageUrl,
@@ -1140,12 +1595,15 @@ export function App() {
         backNote: hadBackImage
           ? t("project.backRegenNote")
           : t("project.backFilledNote"),
-        humanApproved: true,
+        humanApproved: distinctDetailCount > 0,
         approvalArtifact: approvedArtifact,
         approvalGallery: nextGallery,
       };
       setGarment(updated);
       syncCustomProject(updated);
+      if (hadBackImage) {
+        markDetailBatchStale();
+      }
       setStatusNotice({
         key: hadBackImage ? "status.replacedBack" : "status.approvedBack",
       });
@@ -1188,6 +1646,7 @@ export function App() {
   }, [
     garment,
     invalidateHandoffMachine,
+    markDetailBatchStale,
     provider,
     runEvaluation,
     spawnOrFocusElement,
@@ -1402,10 +1861,26 @@ export function App() {
       }
 
       if (action === "zip") {
+        let downloadHref = receipt.zipUrl;
+        let revokeAfter: string | null = null;
+        if (receipt.zipBase64) {
+          const bin = atob(receipt.zipBase64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          revokeAfter = URL.createObjectURL(
+            new Blob([bytes], { type: "application/zip" }),
+          );
+          downloadHref = revokeAfter;
+        }
         const link = document.createElement("a");
-        link.href = receipt.zipUrl;
+        link.href = downloadHref;
         link.download = `${receipt.packId}-handoff-pack.zip`;
         link.click();
+        if (revokeAfter) {
+          setTimeout(() => URL.revokeObjectURL(revokeAfter), 5000);
+        }
         trackWorkspace("handoff_pack_downloaded", garment.id, { format: "zip" });
         trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "ready_seal" });
         setStatusNotice({
@@ -1416,7 +1891,14 @@ export function App() {
           },
         });
       } else {
-        window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
+        if (receipt.galleryHtml) {
+          const blobUrl = URL.createObjectURL(
+            new Blob([receipt.galleryHtml], { type: "text/html; charset=utf-8" }),
+          );
+          window.open(blobUrl, "_blank", "noopener,noreferrer");
+        } else {
+          window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
+        }
         setStatusNotice({
           key: "status.openedGallery",
           params: { count: receipt.imageCount },
@@ -1431,16 +1913,41 @@ export function App() {
     return node?.gate ?? null;
   }, [nodes, focusedNodeId]);
 
+  const detailSetFinalized = useMemo(
+    () =>
+      (detailBatch.phase === "finalized" && !detailBatch.staleAfterEdit) ||
+      hasFinalizedDetailSet(garment),
+    [detailBatch.phase, detailBatch.staleAfterEdit, garment],
+  );
+
+  const plannedBatchCount = useMemo(
+    () => buildDetailBatchPlan(garment).length,
+    [garment],
+  );
+
+  const detailBatchProgress = useMemo(
+    () => getDetailBatchProgress(detailBatch),
+    [detailBatch],
+  );
+
   // Strict 2-condition hint policy computed by explicit VisualApprovalMachine selector
   const imageHint = useMemo(
-    () => computeVisualApprovalHint(garment, passedCount, approvalMachine, locale),
-    [approvalMachine, garment, locale, passedCount],
+    () =>
+      computeVisualApprovalHint(
+        garment,
+        passedCount,
+        approvalMachine,
+        locale,
+        detailSetFinalized,
+      ),
+    [approvalMachine, detailSetFinalized, garment, locale, passedCount],
   );
 
   return (
     <div
       data-eval-phase={evalMachine.phase}
       data-approval-phase={approvalMachine.phase}
+      data-batch-phase={detailBatch.phase}
       data-handoff-phase={handoffMachine.phase}
       data-overlay-phase={chromeMachine.activeOverlay}
       className="relative h-full w-full overflow-hidden"
@@ -1533,6 +2040,10 @@ export function App() {
           <button
             type="button"
             onClick={() => {
+              if (detailBatch.slots.length > 0) {
+                spawnOrFocusElement("image_approval", provider, true);
+                return;
+              }
               const firstSpot = garment.specBlindSpots?.[0];
               if (firstSpot) {
                 loadBlindSpotCandidates(firstSpot);
@@ -1554,6 +2065,31 @@ export function App() {
               aria-hidden="true"
             />
             <span className="whitespace-nowrap">{t("header.aiImageButton")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleShowHints}
+            aria-pressed={showHints}
+            aria-label={
+              showHints ? t("header.hintsOnAria") : t("header.hintsOffAria")
+            }
+            title={t("header.hintsTitle")}
+            className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex"
+            style={{
+              color: showHints ? "var(--hint)" : "var(--ink-muted)",
+              backgroundColor: showHints ? "var(--hint-soft)" : undefined,
+            }}
+          >
+            <span
+              className="inline-block size-2 rotate-45 border"
+              style={{
+                borderColor: showHints ? "var(--hint)" : "var(--border-strong)",
+                backgroundColor: showHints ? "var(--hint)" : "transparent",
+              }}
+              aria-hidden="true"
+            />
+            <span className="whitespace-nowrap">{t("header.hintsToggle")}</span>
           </button>
 
           <button
@@ -1613,11 +2149,28 @@ export function App() {
 
           <button
             type="button"
-            onClick={() =>
-              passedCount === TOTAL_GATES
-                ? void handleBuildHandoffPack("zip")
-                : void runEvaluation(garment, provider)
-            }
+            onClick={() => {
+              if (passedCount !== TOTAL_GATES) {
+                void runEvaluation(garment, provider);
+                return;
+              }
+              if (
+                isDetailBatchBusy(detailBatch) ||
+                detailBatch.phase === "pending_review"
+              ) {
+                spawnOrFocusElement("image_approval", provider, true);
+                return;
+              }
+              if (
+                !detailSetFinalized &&
+                garment.frontImage &&
+                garment.backImage
+              ) {
+                void runBatchDetailGeneration(garment, { autoTriggered: false });
+                return;
+              }
+              void handleBuildHandoffPack("zip");
+            }}
             className="hidden cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 sm:inline-flex"
             style={{
               backgroundColor:
@@ -1713,10 +2266,10 @@ export function App() {
                 <span
                   className="atelier-sm font-medium"
                   style={{
-                    color: garment.humanApproved ? "var(--pass)" : "var(--accent)",
+                    color: detailSetFinalized ? "var(--pass)" : "var(--accent)",
                   }}
                 >
-                  {garment.humanApproved
+                  {detailSetFinalized
                     ? t("catalog.approvedBadge")
                     : t("catalog.manualBadge")}
                 </span>
@@ -1731,7 +2284,7 @@ export function App() {
         nodes={nodes}
         focusedNodeId={focusedNodeId}
         gates={gates}
-        humanApproved={Boolean(garment.humanApproved)}
+        humanApproved={detailSetFinalized}
         camera={camera}
         onCameraChange={setCamera}
         onNodeMove={(id, x, y) => {
@@ -1753,6 +2306,11 @@ export function App() {
             if (kind !== "source_board" && kind !== "image_approval" && kind !== "ready_seal") {
               handleConfirmPatch(patch, label, kind);
             }
+          };
+          const hintProps = {
+            optionHints,
+            showHints,
+            isEvaluatingHints,
           };
           switch (node.kind) {
             case "source_board":
@@ -1787,6 +2345,7 @@ export function App() {
                     };
                     setGarment(updated);
                     syncCustomProject(updated);
+                    markDetailBatchStale();
                     invalidateHandoffMachine();
                     setStatusNotice({
                       key: "status.pinAdded",
@@ -1801,7 +2360,9 @@ export function App() {
                   onExpandReview={() =>
                     dispatchChrome({ type: "OPEN_REVIEW_PANEL" })
                   }
-                  onRunCheck={() => void runEvaluation(garment, provider)}
+                  onRunCheck={() =>
+                    void runEvaluation(garment, provider, undefined, undefined, true)
+                  }
                 />
               );
             case "view_pair":
@@ -1819,6 +2380,7 @@ export function App() {
                       garment.backImage ? "final_signoff" : "missing_back",
                     )
                   }
+                  {...hintProps}
                 />
               );
             case "color_sampling":
@@ -1828,6 +2390,7 @@ export function App() {
                   probability={gates.color}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "silhouette_stage":
@@ -1837,6 +2400,7 @@ export function App() {
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "hem_occlusion":
@@ -1846,6 +2410,7 @@ export function App() {
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "sleeve_armhole":
@@ -1855,6 +2420,7 @@ export function App() {
                   probability={gates.sleeve}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "surface_splicing":
@@ -1864,6 +2430,7 @@ export function App() {
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "strap_shoulder":
@@ -1873,6 +2440,7 @@ export function App() {
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "corset_shaping":
@@ -1882,6 +2450,7 @@ export function App() {
                   probability={gates.silhouette}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "ruching_pleats":
@@ -1891,6 +2460,7 @@ export function App() {
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "fabric_drape":
@@ -1900,6 +2470,7 @@ export function App() {
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "closure_studio":
@@ -1909,6 +2480,7 @@ export function App() {
                   probability={gates.closure}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "landmark_pins":
@@ -1918,6 +2490,7 @@ export function App() {
                   probability={gates.trim}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
+                  {...hintProps}
                 />
               );
             case "dxf_frame":
@@ -1933,9 +2506,12 @@ export function App() {
             case "image_approval":
               return (
                 <ImageApprovalNode
-                  key={`${garment.id}-${approvalMachine.draftNote}`}
+                  key={garment.id}
                   garment={garment}
+                  passedCount={passedCount}
                   approvalState={approvalMachine}
+                  detailBatch={detailBatch}
+                  plannedBatchCount={plannedBatchCount}
                   hintReason={imageHint?.kind ?? null}
                   dragHandleProps={dragHandleProps}
                   onSelectGroup={(group, firstPreset) =>
@@ -1967,6 +2543,29 @@ export function App() {
                   }
                   onApprove={handleApproveVisual}
                   onRejectAndRegenerate={handleRejectAndRegenerate}
+                  onStartBatchGeneration={(note) =>
+                    void runBatchDetailGeneration(garment, {
+                      autoTriggered: false,
+                      revisionNote: note,
+                    })
+                  }
+                  onRegenBatchSlot={(slotId, candidateCount, note) =>
+                    void handleRegenBatchSlot(slotId, candidateCount, note)
+                  }
+                  onSelectBatchSlot={(slotId) =>
+                    dispatchDetailBatch({ type: "SELECT_SLOT", slotId })
+                  }
+                  onSelectBatchCandidate={(slotId, candidateId) =>
+                    dispatchDetailBatch({
+                      type: "SELECT_SLOT_CANDIDATE",
+                      slotId,
+                      candidateId,
+                    })
+                  }
+                  onToggleBatchInclude={(slotId) =>
+                    dispatchDetailBatch({ type: "TOGGLE_SLOT_INCLUDE", slotId })
+                  }
+                  onFinalizeBatch={handleFinalizeBatch}
                   onOpenReadySeal={() =>
                     spawnOrFocusElement("ready_seal", provider, true)
                   }
@@ -1980,11 +2579,22 @@ export function App() {
                   evaluation={evaluation}
                   handoffPack={handoffPack}
                   isPackingHandoff={isPackingHandoff}
+                  isBatchGenerating={isDetailBatchBusy(detailBatch)}
+                  batchProgress={{
+                    done: detailBatchProgress.done,
+                    total: detailBatchProgress.total || plannedBatchCount,
+                  }}
+                  batchStaleAfterEdit={detailBatch.staleAfterEdit}
                   dragHandleProps={dragHandleProps}
                   onExportZipPack={() => void handleBuildHandoffPack("zip")}
                   onOpenGallery={() => void handleBuildHandoffPack("gallery")}
                   onOpenImageApproval={() =>
-                    openImageApproval("final_handoff", "final_signoff")
+                    spawnOrFocusElement("image_approval", provider, true)
+                  }
+                  onTriggerBatchGenerate={() =>
+                    void runBatchDetailGeneration(garment, {
+                      autoTriggered: false,
+                    })
                   }
                 />
               );
@@ -2041,7 +2651,9 @@ export function App() {
         evaluation={evaluation}
         isEvaluating={isEvaluating}
         onClose={() => dispatchChrome({ type: "CLOSE_OVERLAY" })}
-        onRunReview={() => void runEvaluation(garment, provider)}
+        onRunReview={() =>
+          void runEvaluation(garment, provider, undefined, undefined, true)
+        }
         onSendRevision={(message) => handleTalkSend(message)}
         onJumpToGate={(gate) => {
           dispatchChrome({ type: "CLOSE_OVERLAY" });

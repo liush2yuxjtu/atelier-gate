@@ -14,18 +14,25 @@ import { Check, GripHorizontal } from "lucide-react";
 import { motion } from "motion/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
   CorsetChoice,
   CuffFinishChoice,
   GarmentPackage,
+  NodeHintProps,
   RuchingChoice,
   RuchingZoneChoice,
   SleeveChoice,
   SleeveCutChoice,
   StrapChoice,
 } from "../../lib/types";
+import {
+  FieldHintBanner,
+  OptionHintBar,
+  OptionHintProb,
+} from "./OptionHintPrimitives";
 
-interface ConvergedNodeProps {
+interface ConvergedNodeProps extends NodeHintProps {
   garment: GarmentPackage;
   probability: number;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
@@ -94,11 +101,34 @@ export function SleeveArmholeNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: ConvergedNodeProps) {
   const { t } = useI18n();
   const active =
     SLEEVE_OPTS.find((s) => s.id === garment.sleeveStyle) ?? SLEEVE_OPTS[3];
   const easeScaleY = 0.94 + (garment.armholeEase / 100) * 0.14;
+  const sleeveConfirmedValue = garment.sleeveConfirmed ? garment.sleeveStyle : null;
+  const cutCurrent = garment.sleeveCut ?? "set_in";
+  const cutConfirmedValue = garment.sleeveConfirmed ? cutCurrent : null;
+  const cuffCurrent = garment.cuffFinish ?? "straight_hem";
+  const cuffConfirmedValue = garment.sleeveConfirmed ? cuffCurrent : null;
+  const sleeveHint = optionHints?.sleeveStyle;
+  const cutHint = optionHints?.sleeveCut;
+  const cuffHint = optionHints?.cuffFinish;
+  const labelForStyle = (val: string) => {
+    const found = SLEEVE_OPTS.find((s) => s.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForCut = (val: string) => {
+    const found = SLEEVE_CUTS.find((s) => s.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForCuff = (val: string) => {
+    const found = CUFF_FINISHES.find((s) => s.id === val);
+    return found ? t(found.labelKey) : val;
+  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -132,82 +162,153 @@ export function SleeveArmholeNode({
       </div>
 
       <div className="flex flex-col gap-3.5 p-4">
-        <SegmentedControl
-          value={garment.sleeveStyle}
-          onValueChange={(value) => {
-            if (!value) return;
-            const opt = SLEEVE_OPTS.find((s) => s.id === value);
-            onConfirm(
-              { sleeveStyle: value as SleeveChoice, sleeveConfirmed: true },
-              t("sleeve.triggerStyle", { label: opt ? t(opt.labelKey) : value }),
-            );
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {SLEEVE_OPTS.map((opt) => (
-            <SegmentedControlItem
-              key={opt.id}
-              value={opt.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(opt.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-
-        <div className="grid grid-cols-6 gap-1">
-          {SLEEVE_CUTS.map((cut) => {
-            const activeCut = (garment.sleeveCut ?? "set_in") === cut.id;
-            const label = t(cut.labelKey);
-            return (
-              <button
-                key={cut.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    { sleeveCut: cut.id, sleeveConfirmed: true },
-                    t("sleeve.triggerCut", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-1 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: activeCut ? "var(--ink)" : "var(--border)",
-                  backgroundColor: activeCut ? "var(--ink)" : "var(--surface)",
-                  color: activeCut ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={sleeveHint}
+            confirmedValue={sleeveConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForStyle}
+          />
+          <SegmentedControl
+            value={garment.sleeveStyle}
+            data-confirmed={garment.sleeveConfirmed ? "true" : "false"}
+            onValueChange={(value) => {
+              if (!value) return;
+              const opt = SLEEVE_OPTS.find((s) => s.id === value);
+              onConfirm(
+                { sleeveStyle: value as SleeveChoice, sleeveConfirmed: true },
+                t("sleeve.triggerStyle", { label: opt ? t(opt.labelKey) : value }),
+              );
+            }}
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {SLEEVE_OPTS.map((opt) => {
+              const visual = resolveOptionHintVisual(
+                sleeveHint,
+                opt.id,
+                sleeveConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = sleeveConfirmedValue === opt.id;
+              return (
+                <SegmentedControlItem
+                  key={opt.id}
+                  value={opt.id}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.sleeveConfirmed && opt.id === garment.sleeveStyle) {
+                      onConfirm(
+                        { sleeveStyle: opt.id, sleeveConfirmed: true },
+                        t("sleeve.triggerStyle", { label: t(opt.labelKey) }),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(opt.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
         </div>
 
-        <div className="grid grid-cols-5 gap-1">
-          {CUFF_FINISHES.map((cuff) => {
-            const activeCuff = (garment.cuffFinish ?? "straight_hem") === cuff.id;
-            const label = t(cuff.labelKey);
-            return (
-              <button
-                key={cuff.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    { cuffFinish: cuff.id, sleeveConfirmed: true },
-                    t("sleeve.triggerCuff", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-1 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: activeCuff ? "var(--ink)" : "var(--border)",
-                  backgroundColor: activeCuff ? "var(--surface-subtle)" : "var(--surface)",
-                  color: "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={cutHint}
+            confirmedValue={cutConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForCut}
+          />
+          <div className="grid grid-cols-6 gap-1">
+            {SLEEVE_CUTS.map((cut) => {
+              const activeCut = cutConfirmedValue === cut.id;
+              const label = t(cut.labelKey);
+              const visual = resolveOptionHintVisual(
+                cutHint,
+                cut.id,
+                cutConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={cut.id}
+                  type="button"
+                  data-selected={activeCut ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      { sleeveCut: cut.id, sleeveConfirmed: true },
+                      t("sleeve.triggerCut", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{activeCut ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={cuffHint}
+            confirmedValue={cuffConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForCuff}
+          />
+          <div className="grid grid-cols-5 gap-1">
+            {CUFF_FINISHES.map((cuff) => {
+              const activeCuff = cuffConfirmedValue === cuff.id;
+              const label = t(cuff.labelKey);
+              const visual = resolveOptionHintVisual(
+                cuffHint,
+                cuff.id,
+                cuffConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={cuff.id}
+                  type="button"
+                  data-selected={activeCuff ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      { cuffFinish: cuff.id, sleeveConfirmed: true },
+                      t("sleeve.triggerCuff", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{activeCuff ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <Slider
@@ -275,10 +376,19 @@ export function StrapShoulderNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: ConvergedNodeProps) {
   const { t } = useI18n();
   const active =
     STRAP_OPTS.find((s) => s.id === garment.strapStyle) ?? STRAP_OPTS[1];
+  const strapConfirmedValue = garment.trimConfirmed ? garment.strapStyle : null;
+  const strapHint = optionHints?.strapStyle;
+  const labelForStrap = (val: string) => {
+    const found = STRAP_OPTS.find((s) => s.id === val);
+    return found ? t(found.labelKey) : val;
+  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -312,31 +422,49 @@ export function StrapShoulderNode({
           />
         </svg>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 p-4">
-        {STRAP_OPTS.map((opt) => {
-          const selected = garment.strapStyle === opt.id;
-          const label = t(opt.labelKey);
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() =>
-                onConfirm(
-                  { strapStyle: opt.id, trimConfirmed: true },
-                  t("strap.triggerSelect", { label }),
-                )
-              }
-              className="cursor-pointer rounded-2xl border px-3 py-2.5 atelier-sm font-semibold transition-colors duration-150"
-              style={{
-                borderColor: selected ? "var(--ink)" : "var(--border)",
-                backgroundColor: selected ? "var(--surface-subtle)" : "var(--surface)",
-                color: "var(--ink)",
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
+      <div className="flex flex-col gap-2 p-4">
+        <FieldHintBanner
+          hint={strapHint}
+          confirmedValue={strapConfirmedValue}
+          showHints={showHints}
+          isLoading={isEvaluatingHints}
+          formatChoiceLabel={labelForStrap}
+        />
+        <div className="grid grid-cols-2 gap-2.5">
+          {STRAP_OPTS.map((opt) => {
+            const selected = strapConfirmedValue === opt.id;
+            const label = t(opt.labelKey);
+            const visual = resolveOptionHintVisual(
+              strapHint,
+              opt.id,
+              strapConfirmedValue,
+              showHints,
+              isEvaluatingHints,
+            );
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-selected={selected ? "true" : undefined}
+                data-hint={visual.dataHint}
+                onClick={() =>
+                  onConfirm(
+                    { strapStyle: opt.id, trimConfirmed: true },
+                    t("strap.triggerSelect", { label }),
+                  )
+                }
+                className="luna-opt flex min-h-[46px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-2 atelier-sm font-semibold"
+              >
+                <span>{selected ? `✓ ${label}` : label}</span>
+                <OptionHintProb visual={visual} />
+                <OptionHintBar
+                  barWidthPct={visual.barWidthPct}
+                  isLoading={isEvaluatingHints && showHints}
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -357,10 +485,21 @@ export function CorsetShapingNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: ConvergedNodeProps) {
   const { t } = useI18n();
   const active =
     CORSET_OPTS.find((c) => c.id === garment.corsetBoning) ?? CORSET_OPTS[1];
+  const corsetConfirmedValue = garment.silhouetteConfirmed
+    ? garment.corsetBoning
+    : null;
+  const corsetHint = optionHints?.corsetBoning;
+  const labelForCorset = (val: string) => {
+    const found = CORSET_OPTS.find((c) => c.id === val);
+    return found ? t(found.labelKey) : val;
+  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -397,31 +536,49 @@ export function CorsetShapingNode({
           ))}
         </svg>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 p-4">
-        {CORSET_OPTS.map((opt) => {
-          const selected = garment.corsetBoning === opt.id;
-          const label = t(opt.labelKey);
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() =>
-                onConfirm(
-                  { corsetBoning: opt.id, silhouetteConfirmed: true },
-                  t("corset.triggerSelect", { label }),
-                )
-              }
-              className="cursor-pointer rounded-2xl border px-3 py-2.5 atelier-sm font-semibold transition-colors duration-150"
-              style={{
-                borderColor: selected ? "var(--ink)" : "var(--border)",
-                backgroundColor: selected ? "var(--surface-subtle)" : "var(--surface)",
-                color: "var(--ink)",
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
+      <div className="flex flex-col gap-2 p-4">
+        <FieldHintBanner
+          hint={corsetHint}
+          confirmedValue={corsetConfirmedValue}
+          showHints={showHints}
+          isLoading={isEvaluatingHints}
+          formatChoiceLabel={labelForCorset}
+        />
+        <div className="grid grid-cols-2 gap-2.5">
+          {CORSET_OPTS.map((opt) => {
+            const selected = corsetConfirmedValue === opt.id;
+            const label = t(opt.labelKey);
+            const visual = resolveOptionHintVisual(
+              corsetHint,
+              opt.id,
+              corsetConfirmedValue,
+              showHints,
+              isEvaluatingHints,
+            );
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-selected={selected ? "true" : undefined}
+                data-hint={visual.dataHint}
+                onClick={() =>
+                  onConfirm(
+                    { corsetBoning: opt.id, silhouetteConfirmed: true },
+                    t("corset.triggerSelect", { label }),
+                  )
+                }
+                className="luna-opt flex min-h-[46px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-2 atelier-sm font-semibold"
+              >
+                <span>{selected ? `✓ ${label}` : label}</span>
+                <OptionHintProb visual={visual} />
+                <OptionHintBar
+                  barWidthPct={visual.barWidthPct}
+                  isLoading={isEvaluatingHints && showHints}
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -451,8 +608,24 @@ export function RuchingPleatsNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: ConvergedNodeProps) {
   const { t } = useI18n();
+  const ruchingConfirmedValue = garment.trimConfirmed ? garment.ruchingStyle : null;
+  const zoneCurrent = garment.ruchingZone ?? "side_waist";
+  const zoneConfirmedValue = garment.trimConfirmed ? zoneCurrent : null;
+  const ruchingHint = optionHints?.ruchingStyle;
+  const zoneHint = optionHints?.ruchingZone;
+  const labelForRuching = (val: string) => {
+    const found = RUCHING_OPTS.find((r) => r.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForZone = (val: string) => {
+    const found = RUCHING_ZONES.find((z) => z.id === val);
+    return found ? t(found.labelKey) : val;
+  };
   const count =
     garment.ruchingStyle === "smooth"
       ? 1
@@ -494,54 +667,107 @@ export function RuchingPleatsNode({
       </div>
 
       <div className="flex flex-col gap-3 p-4">
-        <div className="grid grid-cols-3 gap-1.5">
-          {RUCHING_OPTS.map((opt) => {
-            const active = garment.ruchingStyle === opt.id;
-            const label = t(opt.labelKey);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    { ruchingStyle: opt.id, trimConfirmed: true },
-                    t("ruching.triggerStyle", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-2 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: active ? "var(--ink)" : "var(--border)",
-                  backgroundColor: active ? "var(--ink)" : "var(--surface)",
-                  color: active ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={ruchingHint}
+            confirmedValue={ruchingConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForRuching}
+          />
+          <div className="grid grid-cols-3 gap-1.5">
+            {RUCHING_OPTS.map((opt) => {
+              const active = ruchingConfirmedValue === opt.id;
+              const label = t(opt.labelKey);
+              const visual = resolveOptionHintVisual(
+                ruchingHint,
+                opt.id,
+                ruchingConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-selected={active ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      { ruchingStyle: opt.id, trimConfirmed: true },
+                      t("ruching.triggerStyle", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{active ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <SegmentedControl
-          value={garment.ruchingZone ?? "side_waist"}
-          onValueChange={(value) =>
-            onConfirm(
-              { ruchingZone: value as RuchingZoneChoice, trimConfirmed: true },
-              t("ruching.triggerZone"),
-            )
-          }
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {RUCHING_ZONES.map((z) => (
-            <SegmentedControlItem
-              key={z.id}
-              value={z.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(z.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={zoneHint}
+            confirmedValue={zoneConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForZone}
+          />
+          <SegmentedControl
+            value={zoneCurrent}
+            data-confirmed={garment.trimConfirmed ? "true" : "false"}
+            onValueChange={(value) =>
+              onConfirm(
+                { ruchingZone: value as RuchingZoneChoice, trimConfirmed: true },
+                t("ruching.triggerZone"),
+              )
+            }
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {RUCHING_ZONES.map((z) => {
+              const visual = resolveOptionHintVisual(
+                zoneHint,
+                z.id,
+                zoneConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = zoneConfirmedValue === z.id;
+              return (
+                <SegmentedControlItem
+                  key={z.id}
+                  value={z.id}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.trimConfirmed && z.id === zoneCurrent) {
+                      onConfirm(
+                        { ruchingZone: z.id, trimConfirmed: true },
+                        t("ruching.triggerZone"),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(z.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
 
         <Slider
           min={10}

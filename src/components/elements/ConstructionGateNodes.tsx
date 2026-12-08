@@ -15,6 +15,7 @@ import { motion } from "motion/react";
 import { useMemo, type PointerEvent as ReactPointerEvent } from "react";
 import { renderDxfToPngDataUrl } from "../../lib/dxf";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
   AvatarStandardChoice,
   ClosureChoice,
@@ -25,10 +26,17 @@ import type {
   HandoffPackReceipt,
   HardwareFinishChoice,
   NecklineChoice,
+  NodeHintProps,
   SizeBaseChoice,
 } from "../../lib/types";
+import {
+  FieldHintBanner,
+  OptionConfirmedCheck,
+  OptionHintBar,
+  OptionHintProb,
+} from "./OptionHintPrimitives";
 
-interface NodeCommonProps {
+interface NodeCommonProps extends NodeHintProps {
   garment: GarmentPackage;
   probability: number;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
@@ -194,8 +202,32 @@ export function ClosureStudioNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
+  const closureConfirmedValue =
+    garment.closure && garment.closureConfirmed ? garment.closure : null;
+  const locCurrent = garment.closureLocation ?? "none";
+  const locConfirmedValue = garment.closureConfirmed ? locCurrent : null;
+  const hwCurrent = garment.hardwareFinish ?? "none";
+  const hwConfirmedValue = garment.closureConfirmed ? hwCurrent : null;
+  const closureHint = optionHints?.closure;
+  const locHint = optionHints?.closureLocation;
+  const hwHint = optionHints?.hardwareFinish;
+  const labelForClosure = (val: string) => {
+    const found = CLOSURE_OPTIONS.find((o) => o.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForLoc = (val: string) => {
+    const found = CLOSURE_LOCS.find((o) => o.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForHw = (val: string) => {
+    const found = HARDWARE_OPTS.find((o) => o.id === val);
+    return found ? t(found.labelKey) : val;
+  };
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
@@ -205,98 +237,180 @@ export function ClosureStudioNode({
       />
 
       <div className="flex flex-col gap-3 p-4">
-        <div className="grid grid-cols-2 gap-2">
-          {CLOSURE_OPTIONS.map((opt) => {
-            const selected = garment.closure === opt.id;
-            const label = t(opt.labelKey);
-            return (
-              <motion.button
-                key={opt.id}
-                type="button"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() =>
-                  onConfirm(
-                    {
-                      closure: opt.id,
-                      closureLocation: opt.defaultLoc,
-                      hardwareFinish: opt.defaultHw,
-                      closureConfirmed: true,
-                    },
-                    t("closure.triggerClosure", { label }),
-                  )
-                }
-                className="flex cursor-pointer items-center gap-2 rounded-2xl border px-2.5 py-2 text-left transition-colors duration-150"
-                style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected
-                    ? "var(--surface-subtle)"
-                    : "var(--surface)",
-                  color: "var(--ink)",
-                }}
-              >
-                <span className="shrink-0">{opt.renderSvg(selected)}</span>
-                <span className="truncate atelier-sm font-semibold">{label}</span>
-              </motion.button>
-            );
-          })}
+        <div className="flex flex-col gap-2">
+          <FieldHintBanner
+            hint={closureHint}
+            confirmedValue={closureConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForClosure}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            {CLOSURE_OPTIONS.map((opt) => {
+              const selected = closureConfirmedValue === opt.id;
+              const label = t(opt.labelKey);
+              const visual = resolveOptionHintVisual(
+                closureHint,
+                opt.id,
+                closureConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <motion.button
+                  key={opt.id}
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  data-selected={selected ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        closure: opt.id,
+                        closureLocation: opt.defaultLoc,
+                        hardwareFinish: opt.defaultHw,
+                        closureConfirmed: true,
+                      },
+                      t("closure.triggerClosure", { label }),
+                    )
+                  }
+                  className="luna-opt luna-opt-card flex cursor-pointer items-center gap-2 rounded-2xl px-2.5 py-2 text-left"
+                >
+                  <OptionConfirmedCheck />
+                  <span className="shrink-0">{opt.renderSvg(selected)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      className={`truncate atelier-sm font-semibold ${selected ? "pr-5" : ""}`}
+                    >
+                      {label}
+                    </span>
+                    <OptionHintProb visual={visual} className="justify-start" />
+                  </span>
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </motion.button>
+              );
+            })}
+          </div>
         </div>
 
-        <SegmentedControl
-          value={garment.closureLocation ?? "none"}
-          onValueChange={(value) =>
-            onConfirm(
-              {
-                closure: garment.closure ?? "pull_on",
-                closureLocation: value as ClosureLocationChoice,
-                closureConfirmed: true,
-              },
-              t("closure.triggerLocation"),
-            )
-          }
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {CLOSURE_LOCS.map((loc) => (
-            <SegmentedControlItem
-              key={loc.id}
-              value={loc.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(loc.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={locHint}
+            confirmedValue={locConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            suppressAbstain={closureHint?.status === "abstain"}
+            formatChoiceLabel={labelForLoc}
+          />
+          <SegmentedControl
+            value={locCurrent}
+            data-confirmed={garment.closureConfirmed ? "true" : "false"}
+            onValueChange={(value) =>
+              onConfirm(
+                {
+                  closure: garment.closure ?? "pull_on",
+                  closureLocation: value as ClosureLocationChoice,
+                  closureConfirmed: true,
+                },
+                t("closure.triggerLocation"),
+              )
+            }
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {CLOSURE_LOCS.map((loc) => {
+              const visual = resolveOptionHintVisual(
+                locHint,
+                loc.id,
+                locConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = locConfirmedValue === loc.id;
+              return (
+                <SegmentedControlItem
+                  key={loc.id}
+                  value={loc.id}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.closureConfirmed && loc.id === locCurrent) {
+                      onConfirm(
+                        {
+                          closure: garment.closure ?? "pull_on",
+                          closureLocation: loc.id,
+                          closureConfirmed: true,
+                        },
+                        t("closure.triggerLocation"),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(loc.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
 
-        <div className="grid grid-cols-5 gap-1">
-          {HARDWARE_OPTS.map((hw) => {
-            const active = (garment.hardwareFinish ?? "none") === hw.id;
-            const label = t(hw.labelKey);
-            return (
-              <button
-                key={hw.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      closure: garment.closure ?? "pull_on",
-                      hardwareFinish: hw.id,
-                      closureConfirmed: true,
-                    },
-                    t("closure.triggerHardware", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-1 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: active ? "var(--ink)" : "var(--border)",
-                  backgroundColor: active ? "var(--ink)" : "var(--surface)",
-                  color: active ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={hwHint}
+            confirmedValue={hwConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            suppressAbstain={closureHint?.status === "abstain"}
+            formatChoiceLabel={labelForHw}
+          />
+          <div className="grid grid-cols-5 gap-1">
+            {HARDWARE_OPTS.map((hw) => {
+              const active = hwConfirmedValue === hw.id;
+              const label = t(hw.labelKey);
+              const visual = resolveOptionHintVisual(
+                hwHint,
+                hw.id,
+                hwConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={hw.id}
+                  type="button"
+                  data-selected={active ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        closure: garment.closure ?? "pull_on",
+                        hardwareFinish: hw.id,
+                        closureConfirmed: true,
+                      },
+                      t("closure.triggerHardware", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[40px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{active ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -335,8 +449,25 @@ export function LandmarkPinsNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
+  const neckConfirmedValue =
+    garment.neckline && garment.trimConfirmed ? garment.neckline : null;
+  const finishConfirmedValue =
+    garment.edgeFinish && garment.trimConfirmed ? garment.edgeFinish : null;
+  const neckHint = optionHints?.neckline;
+  const finishHint = optionHints?.edgeFinish;
+  const labelForNeck = (val: string) => {
+    const found = NECKLINES.find((n) => n.id === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForFinish = (val: string) => {
+    const found = FINISHES.find((f) => f.id === val);
+    return found ? t(found.labelKey) : val;
+  };
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
@@ -346,77 +477,115 @@ export function LandmarkPinsNode({
       />
 
       <div className="flex flex-col gap-3.5 p-4">
-        <div className="grid grid-cols-5 gap-1.5">
-          {NECKLINES.map((neck) => {
-            const selected = garment.neckline === neck.id;
-            const label = t(neck.labelKey);
-            return (
-              <button
-                key={neck.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      neckline: neck.id,
-                      edgeFinish: garment.edgeFinish ?? "clean_faced",
-                      trimConfirmed: true,
-                    },
-                    t("neckline.triggerNeck", { label }),
-                  )
-                }
-                className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border px-1 py-2 transition-colors duration-150"
-                style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected ? "var(--surface-subtle)" : "var(--surface)",
-                }}
-              >
-                <svg width="46" height="28" viewBox="0 0 64 40" aria-hidden="true">
-                  <path
-                    d={neck.d}
-                    fill="none"
-                    stroke={selected ? "var(--accent)" : "var(--ink)"}
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={neckHint}
+            confirmedValue={neckConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForNeck}
+          />
+          <div className="grid grid-cols-5 gap-1.5">
+            {NECKLINES.map((neck) => {
+              const selected = neckConfirmedValue === neck.id;
+              const label = t(neck.labelKey);
+              const visual = resolveOptionHintVisual(
+                neckHint,
+                neck.id,
+                neckConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={neck.id}
+                  type="button"
+                  data-selected={selected ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        neckline: neck.id,
+                        edgeFinish: garment.edgeFinish ?? "clean_faced",
+                        trimConfirmed: true,
+                      },
+                      t("neckline.triggerNeck", { label }),
+                    )
+                  }
+                  className="luna-opt luna-opt-card flex min-h-[66px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2"
+                >
+                  <OptionConfirmedCheck />
+                  <svg width="42" height="24" viewBox="0 0 64 40" aria-hidden="true">
+                    <path
+                      d={neck.d}
+                      fill="none"
+                      stroke={selected ? "var(--accent)" : "var(--ink)"}
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="truncate text-[12px] font-medium text-[var(--ink)]">
+                    {label}
+                  </span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
                   />
-                </svg>
-                <span className="truncate atelier-sm font-medium text-[var(--ink)]">
-                  {label}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
-          {FINISHES.map((fin) => {
-            const active = (garment.edgeFinish ?? "clean_faced") === fin.id;
-            const label = t(fin.labelKey);
-            return (
-              <button
-                key={fin.id}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      neckline: garment.neckline ?? "crew",
-                      edgeFinish: fin.id,
-                      trimConfirmed: true,
-                    },
-                    t("neckline.triggerFinish", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-1.5 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: active ? "var(--ink)" : "var(--border)",
-                  backgroundColor: active ? "var(--ink)" : "var(--surface)",
-                  color: active ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={finishHint}
+            confirmedValue={finishConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForFinish}
+          />
+          <div className="grid grid-cols-4 gap-1.5">
+            {FINISHES.map((fin) => {
+              const active = finishConfirmedValue === fin.id;
+              const label = t(fin.labelKey);
+              const visual = resolveOptionHintVisual(
+                finishHint,
+                fin.id,
+                finishConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={fin.id}
+                  type="button"
+                  data-selected={active ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        neckline: garment.neckline ?? "crew",
+                        edgeFinish: fin.id,
+                        trimConfirmed: true,
+                      },
+                      t("neckline.triggerFinish", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{active ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -649,19 +818,27 @@ export function ReadySealNode({
   garment,
   handoffPack,
   isPackingHandoff,
+  isBatchGenerating,
+  batchProgress,
+  batchStaleAfterEdit,
   dragHandleProps,
   onExportZipPack,
   onOpenGallery,
   onOpenImageApproval,
+  onTriggerBatchGenerate,
 }: {
   garment: GarmentPackage;
   evaluation: EvaluationResponse | null;
   handoffPack: HandoffPackReceipt | null;
   isPackingHandoff: boolean;
+  isBatchGenerating?: boolean;
+  batchProgress?: { done: number; total: number };
+  batchStaleAfterEdit?: boolean;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
   onExportZipPack: () => void;
   onOpenGallery: () => void;
   onOpenImageApproval: () => void;
+  onTriggerBatchGenerate?: () => void;
 }) {
   const { locale, t, displayGarmentTitle, displayColorName } = useI18n();
   const garmentTitle = displayGarmentTitle(garment);
@@ -671,10 +848,6 @@ export function ReadySealNode({
   const fabricLabel = garment.fabric
     ? t(`fabric.${garment.fabric}.name` as MessageKey)
     : t("readySeal.tbd");
-  const approvedVisual =
-    garment.humanApproved &&
-    ((garment.approvalGallery ?? []).some((a) => a.status === "approved") ||
-      garment.approvalArtifact?.status === "approved");
 
   const dxfThumbUrl = useMemo(
     () => (garment.dxfPreview ? renderDxfToPngDataUrl(garment.dxfPreview) : null),
@@ -715,12 +888,13 @@ export function ReadySealNode({
   }
   const visualsByPreset = new Map<string, NonNullable<GarmentPackage["approvalArtifact"]>>();
   for (const a of garment.approvalGallery ?? []) {
-    if (!a?.imageUrl || a.status === "rejected") continue;
+    if (!a?.imageUrl || a.status === "rejected" || a.presetId === "missing_back") continue;
     visualsByPreset.set(a.presetId || a.storyCode || a.id, a);
   }
   if (
     garment.approvalArtifact?.imageUrl &&
-    garment.approvalArtifact.status !== "rejected"
+    garment.approvalArtifact.status !== "rejected" &&
+    garment.approvalArtifact.presetId !== "missing_back"
   ) {
     const key =
       garment.approvalArtifact.presetId ||
@@ -737,10 +911,13 @@ export function ReadySealNode({
     if (v.imageUrl && !packThumbs.some((tItem) => tItem.src === v.imageUrl)) {
       const role: "zoom_in" | "different_angle" =
         v.specRole ?? (v.group === "part_macro" ? "zoom_in" : "different_angle");
+      const presetFallback = v.presetId
+        ? t(`approval.preset.${v.presetId}` as MessageKey)
+        : "";
       const caption =
         locale === "en"
-          ? v.optionTitleEn || v.storyCode || t("readySeal.thumbApproval")
-          : v.optionTitle || v.storyCode || t("readySeal.thumbApproval");
+          ? v.optionTitleEn || presetFallback || v.focusLabel || v.storyCode || t("readySeal.thumbApproval")
+          : v.optionTitle || presetFallback || v.focusLabel || v.storyCode || t("readySeal.thumbApproval");
       packThumbs.push({
         src: v.imageUrl,
         label: caption,
@@ -752,6 +929,8 @@ export function ReadySealNode({
   const refCount = packThumbs.filter((i) => i.role === "reference").length;
   const zoomCount = packThumbs.filter((i) => i.role === "zoom_in").length;
   const angleCount = packThumbs.filter((i) => i.role === "different_angle").length;
+  const detailPlateCount = zoomCount + angleCount;
+  const approvedVisual = Boolean(garment.humanApproved) && detailPlateCount > 0;
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -874,25 +1053,72 @@ export function ReadySealNode({
             <span className="text-[var(--ink-muted)]">{t("readySeal.specSignoff")}</span>
             <span
               className="font-semibold"
-              style={{ color: approvedVisual ? "var(--pass)" : "var(--accent)" }}
+              style={{
+                color:
+                  approvedVisual && !batchStaleAfterEdit
+                    ? "var(--pass)"
+                    : "var(--accent)",
+              }}
             >
               {approvedVisual
-                ? t("readySeal.approved")
+                ? t("readySeal.approvedCount", { count: detailPlateCount })
                 : t("readySeal.referenceOnly")}
             </span>
           </div>
         </div>
 
-        {!approvedVisual ? (
+        {isBatchGenerating ? (
           <button
             type="button"
             onClick={onOpenImageApproval}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150"
           >
             <Sparkles className="size-4 text-[var(--accent)]" aria-hidden="true" />
-            <span>{t("readySeal.generateVisual")}</span>
+            <span className="tabular-nums">
+              {t("readySeal.batchGenerating", {
+                done: batchProgress?.done ?? 0,
+                total: batchProgress?.total ?? 5,
+              })}
+            </span>
           </button>
-        ) : null}
+        ) : !approvedVisual ? (
+          <div className="flex flex-col gap-2">
+            <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 atelier-sm font-medium text-[var(--ink)]">
+              {t("readySeal.referenceOnlyWarning")}
+            </div>
+            <button
+              type="button"
+              onClick={onTriggerBatchGenerate ?? onOpenImageApproval}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-4 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              <Sparkles className="size-4 text-[var(--accent)]" aria-hidden="true" />
+              <span>{t("readySeal.generateVisual")}</span>
+            </button>
+          </div>
+        ) : batchStaleAfterEdit ? (
+          <div className="flex flex-col gap-2">
+            <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3 py-2 atelier-sm font-medium text-[var(--ink)]">
+              {t("readySeal.staleWarning")}
+            </div>
+            <button
+              type="button"
+              onClick={onTriggerBatchGenerate ?? onOpenImageApproval}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              <Sparkles className="size-4 text-[var(--accent)]" aria-hidden="true" />
+              <span>{t("readySeal.regenerateBatch")}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenImageApproval}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          >
+            <Sparkles className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span>{t("readySeal.regenerateBatch")}</span>
+          </button>
+        )}
 
         <div className="flex flex-col gap-2">
           <button

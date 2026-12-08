@@ -14,16 +14,24 @@ import { Check, GripHorizontal, ImagePlus, Sparkles, Upload } from "lucide-react
 import { motion } from "motion/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
   FabricChoice,
   GarmentPackage,
   LengthChoice,
   LiningChoice,
+  NodeHintProps,
   ScopeTargetChoice,
   SilhouetteChoice,
 } from "../../lib/types";
+import {
+  FieldHintBanner,
+  OptionConfirmedCheck,
+  OptionHintBar,
+  OptionHintProb,
+} from "./OptionHintPrimitives";
 
-interface NodeCommonProps {
+interface NodeCommonProps extends NodeHintProps {
   garment: GarmentPackage;
   probability: number;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
@@ -77,12 +85,23 @@ export function ViewPairNode({
   onUploadPhoto,
   onConfirm,
   onRequestMissingBackImage,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps & {
   sampleBackAsset: string | null;
   onUploadPhoto: (side: "front" | "back", file: File) => void;
   onRequestMissingBackImage: () => void;
 }) {
   const { t } = useI18n();
+  const scopeHint = optionHints?.scopeTarget;
+  const scopeCurrent = garment.scopeTarget ?? "top_only";
+  const scopeConfirmed = Boolean(garment.viewsConfirmed && garment.scopeTarget);
+  const scopeConfirmedValue = scopeConfirmed ? scopeCurrent : null;
+  const labelForScope = (val: string) => {
+    const found = SCOPE_TARGET_OPTIONS.find(([id]) => id === val);
+    return found ? t(found[1]) : val;
+  };
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
@@ -161,8 +180,16 @@ export function ViewPairNode({
 
       {/* Non-text Scope & Styling Exclusion Controls */}
       <div className="flex flex-col gap-2.5 border-t border-[var(--border)] px-3.5 py-3">
+        <FieldHintBanner
+          hint={scopeHint}
+          confirmedValue={scopeConfirmedValue}
+          showHints={showHints}
+          isLoading={isEvaluatingHints}
+          formatChoiceLabel={labelForScope}
+        />
         <SegmentedControl
-          value={garment.scopeTarget ?? "top_only"}
+          value={scopeCurrent}
+          data-confirmed={scopeConfirmed ? "true" : "false"}
           onValueChange={(value) => {
             const nextScope = value as ScopeTargetChoice;
             const scopeLabel = t(`views.scope.${nextScope}` as MessageKey);
@@ -174,18 +201,47 @@ export function ViewPairNode({
               t("views.triggerScope", { label: scopeLabel }),
             );
           }}
-          className="ui-segmented w-full justify-between"
+          className="ui-segmented luna-seg w-full justify-between"
         >
           <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {SCOPE_TARGET_OPTIONS.map(([val, labelKey]) => (
-            <SegmentedControlItem
-              key={val}
-              value={val}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(labelKey)}
-            </SegmentedControlItem>
-          ))}
+          {SCOPE_TARGET_OPTIONS.map(([val, labelKey]) => {
+            const visual = resolveOptionHintVisual(
+              scopeHint,
+              val,
+              scopeConfirmedValue,
+              showHints,
+              isEvaluatingHints,
+            );
+            const selected = scopeConfirmedValue === val;
+            return (
+              <SegmentedControlItem
+                key={val}
+                value={val}
+                data-hint={visual.dataHint}
+                data-selected={selected ? "true" : undefined}
+                onClick={() => {
+                  if (!scopeConfirmed && val === scopeCurrent) {
+                    const scopeLabel = t(labelKey);
+                    onConfirm(
+                      {
+                        scopeTarget: val,
+                        viewsConfirmed: Boolean(garment.frontImage && garment.backImage),
+                      },
+                      t("views.triggerScope", { label: scopeLabel }),
+                    );
+                  }
+                }}
+                className="ui-segmented-item luna-seg-item flex-1 text-center"
+              >
+                <span>{t(labelKey)}</span>
+                <OptionHintProb visual={visual} />
+                <OptionHintBar
+                  barWidthPct={visual.barWidthPct}
+                  isLoading={isEvaluatingHints && showHints}
+                />
+              </SegmentedControlItem>
+            );
+          })}
         </SegmentedControl>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -338,9 +394,35 @@ export function SilhouetteStageNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
   const current = garment.silhouette ?? "skimming";
+  const silConfirmed = Boolean(garment.silhouette && garment.silhouetteConfirmed);
+  const silConfirmedValue = silConfirmed ? garment.silhouette : null;
+  const lenConfirmedValue = garment.silhouetteConfirmed ? garment.garmentLength : null;
+  const silHint = optionHints?.silhouette;
+  const lenHint = optionHints?.garmentLength;
+  const LENGTH_OPTIONS: ReadonlyArray<readonly [LengthChoice, MessageKey]> = [
+    ["crop", "silhouette.length.crop"],
+    ["waist", "silhouette.length.waist"],
+    ["hip", "silhouette.length.hip"],
+    ["tunic", "silhouette.length.tunic"],
+    ["mini", "silhouette.length.mini"],
+    ["midi", "silhouette.length.midi"],
+    ["maxi", "silhouette.length.maxi"],
+    ["high_slit", "silhouette.length.high_slit"],
+  ];
+  const labelForSil = (val: string) => {
+    const found = SILHOUETTE_OPTIONS.find((o) => o.value === val);
+    return found ? t(found.labelKey) : val;
+  };
+  const labelForLen = (val: string) => {
+    const found = LENGTH_OPTIONS.find(([id]) => id === val);
+    return found ? t(found[1]) : val;
+  };
   const activeOpt =
     SILHOUETTE_OPTIONS.find((item) => item.value === current) ?? SILHOUETTE_OPTIONS[1];
   const easeScaleX = 0.88 + (garment.easeLevel / 100) * 0.24;
@@ -406,75 +488,115 @@ export function SilhouetteStageNode({
       </div>
 
       {/* Controls: @ui-sdk/react SegmentedControl + Slider */}
-      <div className="flex flex-col gap-4 p-4">
-        <SegmentedControl
-          value={current}
-          onValueChange={(value) => {
-            if (!value) return;
-            const opt = SILHOUETTE_OPTIONS.find((o) => o.value === value);
-            onConfirm(
-              { silhouette: value as SilhouetteChoice, silhouetteConfirmed: true },
-              t("silhouette.triggerSwitch", {
-                label: opt ? t(opt.labelKey) : value,
-              }),
-            );
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {SILHOUETTE_OPTIONS.map((opt) => (
-            <SegmentedControlItem
-              key={opt.value}
-              value={opt.value}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(opt.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+      <div className="flex flex-col gap-3.5 p-4">
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={silHint}
+            confirmedValue={silConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForSil}
+          />
+          <SegmentedControl
+            value={current}
+            data-confirmed={silConfirmed ? "true" : "false"}
+            onValueChange={(value) => {
+              if (!value) return;
+              const opt = SILHOUETTE_OPTIONS.find((o) => o.value === value);
+              onConfirm(
+                { silhouette: value as SilhouetteChoice, silhouetteConfirmed: true },
+                t("silhouette.triggerSwitch", {
+                  label: opt ? t(opt.labelKey) : value,
+                }),
+              );
+            }}
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {SILHOUETTE_OPTIONS.map((opt) => {
+              const visual = resolveOptionHintVisual(
+                silHint,
+                opt.value,
+                silConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = silConfirmedValue === opt.value;
+              return (
+                <SegmentedControlItem
+                  key={opt.value}
+                  value={opt.value}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!silConfirmed && opt.value === current) {
+                      onConfirm(
+                        { silhouette: opt.value, silhouetteConfirmed: true },
+                        t("silhouette.triggerSwitch", { label: t(opt.labelKey) }),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(opt.labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
-          {(
-            [
-              ["crop", "silhouette.length.crop"],
-              ["waist", "silhouette.length.waist"],
-              ["hip", "silhouette.length.hip"],
-              ["tunic", "silhouette.length.tunic"],
-              ["mini", "silhouette.length.mini"],
-              ["midi", "silhouette.length.midi"],
-              ["maxi", "silhouette.length.maxi"],
-              ["high_slit", "silhouette.length.high_slit"],
-            ] as const
-          ).map(([val, labelKey]) => {
-            const active = garment.garmentLength === val;
-            const label = t(labelKey);
-            return (
-              <button
-                key={val}
-                type="button"
-                onClick={() =>
-                  onConfirm(
-                    {
-                      silhouette: current,
-                      garmentLength: val as LengthChoice,
-                      silhouetteConfirmed: true,
-                    },
-                    t("silhouette.triggerLength", { label }),
-                  )
-                }
-                className="cursor-pointer rounded-xl border px-2 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor: active ? "var(--ink)" : "var(--border)",
-                  backgroundColor: active
-                    ? "var(--ink)"
-                    : "var(--surface)",
-                  color: active ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={lenHint}
+            confirmedValue={lenConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForLen}
+          />
+          <div className="grid grid-cols-4 gap-1.5">
+            {LENGTH_OPTIONS.map(([val, labelKey]) => {
+              const active = lenConfirmedValue === val;
+              const label = t(labelKey);
+              const visual = resolveOptionHintVisual(
+                lenHint,
+                val,
+                lenConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  data-selected={active ? "true" : undefined}
+                  data-hint={visual.dataHint}
+                  onClick={() =>
+                    onConfirm(
+                      {
+                        silhouette: current,
+                        garmentLength: val,
+                        silhouetteConfirmed: true,
+                      },
+                      t("silhouette.triggerLength", { label }),
+                    )
+                  }
+                  className="luna-opt flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 atelier-sm font-medium"
+                >
+                  <span className="truncate">{active ? `✓ ${label}` : label}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <Slider
@@ -619,8 +741,29 @@ export function FabricDrapeNode({
   probability,
   dragHandleProps,
   onConfirm,
+  optionHints,
+  showHints = true,
+  isEvaluatingHints = false,
 }: NodeCommonProps) {
   const { t } = useI18n();
+  const fabricConfirmedValue =
+    garment.fabric && garment.fabricConfirmed ? garment.fabric : null;
+  const liningConfirmedValue = garment.fabricConfirmed ? garment.lining : null;
+  const fabricHint = optionHints?.fabric;
+  const liningHint = optionHints?.lining;
+  const LINING_OPTIONS: ReadonlyArray<readonly [LiningChoice, MessageKey]> = [
+    ["full_lined", "fabric.lining.full_lined"],
+    ["half_lined", "fabric.lining.half_lined"],
+    ["unlined_sheer", "fabric.lining.unlined_sheer"],
+  ];
+  const labelForFabric = (val: string) => {
+    const found = FABRIC_SWATCHES.find((s) => s.id === val);
+    return found ? t(found.nameKey) : val;
+  };
+  const labelForLining = (val: string) => {
+    const found = LINING_OPTIONS.find(([id]) => id === val);
+    return found ? t(found[1]) : val;
+  };
   const amp = 6 + (garment.drapeLevel / 100) * 20;
   const freq = 1 + (garment.stretchLevel / 100) * 1.4;
   const wavePath = `M 0 36 Q ${40 / freq} ${36 - amp}, ${80 / freq} 36 T ${160 / freq} 36 T ${240 / freq} 36 T 360 36`;
@@ -670,84 +813,141 @@ export function FabricDrapeNode({
       </div>
 
       {/* Tactile Swatch Grid */}
-      <div className="grid grid-cols-2 gap-2.5 p-4">
-        {FABRIC_SWATCHES.map((swatch) => {
-          const selected = garment.fabric === swatch.id;
-          const swatchName = t(swatch.nameKey);
-          return (
-            <motion.button
-              key={swatch.id}
-              type="button"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() =>
-                onConfirm(
-                  {
-                    fabric: swatch.id,
-                    drapeLevel: swatch.drape,
-                    stretchLevel: swatch.stretch,
-                    gsmWeight: swatch.gsm,
-                    fabricConfirmed: true,
-                  },
-                  t("fabric.triggerSelect", { label: swatchName }),
-                )
-              }
-              className="flex cursor-pointer items-center gap-3 rounded-2xl border p-2.5 text-left transition-colors duration-150"
-              style={{
-                borderColor: selected ? "var(--ink)" : "var(--border)",
-                backgroundColor: selected ? "var(--surface-subtle)" : "var(--surface)",
-              }}
-            >
-              <span
-                className="size-10 shrink-0 rounded-xl shadow-inner"
-                style={{ background: swatch.gradient }}
-              />
-              <span className="min-w-0">
-                <span className="block truncate atelier-sm font-semibold text-[var(--ink)]">
-                  {swatchName}
+      <div className="flex flex-col gap-2 p-4">
+        <FieldHintBanner
+          hint={fabricHint}
+          confirmedValue={fabricConfirmedValue}
+          showHints={showHints}
+          isLoading={isEvaluatingHints}
+          formatChoiceLabel={labelForFabric}
+        />
+        <div className="grid grid-cols-2 gap-2.5">
+          {FABRIC_SWATCHES.map((swatch) => {
+            const selected = fabricConfirmedValue === swatch.id;
+            const swatchName = t(swatch.nameKey);
+            const visual = resolveOptionHintVisual(
+              fabricHint,
+              swatch.id,
+              fabricConfirmedValue,
+              showHints,
+              isEvaluatingHints,
+            );
+            return (
+              <motion.button
+                key={swatch.id}
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                data-selected={selected ? "true" : undefined}
+                data-hint={visual.dataHint}
+                onClick={() =>
+                  onConfirm(
+                    {
+                      fabric: swatch.id,
+                      drapeLevel: swatch.drape,
+                      stretchLevel: swatch.stretch,
+                      gsmWeight: swatch.gsm,
+                      fabricConfirmed: true,
+                    },
+                    t("fabric.triggerSelect", { label: swatchName }),
+                  )
+                }
+                className="luna-opt luna-opt-card flex cursor-pointer items-center gap-2.5 rounded-2xl p-2.5 text-left"
+              >
+                <OptionConfirmedCheck />
+                <span
+                  className="size-9 shrink-0 rounded-xl shadow-inner"
+                  style={{ background: swatch.gradient }}
+                />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate atelier-sm font-semibold text-[var(--ink)] ${selected ? "pr-5" : ""}`}
+                  >
+                    {swatchName}
+                  </span>
+                  <span className="flex items-baseline justify-between gap-1.5">
+                    <span className="truncate atelier-sm text-[var(--ink-muted)]">
+                      {t(swatch.feelKey)}
+                    </span>
+                    <OptionHintProb visual={visual} className="shrink-0" />
+                  </span>
                 </span>
-                <span className="block truncate atelier-sm text-[var(--ink-muted)]">
-                  {t(swatch.feelKey)}
-                </span>
-              </span>
-            </motion.button>
-          );
-        })}
+                <OptionHintBar
+                  barWidthPct={visual.barWidthPct}
+                  isLoading={isEvaluatingHints && showHints}
+                />
+              </motion.button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Lining & Drape Qualitative Controls */}
       <div className="flex flex-col gap-3 border-t border-[var(--border)] px-4 py-3.5">
-        <SegmentedControl
-          value={garment.lining}
-          onValueChange={(value) =>
-            onConfirm(
-              {
-                fabric: garment.fabric ?? "satin",
-                lining: value as LiningChoice,
-                fabricConfirmed: true,
-              },
-              t("fabric.triggerLining"),
-            )
-          }
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {(
-            [
-              ["full_lined", "fabric.lining.full_lined"],
-              ["half_lined", "fabric.lining.half_lined"],
-              ["unlined_sheer", "fabric.lining.unlined_sheer"],
-            ] as const
-          ).map(([val, labelKey]) => (
-            <SegmentedControlItem
-              key={val}
-              value={val}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        <div className="flex flex-col gap-1.5">
+          <FieldHintBanner
+            hint={liningHint}
+            confirmedValue={liningConfirmedValue}
+            showHints={showHints}
+            isLoading={isEvaluatingHints}
+            formatChoiceLabel={labelForLining}
+          />
+          <SegmentedControl
+            value={garment.lining}
+            data-confirmed={garment.fabricConfirmed ? "true" : "false"}
+            onValueChange={(value) =>
+              onConfirm(
+                {
+                  fabric: garment.fabric ?? "satin",
+                  lining: value as LiningChoice,
+                  fabricConfirmed: true,
+                },
+                t("fabric.triggerLining"),
+              )
+            }
+            className="ui-segmented luna-seg w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {LINING_OPTIONS.map(([val, labelKey]) => {
+              const visual = resolveOptionHintVisual(
+                liningHint,
+                val,
+                liningConfirmedValue,
+                showHints,
+                isEvaluatingHints,
+              );
+              const selected = liningConfirmedValue === val;
+              return (
+                <SegmentedControlItem
+                  key={val}
+                  value={val}
+                  data-hint={visual.dataHint}
+                  data-selected={selected ? "true" : undefined}
+                  onClick={() => {
+                    if (!garment.fabricConfirmed && val === garment.lining) {
+                      onConfirm(
+                        {
+                          fabric: garment.fabric ?? "satin",
+                          lining: val,
+                          fabricConfirmed: true,
+                        },
+                        t("fabric.triggerLining"),
+                      );
+                    }
+                  }}
+                  className="ui-segmented-item luna-seg-item flex-1 text-center"
+                >
+                  <span>{t(labelKey)}</span>
+                  <OptionHintProb visual={visual} />
+                  <OptionHintBar
+                    barWidthPct={visual.barWidthPct}
+                    isLoading={isEvaluatingHints && showHints}
+                  />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </div>
 
         <Slider
           min={10}

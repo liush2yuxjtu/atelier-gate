@@ -1,0 +1,7 @@
+interface:
+  display_name: "ZoomCut"
+  short_description: "Screen Studio zoom-in/out videos with f(t) control & cuts"
+  default_prompt: "Use $zoomcut to record a Screen Studio zoom-in/out user-journey video for [CONTENT] with f(t) playback control and raw video cutting."
+
+policy:
+  allow_implicit_invocation: true

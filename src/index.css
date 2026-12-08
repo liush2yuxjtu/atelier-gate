@@ -15,6 +15,12 @@
   --pass-soft: #e6f4ee;
   --warn: #b4690e;
   --warn-soft: #fbf2e3;
+  --hint: #2563eb;
+  --hint-soft: rgba(37, 99, 235, 0.08);
+  --hint-soft-2: rgba(37, 99, 235, 0.04);
+  --hint-border: rgba(37, 99, 235, 0.72);
+  --hint-border-2: rgba(37, 99, 235, 0.44);
+  --hint-ghost: rgba(37, 99, 235, 0.34);
 
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
@@ -274,6 +280,241 @@ body {
   animation: cloth-wave 3.6s ease-in-out infinite;
 }
 
+/* Luna high-probability hint-only option grammar (strictly non-selecting) */
+.luna-opt {
+  position: relative;
+  overflow: hidden;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--border);
+  background-color: var(--surface);
+  color: var(--ink);
+  transition:
+    border-color 160ms var(--ease-atelier),
+    background-color 160ms var(--ease-atelier),
+    color 160ms var(--ease-atelier);
+}
+
+.luna-opt:hover {
+  border-color: var(--border-strong);
+}
+
+.luna-opt[data-hint="primary"] {
+  border-width: 1.5px;
+  border-style: dashed;
+  border-color: var(--hint-border);
+  background-color: var(--hint-soft);
+}
+
+.luna-opt[data-hint="primary"]:hover {
+  border-color: var(--hint);
+  background-color: rgba(37, 99, 235, 0.12);
+}
+
+.luna-opt[data-hint="secondary"] {
+  border-width: 1.5px;
+  border-style: dotted;
+  border-color: var(--hint-border-2);
+  background-color: var(--hint-soft-2);
+}
+
+.luna-opt[data-hint="ghost"] {
+  border-width: 1px;
+  border-style: dashed;
+  border-color: var(--hint-ghost);
+}
+
+.luna-opt[data-selected="true"] {
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--ink);
+  background-color: var(--ink);
+  color: #ffffff;
+}
+
+.luna-opt-card[data-selected="true"] {
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--ink);
+  background-color: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.luna-opt-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  pointer-events: none;
+}
+
+.luna-opt-bar-fill {
+  display: block;
+  height: 100%;
+  background-color: var(--hint);
+  transition:
+    width 220ms var(--ease-atelier),
+    opacity 180ms var(--ease-atelier);
+}
+
+.luna-opt[data-hint="secondary"] .luna-opt-bar-fill,
+.ui-segmented-item[data-hint="secondary"] .luna-opt-bar-fill {
+  opacity: 0.48;
+}
+
+.luna-opt[data-hint="ghost"] .luna-opt-bar-fill,
+.ui-segmented-item[data-hint="ghost"] .luna-opt-bar-fill {
+  opacity: 0.24;
+}
+
+.luna-opt[data-selected="true"] .luna-opt-bar-fill,
+.luna-opt-card[data-selected="true"] .luna-opt-bar-fill,
+.ui-segmented-item[data-selected="true"] .luna-opt-bar-fill {
+  width: 0 !important;
+}
+
+@keyframes luna-hint-pulse {
+  0%,
+  100% {
+    opacity: 0.28;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.luna-opt-bar-loading {
+  background-image: linear-gradient(90deg, transparent, var(--hint), transparent);
+  background-color: transparent;
+  animation: luna-hint-pulse 1.2s ease-in-out infinite;
+}
+
+.luna-opt-prob {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.luna-opt[data-hint="primary"] .luna-opt-prob,
+.ui-segmented-item[data-hint="primary"] .luna-opt-prob {
+  color: var(--hint);
+}
+
+.luna-opt[data-hint="secondary"] .luna-opt-prob {
+  color: rgba(37, 99, 235, 0.82);
+  font-weight: 500;
+}
+
+.luna-opt[data-hint="ghost"] .luna-opt-prob,
+.ui-segmented-item[data-hint="ghost"] .luna-opt-prob {
+  color: var(--ink-muted);
+  opacity: 0.72;
+  font-weight: 500;
+}
+
+.luna-opt[data-selected="true"] .luna-opt-prob {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.luna-opt-card[data-selected="true"] .luna-opt-prob {
+  color: var(--pass);
+}
+
+.luna-hint-diamond {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 3px;
+  background-color: var(--hint);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.luna-check-mark {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: var(--ink);
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.luna-opt-card[data-selected="true"] .luna-check-mark {
+  display: inline-flex;
+}
+
+/* SegmentedControl hint-only unconfirmed separation */
+.ui-segmented.luna-seg {
+  border-radius: 14px;
+}
+
+.ui-segmented.luna-seg .ui-segmented-indicator {
+  border-radius: 11px;
+}
+
+.ui-segmented.luna-seg .ui-segmented-item {
+  border-radius: 11px;
+}
+
+.ui-segmented[data-confirmed="false"] .ui-segmented-indicator {
+  opacity: 0;
+}
+
+.ui-segmented[data-confirmed="false"] .ui-segmented-item[data-checked],
+.ui-segmented[data-confirmed="false"] .ui-segmented-item[aria-checked="true"] {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.ui-segmented-item.luna-seg-item {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 36px;
+  padding: 5px 8px 6px;
+  border: 1px solid transparent;
+  transition:
+    color 160ms var(--ease-atelier),
+    border-color 160ms var(--ease-atelier),
+    background-color 160ms var(--ease-atelier);
+}
+
+.ui-segmented-item.luna-seg-item[data-hint="primary"] {
+  border: 1.5px dashed var(--hint-border);
+  background-color: var(--hint-soft);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ui-segmented-item.luna-seg-item[data-hint="secondary"] {
+  border: 1.5px dotted var(--hint-border-2);
+  background-color: var(--hint-soft-2);
+  color: var(--ink);
+}
+
+.ui-segmented-item.luna-seg-item[data-hint="ghost"] {
+  border: 1px dashed var(--hint-ghost);
+}
+
+.ui-segmented[data-confirmed="true"] .ui-segmented-item.luna-seg-item[data-selected="true"] .luna-opt-prob {
+  color: var(--pass);
+}
+
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -288,13 +529,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .basting-thread-active,
   .ai-shimmer,
-  .cloth-wave-animate {
+  .cloth-wave-animate,
+  .luna-opt-bar-loading {
     animation: none;
   }
 
   .ui-segmented-indicator,
   .ui-slider-thumb,
-  .canvas-node {
+  .canvas-node,
+  .luna-opt,
+  .luna-opt-bar-fill,
+  .ui-segmented-item.luna-seg-item {
     transition: none;
   }
 }

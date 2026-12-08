@@ -4,22 +4,28 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import {
+  AlertCircle,
   Check,
   Columns2,
   ExternalLink,
   FileDown,
   GripHorizontal,
   ImageIcon,
+  Layers,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import {
+  TOTAL_GATES,
+  getDetailBatchProgress,
   getVisualApprovalStatusLabel,
   isApprovalBusy,
+  isDetailBatchBusy,
   type ApprovalViewMode,
+  type DetailBatchMachineState,
   type VisualApprovalMachineState,
 } from "../../lib/machines";
 import type {
@@ -75,9 +81,31 @@ export const APPROVAL_PRESET_OPTIONS: ApprovalPresetOption[] = [
   { id: "external_review_sheet", group: "final_handoff", specRole: "different_angle", code: "US-20", labelKey: "approval.preset.external_review_sheet" },
 ];
 
+function openImageInNewTab(url: string) {
+  if (url.startsWith("data:")) {
+    const match = url.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      const bin = atob(match[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const blobUrl = URL.createObjectURL(
+        new Blob([bytes], { type: match[1] }),
+      );
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 interface ImageApprovalNodeProps {
   garment: GarmentPackage;
+  passedCount: number;
   approvalState: VisualApprovalMachineState;
+  detailBatch: DetailBatchMachineState;
+  plannedBatchCount: number;
   hintReason: "missing_input" | "ready_finalize" | null;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
   onSelectGroup: (group: ApprovalGroup, firstPreset: ApprovalPresetId) => void;
@@ -92,13 +120,26 @@ interface ImageApprovalNodeProps {
   ) => void;
   onApprove: () => void;
   onRejectAndRegenerate: (revisionNote: string) => void;
+  onStartBatchGeneration: (revisionNote?: string) => void;
+  onRegenBatchSlot: (
+    slotId: string,
+    candidateCount: 1 | 2,
+    revisionNote?: string,
+  ) => void;
+  onSelectBatchSlot: (slotId: string) => void;
+  onSelectBatchCandidate: (slotId: string, candidateId: string) => void;
+  onToggleBatchInclude: (slotId: string) => void;
+  onFinalizeBatch: () => void;
   onOpenReadySeal: () => void;
   onExportReviewSheet: () => void;
 }
 
 export function ImageApprovalNode({
   garment,
+  passedCount,
   approvalState,
+  detailBatch,
+  plannedBatchCount,
   hintReason,
   dragHandleProps,
   onSelectGroup,
@@ -109,6 +150,12 @@ export function ImageApprovalNode({
   onGenerate,
   onApprove,
   onRejectAndRegenerate,
+  onStartBatchGeneration,
+  onRegenBatchSlot,
+  onSelectBatchSlot,
+  onSelectBatchCandidate,
+  onToggleBatchInclude,
+  onFinalizeBatch,
   onOpenReadySeal,
   onExportReviewSheet,
 }: ImageApprovalNodeProps) {
@@ -125,15 +172,32 @@ export function ImageApprovalNode({
     error: errorLine,
   } = approvalState;
   const isGenerating = isApprovalBusy(approvalState);
+  const isBatchBusy = isDetailBatchBusy(detailBatch);
+  const batchProgress = getDetailBatchProgress(detailBatch);
   const [revisionNote, setRevisionNote] = useState(initialNote);
+  useEffect(() => {
+    setRevisionNote(initialNote);
+  }, [initialNote]);
+  const [batchViewMode, setBatchViewMode] = useState<"generated" | "compare">(
+    "generated",
+  );
 
   const blindSpots = garment.specBlindSpots ?? [];
+  const refUrls = new Set<string>();
+  if (garment.frontImage) refUrls.add(garment.frontImage);
+  if (garment.backImage) refUrls.add(garment.backImage);
+
   const lockedGallery = (garment.approvalGallery ?? []).filter(
-    (item) => item.status === "approved" && Boolean(item.imageUrl),
+    (item) =>
+      item.status === "approved" &&
+      Boolean(item.imageUrl) &&
+      item.presetId !== "missing_back" &&
+      !refUrls.has(item.imageUrl),
   );
   const lockedZoomCount = lockedGallery.filter(
     (item) =>
-      (item.specRole ?? (item.group === "part_macro" ? "zoom_in" : "different_angle")) ===
+      (item.specRole ??
+        (item.group === "part_macro" ? "zoom_in" : "different_angle")) ===
       "zoom_in",
   ).length;
   const lockedAngleCount = lockedGallery.length - lockedZoomCount;
@@ -147,21 +211,54 @@ export function ImageApprovalNode({
   const currentPresetLabel = t(currentPresetMeta.labelKey);
 
   const isApproved = phase === "approved";
-  const isMissingBackFlow = (artifact?.presetId ?? activePreset) === "missing_back";
+  const isMissingBackFlow =
+    (artifact?.presetId ?? activePreset) === "missing_back";
   const hasCandidateChoice = candidates.length >= 2 && !isGenerating;
+  const hasBatchSlots = detailBatch.slots.length > 0;
+  const isBatchFinalized = detailBatch.phase === "finalized";
+  const canStartBatch =
+    Boolean(garment.frontImage) && Boolean(garment.backImage);
 
-  const statusText = getVisualApprovalStatusLabel(approvalState, locale);
+  const activeBatchSlot =
+    detailBatch.slots.find((s) => s.id === detailBatch.activeSlotId) ??
+    detailBatch.slots.find((s) => s.status === "ready") ??
+    detailBatch.slots[0] ??
+    null;
 
-  const statusColor =
-    phase === "approved"
-      ? "var(--pass)"
-      : phase === "idle"
-        ? "var(--ink-muted)"
-        : "var(--accent)";
+  const headerApproved = isBatchFinalized || (isApproved && !hasBatchSlots);
+  const statusText = hasBatchSlots
+    ? detailBatch.phase === "generating"
+      ? t("batch.status.generating", {
+          done: batchProgress.done,
+          total: batchProgress.total,
+        })
+      : detailBatch.phase === "finalized"
+        ? t("batch.status.finalized", { count: batchProgress.includedReady })
+        : detailBatch.phase === "error"
+          ? t("batch.status.error")
+          : t("batch.status.pending_review", {
+              ready: batchProgress.ready,
+              total: batchProgress.total,
+            })
+    : getVisualApprovalStatusLabel(approvalState, locale);
+
+  const statusColor = headerApproved
+    ? "var(--pass)"
+    : phase === "idle" && !hasBatchSlots
+      ? "var(--ink-muted)"
+      : "var(--accent)";
 
   const referenceImage =
     (activePreset === "back_closure_macro" ||
       activePreset === "back_neck_hairup_zoom") &&
+    garment.backImage
+      ? garment.backImage
+      : garment.frontImage;
+
+  const batchCompareReference =
+    activeBatchSlot &&
+    (activeBatchSlot.presetId === "back_closure_macro" ||
+      activeBatchSlot.presetId === "back_neck_hairup_zoom") &&
     garment.backImage
       ? garment.backImage
       : garment.frontImage;
@@ -195,22 +292,480 @@ export function ImageApprovalNode({
   ];
 
   const artifactFocusLabel = artifact
-    ? t(`approval.preset.${artifact.presetId}` as MessageKey) || artifact.focusLabel
+    ? t(`approval.preset.${artifact.presetId}` as MessageKey) ||
+      artifact.focusLabel
     : "";
+
+  const singleViewStudio = (
+    <div className="flex flex-col gap-3">
+      {/* Visual Blind-Spot Spec Switcher (when no batch slots are active) */}
+      {!hasBatchSlots && blindSpots.length > 0 ? (
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5">
+          <div className="atelier-sm font-semibold text-[var(--ink)]">
+            {t("approval.blindSpotsHeading")}
+          </div>
+          <div className="grid grid-cols-1 gap-1.5">
+            {blindSpots.map((spot) => {
+              const isActiveSpot = activePreset === spot.presetId;
+              const locked = lockedGallery.find(
+                (item) => item.presetId === spot.presetId,
+              );
+              const spotTitle = locale === "en" ? spot.titleEn : spot.titleZh;
+              const roleLabel =
+                spot.specRole === "zoom_in"
+                  ? t("approval.role.zoom_in")
+                  : t("approval.role.different_angle");
+              return (
+                <button
+                  key={spot.id}
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => onSelectBlindSpot(spot)}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                  style={{
+                    borderColor: isActiveSpot
+                      ? "var(--ink)"
+                      : locked
+                        ? "var(--pass)"
+                        : "var(--border)",
+                    backgroundColor: isActiveSpot
+                      ? "var(--surface)"
+                      : "var(--bg-canvas)",
+                    color: "var(--ink)",
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                      style={{
+                        backgroundColor:
+                          spot.specRole === "zoom_in"
+                            ? "var(--accent)"
+                            : "var(--pass)",
+                      }}
+                    >
+                      {roleLabel}
+                    </span>
+                    <span className="truncate font-medium">{spotTitle}</span>
+                  </div>
+                  {locked ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--pass)]">
+                      <Check
+                        className="size-3.5"
+                        strokeWidth={2.6}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {locked.variantLabel
+                          ? t("approval.optionBadge", {
+                              label: locked.variantLabel,
+                            })
+                          : t("approval.lockedBadge")}
+                      </span>
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      <SegmentedControl
+        value={activeGroup}
+        onValueChange={(value) => {
+          const nextGroup = value as ApprovalGroup;
+          const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
+            (p) => p.group === nextGroup,
+          );
+          onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
+        }}
+        className="ui-segmented w-full justify-between"
+      >
+        <SegmentedControlIndicator className="ui-segmented-indicator" />
+        {APPROVAL_GROUP_OPTIONS.map((grp) => (
+          <SegmentedControlItem
+            key={grp.id}
+            value={grp.id}
+            className="ui-segmented-item flex-1 text-center"
+          >
+            {t(grp.labelKey)}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        {groupPresets.map((opt) => {
+          const selected = activePreset === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={isGenerating}
+              onClick={() => onSelectPreset(opt.id)}
+              className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+              style={{
+                borderColor: selected ? "var(--ink)" : "var(--border)",
+                backgroundColor: selected
+                  ? "var(--surface-subtle)"
+                  : "var(--surface)",
+                color: "var(--ink)",
+                fontWeight: selected ? 600 : 400,
+              }}
+            >
+              <span className="truncate">{t(opt.labelKey)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Single-View Approval Stage */}
+      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
+        {artifact && !isGenerating ? (
+          <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSetViewMode("generated")}
+                className="cursor-pointer rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                style={{
+                  backgroundColor:
+                    viewMode === "generated" ? "var(--ink)" : "transparent",
+                  color:
+                    viewMode === "generated" ? "#ffffff" : "var(--ink-muted)",
+                }}
+              >
+                {t("approval.viewGenerated")}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetViewMode("compare")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                style={{
+                  backgroundColor:
+                    viewMode === "compare" ? "var(--ink)" : "transparent",
+                  color:
+                    viewMode === "compare" ? "#ffffff" : "var(--ink-muted)",
+                }}
+              >
+                <Columns2 className="size-3.5" aria-hidden="true" />
+                <span>{t("approval.viewCompare")}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => openImageInNewTab(artifact.imageUrl)}
+              className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink)]"
+            >
+              <span>{t("approval.openOriginal")}</span>
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        {isGenerating ? (
+          <div className="flex h-[340px] flex-col items-center justify-center gap-3 px-6 text-center">
+            <motion.div
+              animate={{ scale: [0.96, 1.04, 0.96], opacity: [0.7, 1, 0.7] }}
+              transition={{
+                duration: 1.8,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+              className="flex size-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]"
+            >
+              <Sparkles className="size-5" aria-hidden="true" />
+            </motion.div>
+            <div className="atelier-body font-medium">
+              <Shimmer>{t("approval.generating")}</Shimmer>
+            </div>
+            <p className="m-0 atelier-sm text-[var(--ink-muted)]">
+              {currentPresetLabel}
+            </p>
+          </div>
+        ) : hasCandidateChoice ? (
+          <div className="flex flex-col gap-2 p-2">
+            <div className="grid grid-cols-2 gap-2">
+              {candidates.slice(0, 2).map((cand, idx) => {
+                const isPicked = selectedCandidateId === cand.id;
+                const isLockedCand =
+                  lockedGallery.some((item) => item.id === cand.id) ||
+                  (isApproved && artifact?.id === cand.id);
+                const optLabel = cand.variantLabel || (idx === 0 ? "A" : "B");
+                const optTitle =
+                  locale === "en"
+                    ? cand.optionTitleEn || cand.focusLabel
+                    : cand.optionTitle || cand.focusLabel;
+                const candRole =
+                  cand.specRole === "zoom_in"
+                    ? t("approval.role.zoom_in")
+                    : t("approval.role.different_angle");
+                return (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    data-candidate-id={cand.id}
+                    data-candidate-selected={isPicked ? "true" : "false"}
+                    onClick={() => onSelectCandidate(cand.id)}
+                    className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border-2 bg-[var(--surface)] text-left transition-all duration-150"
+                    style={{
+                      borderColor: isLockedCand
+                        ? "var(--pass)"
+                        : isPicked
+                          ? "var(--ink)"
+                          : "var(--border)",
+                    }}
+                  >
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-canvas)]">
+                      <img
+                        src={cand.imageUrl}
+                        alt={optTitle}
+                        className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
+                        draggable={false}
+                      />
+                      <span
+                        className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        style={{
+                          backgroundColor: isLockedCand
+                            ? "var(--pass)"
+                            : isPicked
+                              ? "var(--ink)"
+                              : "rgba(17,18,20,0.72)",
+                        }}
+                      >
+                        {t("approval.optionBadge", { label: optLabel })}
+                      </span>
+                      <span
+                        className="pointer-events-none absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        style={{
+                          backgroundColor:
+                            cand.specRole === "zoom_in"
+                              ? "var(--accent)"
+                              : "var(--pass)",
+                        }}
+                      >
+                        {candRole}
+                      </span>
+                      {isPicked ? (
+                        <span
+                          className="pointer-events-none absolute right-2 bottom-2 flex size-6 items-center justify-center rounded-full text-white shadow-sm"
+                          style={{
+                            backgroundColor: isLockedCand
+                              ? "var(--pass)"
+                              : "var(--ink)",
+                          }}
+                        >
+                          <Check
+                            className="size-3.5"
+                            strokeWidth={2.8}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="border-t border-[var(--border)] px-2.5 py-2 atelier-sm font-medium text-[var(--ink)]">
+                      <span className="line-clamp-2 leading-snug">
+                        {optTitle}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : artifact ? (
+          viewMode === "compare" ? (
+            <div className="grid grid-cols-2 gap-px bg-[var(--border)]">
+              <div className="flex flex-col bg-[var(--bg-canvas)]">
+                <img
+                  src={referenceImage}
+                  alt={t("approval.refAlt")}
+                  className="h-[320px] w-full object-cover object-top"
+                  draggable={false}
+                />
+                <div className="px-2.5 py-1.5 text-center atelier-sm text-[var(--ink-muted)]">
+                  {t("approval.originalLabel")}
+                </div>
+              </div>
+              <div className="flex flex-col bg-[var(--bg-canvas)]">
+                <img
+                  src={artifact.imageUrl}
+                  alt={artifactFocusLabel}
+                  className="h-[320px] w-full object-cover object-top"
+                  draggable={false}
+                />
+                <div className="px-2.5 py-1.5 text-center atelier-sm font-medium text-[var(--ink)]">
+                  {artifactFocusLabel}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <img
+              src={artifact.imageUrl}
+              alt={artifactFocusLabel}
+              className="block h-[360px] w-full bg-[var(--bg-canvas)] object-contain"
+              draggable={false}
+            />
+          )
+        ) : (
+          <div className="flex flex-col">
+            <div className="relative h-[240px] w-full overflow-hidden bg-[var(--bg-canvas)]">
+              {referenceImage ? (
+                <img
+                  src={referenceImage}
+                  alt={displayGarmentTitle(garment)}
+                  className="h-full w-full object-cover object-top"
+                  draggable={false}
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center atelier-sm text-[var(--ink-muted)]">
+                  {t("approval.noRef")}
+                </div>
+              )}
+              <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/90 px-3 py-1 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
+                {currentPresetLabel}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 atelier-sm">
+              {traitPairs.map(([k, v]) => (
+                <div key={k} className="flex min-w-0 flex-col">
+                  <span className="text-[var(--ink-muted)]">{k}</span>
+                  <span className="truncate font-medium text-[var(--ink)]">
+                    {v}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!hasBatchSlots ? (
+        <input
+          type="text"
+          value={revisionNote}
+          onChange={(e) => setRevisionNote(e.target.value)}
+          disabled={isGenerating}
+          placeholder={t("approval.notePlaceholder")}
+          aria-label={t("approval.noteAria")}
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
+        />
+      ) : null}
+
+      {errorLine ? (
+        <p className="m-0 atelier-sm font-medium text-[var(--accent)]">
+          {errorLine}
+        </p>
+      ) : null}
+
+      {!artifact ? (
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => onGenerate(activePreset, revisionNote, 2)}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            <span>
+              {isGenerating
+                ? t("approval.btnGenerating")
+                : t("approval.btnGeneratePair", { label: currentPresetLabel })}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => onGenerate(activePreset, revisionNote, 1)}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-60"
+          >
+            <span>
+              {t("approval.btnGenerateSingle")} · {currentPresetLabel}
+            </span>
+          </button>
+        </div>
+      ) : isApproved ? (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => onRejectAndRegenerate(revisionNote)}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>{t("approval.btnRegenerate")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenReadySeal}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
+            >
+              <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
+              <span>{t("approval.specSetOpenHandoff")}</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onExportReviewSheet}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+          >
+            <FileDown
+              className="size-3.5 text-[var(--accent)]"
+              aria-hidden="true"
+            />
+            <span>{t("approval.btnExportSheet")}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-[1fr_1.45fr] gap-2">
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => onRejectAndRegenerate(revisionNote)}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>{t("approval.btnRejectRegen")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={onApprove}
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92 disabled:opacity-60"
+          >
+            <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
+            <span>
+              {isMissingBackFlow
+                ? garment.backImage
+                  ? t("approval.btnApproveReplaceBack")
+                  : t("approval.btnApproveBack")
+                : hasCandidateChoice
+                  ? t("approval.btnLockChosen")
+                  : t("approval.btnApproveDraft")}
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div
       data-approval-phase={phase}
+      data-batch-phase={detailBatch.phase}
       className="flex flex-col overflow-hidden rounded-[20px]"
     >
       {/* Drag Handle Header */}
       <div
         {...dragHandleProps}
         className="flex cursor-grab items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5 active:cursor-grabbing"
-        style={isApproved ? { backgroundColor: "var(--pass-soft)" } : undefined}
+        style={
+          headerApproved ? { backgroundColor: "var(--pass-soft)" } : undefined
+        }
       >
         <div className="flex min-w-0 items-center gap-2">
-          {isApproved ? (
+          {headerApproved ? (
             <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--pass)] text-white">
               <Check className="size-3.5" strokeWidth={2.8} aria-hidden="true" />
             </span>
@@ -240,7 +795,7 @@ export function ImageApprovalNode({
 
       <div className="flex flex-col gap-3 p-4">
         {/* Conditional Hint Banner */}
-        {hintReason ? (
+        {hintReason && !hasBatchSlots ? (
           <div
             data-image-hint-reason={hintReason}
             className="rounded-xl border px-3 py-2 atelier-sm font-medium"
@@ -264,515 +819,485 @@ export function ImageApprovalNode({
           </div>
         ) : null}
 
-        {/* Visual Blind-Spot Spec Switcher (Generated Image Choice · No JSON) */}
-        {blindSpots.length > 0 ? (
-          <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5">
-            <div className="atelier-sm font-semibold text-[var(--ink)]">
-              {t("approval.blindSpotsHeading")}
+        {/* Automatic Batch Detail Image-Set Stage */}
+        {hasBatchSlots ? (
+          <div className="flex flex-col gap-3">
+            {/* Batch Header & Progress Bar */}
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 atelier-sm font-semibold text-[var(--ink)]">
+                  <Layers
+                    className="size-3.5 text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
+                  <span>{t("batch.heading")}</span>
+                </div>
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums"
+                  style={{
+                    backgroundColor: isBatchFinalized
+                      ? "var(--pass)"
+                      : detailBatch.phase === "error"
+                        ? "var(--accent)"
+                        : "var(--ink)",
+                  }}
+                >
+                  {statusText}
+                </span>
+              </div>
+              {detailBatch.staleAfterEdit ? (
+                <div className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)]">
+                  {t("batch.staleBanner")}
+                </div>
+              ) : isBatchBusy ? (
+                <div className="atelier-sm text-[var(--ink-muted)]">
+                  <Shimmer>{t("batch.autoBanner")}</Shimmer>
+                </div>
+              ) : null}
             </div>
-            <div className="grid grid-cols-1 gap-1.5">
-              {blindSpots.map((spot) => {
-                const isActiveSpot = activePreset === spot.presetId;
-                const locked = lockedGallery.find(
-                  (item) => item.presetId === spot.presetId,
-                );
-                const spotTitle = locale === "en" ? spot.titleEn : spot.titleZh;
+
+            {/* Multi-Plate Batch Grid */}
+            <div
+              className="grid max-h-[430px] grid-cols-2 gap-2 overflow-y-auto pr-0.5"
+              data-scrollable="true"
+            >
+              {detailBatch.slots.map((slot) => {
+                const isSelected = activeBatchSlot?.id === slot.id;
+                const slotTitle =
+                  locale === "en"
+                    ? slot.titleEnOverride || t(slot.titleKey)
+                    : slot.titleZhOverride || t(slot.titleKey);
                 const roleLabel =
-                  spot.specRole === "zoom_in"
+                  slot.specRole === "zoom_in"
                     ? t("approval.role.zoom_in")
                     : t("approval.role.different_angle");
+                const isLockedPlate =
+                  isBatchFinalized && slot.included && slot.status === "ready";
                 return (
-                  <button
-                    key={spot.id}
-                    type="button"
-                    disabled={isGenerating}
-                    onClick={() => onSelectBlindSpot(spot)}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                  <div
+                    key={slot.id}
+                    data-batch-slot-id={slot.id}
+                    data-batch-slot-status={slot.status}
+                    className="flex flex-col overflow-hidden rounded-xl border-2 bg-[var(--surface)] transition-all duration-150"
                     style={{
-                      borderColor: isActiveSpot
-                        ? "var(--ink)"
-                        : locked
-                          ? "var(--pass)"
+                      borderColor: isLockedPlate
+                        ? "var(--pass)"
+                        : isSelected
+                          ? "var(--ink)"
                           : "var(--border)",
-                      backgroundColor: isActiveSpot
-                        ? "var(--surface)"
-                        : "var(--bg-canvas)",
-                      color: "var(--ink)",
+                      opacity:
+                        slot.status === "ready" && !slot.included ? 0.56 : 1,
                     }}
                   >
-                    <div className="flex min-w-0 items-center gap-1.5">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectBatchSlot(slot.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onSelectBatchSlot(slot.id);
+                        }
+                      }}
+                      className="relative aspect-[3/4] w-full cursor-pointer overflow-hidden bg-[var(--bg-canvas)]"
+                    >
+                      {slot.status === "generating" ? (
+                        <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center">
+                          <motion.div
+                            animate={{
+                              scale: [0.94, 1.06, 0.94],
+                              opacity: [0.65, 1, 0.65],
+                            }}
+                            transition={{
+                              duration: 1.6,
+                              repeat: Infinity,
+                              ease: "easeInOut",
+                            }}
+                            className="flex size-9 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]"
+                          >
+                            <Sparkles className="size-4" aria-hidden="true" />
+                          </motion.div>
+                          <span className="atelier-sm font-medium text-[var(--ink-muted)]">
+                            <Shimmer>{t("batch.plateRendering")}</Shimmer>
+                          </span>
+                        </div>
+                      ) : slot.status === "error" ? (
+                        <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center">
+                          <AlertCircle
+                            className="size-6 text-[var(--accent)]"
+                            aria-hidden="true"
+                          />
+                          <span className="atelier-sm font-medium text-[var(--ink)]">
+                            {t("batch.plateFailed")}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isBatchBusy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRegenBatchSlot(slot.id, 1, revisionNote);
+                            }}
+                            className="cursor-pointer rounded-full bg-[var(--ink)] px-3 py-1 atelier-sm font-semibold text-white disabled:opacity-50"
+                          >
+                            {t("batch.plateRetry")}
+                          </button>
+                        </div>
+                      ) : slot.artifact ? (
+                        <img
+                          src={slot.artifact.imageUrl}
+                          alt={slotTitle}
+                          className="h-full w-full object-cover object-top"
+                          draggable={false}
+                        />
+                      ) : null}
+
+                      {/* Role Badge */}
                       <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        className="pointer-events-none absolute top-1.5 left-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
                         style={{
                           backgroundColor:
-                            spot.specRole === "zoom_in"
+                            slot.specRole === "zoom_in"
                               ? "var(--accent)"
                               : "var(--pass)",
                         }}
                       >
                         {roleLabel}
                       </span>
-                      <span className="truncate font-medium">{spotTitle}</span>
-                    </div>
-                    {locked ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--pass)]">
-                        <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
-                        <span>
-                          {locked.variantLabel
-                            ? t("approval.optionBadge", { label: locked.variantLabel })
-                            : t("approval.lockedBadge")}
-                        </span>
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
 
-        {/* ABCE 4-Group & Preset Selector (compact disclosure when blind spots are active) */}
-        {blindSpots.length > 0 ? (
-          <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
-            <summary className="cursor-pointer select-none atelier-sm font-medium text-[var(--ink-muted)]">
-              {t("approval.morePresetsToggle")}
-            </summary>
-            <div className="mt-2.5 flex flex-col gap-2 pb-1">
-              <SegmentedControl
-                value={activeGroup}
-                onValueChange={(value) => {
-                  const nextGroup = value as ApprovalGroup;
-                  const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
-                    (p) => p.group === nextGroup,
-                  );
-                  onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
-                }}
-                className="ui-segmented w-full justify-between"
-              >
-                <SegmentedControlIndicator className="ui-segmented-indicator" />
-                {APPROVAL_GROUP_OPTIONS.map((grp) => (
-                  <SegmentedControlItem
-                    key={grp.id}
-                    value={grp.id}
-                    className="ui-segmented-item flex-1 text-center"
-                  >
-                    {t(grp.labelKey)}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-              <div className="grid grid-cols-2 gap-1.5">
-                {groupPresets.map((opt) => {
-                  const selected = activePreset === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={isGenerating}
-                      onClick={() => onSelectPreset(opt.id)}
-                      className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
-                      style={{
-                        borderColor: selected ? "var(--ink)" : "var(--border)",
-                        backgroundColor: selected
-                          ? "var(--surface-subtle)"
-                          : "var(--surface)",
-                        color: "var(--ink)",
-                        fontWeight: selected ? 600 : 400,
-                      }}
-                    >
-                      <span className="truncate">{t(opt.labelKey)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </details>
-        ) : (
-          <>
-            <SegmentedControl
-              value={activeGroup}
-              onValueChange={(value) => {
-                const nextGroup = value as ApprovalGroup;
-                const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
-                  (p) => p.group === nextGroup,
-                );
-                onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
-              }}
-              className="ui-segmented w-full justify-between"
-            >
-              <SegmentedControlIndicator className="ui-segmented-indicator" />
-              {APPROVAL_GROUP_OPTIONS.map((grp) => (
-                <SegmentedControlItem
-                  key={grp.id}
-                  value={grp.id}
-                  className="ui-segmented-item flex-1 text-center"
-                >
-                  {t(grp.labelKey)}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {groupPresets.map((opt) => {
-                const selected = activePreset === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={isGenerating}
-                    onClick={() => onSelectPreset(opt.id)}
-                    className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
-                    style={{
-                      borderColor: selected ? "var(--ink)" : "var(--border)",
-                      backgroundColor: selected
-                        ? "var(--surface-subtle)"
-                        : "var(--surface)",
-                      color: "var(--ink)",
-                      fontWeight: selected ? 600 : 400,
-                    }}
-                  >
-                    <span className="truncate">{t(opt.labelKey)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        {/* Visual Approval Stage */}
-        <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
-          {artifact && !isGenerating ? (
-            <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onSetViewMode("generated")}
-                  className="cursor-pointer rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                  style={{
-                    backgroundColor:
-                      viewMode === "generated" ? "var(--ink)" : "transparent",
-                    color:
-                      viewMode === "generated" ? "#ffffff" : "var(--ink-muted)",
-                  }}
-                >
-                  {t("approval.viewGenerated")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetViewMode("compare")}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                  style={{
-                    backgroundColor:
-                      viewMode === "compare" ? "var(--ink)" : "transparent",
-                    color:
-                      viewMode === "compare" ? "#ffffff" : "var(--ink-muted)",
-                  }}
-                >
-                  <Columns2 className="size-3.5" aria-hidden="true" />
-                  <span>{t("approval.viewCompare")}</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const url = artifact.imageUrl;
-                  if (url.startsWith("data:")) {
-                    const match = url.match(/^data:([^;]+);base64,(.+)$/);
-                    if (match) {
-                      const bin = atob(match[2]);
-                      const bytes = new Uint8Array(bin.length);
-                      for (let i = 0; i < bin.length; i++) {
-                        bytes[i] = bin.charCodeAt(i);
-                      }
-                      const blobUrl = URL.createObjectURL(
-                        new Blob([bytes], { type: match[1] }),
-                      );
-                      window.open(blobUrl, "_blank", "noopener,noreferrer");
-                      return;
-                    }
-                  }
-                  window.open(url, "_blank", "noopener,noreferrer");
-                }}
-                className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink)]"
-              >
-                <span>{t("approval.openOriginal")}</span>
-                <ExternalLink className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          ) : null}
-
-          {isGenerating ? (
-            <div className="flex h-[380px] flex-col items-center justify-center gap-3 px-6 text-center">
-              <motion.div
-                animate={{ scale: [0.96, 1.04, 0.96], opacity: [0.7, 1, 0.7] }}
-                transition={{
-                  duration: 1.8,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-                className="flex size-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]"
-              >
-                <Sparkles className="size-5" aria-hidden="true" />
-              </motion.div>
-              <div className="atelier-body font-medium">
-                <Shimmer>{t("approval.generating")}</Shimmer>
-              </div>
-              <p className="m-0 atelier-sm text-[var(--ink-muted)]">
-                {currentPresetLabel}
-              </p>
-            </div>
-          ) : hasCandidateChoice ? (
-            <div className="flex flex-col gap-2 p-2">
-              <div className="grid grid-cols-2 gap-2">
-                {candidates.slice(0, 2).map((cand, idx) => {
-                  const isPicked = selectedCandidateId === cand.id;
-                  const isLockedCand =
-                    lockedGallery.some((item) => item.id === cand.id) ||
-                    (isApproved && artifact?.id === cand.id);
-                  const optLabel = cand.variantLabel || (idx === 0 ? "A" : "B");
-                  const optTitle =
-                    locale === "en"
-                      ? cand.optionTitleEn || cand.focusLabel
-                      : cand.optionTitle || cand.focusLabel;
-                  const candRole =
-                    cand.specRole === "zoom_in"
-                      ? t("approval.role.zoom_in")
-                      : t("approval.role.different_angle");
-                  return (
-                    <button
-                      key={cand.id}
-                      type="button"
-                      data-candidate-id={cand.id}
-                      data-candidate-selected={isPicked ? "true" : "false"}
-                      onClick={() => onSelectCandidate(cand.id)}
-                      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border-2 bg-[var(--surface)] text-left transition-all duration-150"
-                      style={{
-                        borderColor: isLockedCand
-                          ? "var(--pass)"
-                          : isPicked
-                            ? "var(--ink)"
-                            : "var(--border)",
-                      }}
-                    >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-canvas)]">
-                        <img
-                          src={cand.imageUrl}
-                          alt={optTitle}
-                          className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
-                          draggable={false}
-                        />
-                        <span
-                          className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                      {/* Include/Exclude Checkbox */}
+                      {slot.status === "ready" ? (
+                        <button
+                          type="button"
+                          disabled={isBatchBusy}
+                          aria-label={t("batch.plateIncludeAria")}
+                          aria-pressed={slot.included}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleBatchInclude(slot.id);
+                          }}
+                          className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full border border-white/80 text-white shadow-xs transition-colors duration-150 disabled:opacity-50"
                           style={{
-                            backgroundColor: isLockedCand
+                            backgroundColor: slot.included
                               ? "var(--pass)"
-                              : isPicked
-                                ? "var(--ink)"
-                                : "rgba(17,18,20,0.72)",
+                              : "rgba(17,18,20,0.45)",
                           }}
                         >
-                          {t("approval.optionBadge", { label: optLabel })}
-                        </span>
-                        <span
-                          className="pointer-events-none absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
-                          style={{
-                            backgroundColor:
-                              cand.specRole === "zoom_in"
-                                ? "var(--accent)"
-                                : "var(--pass)",
-                          }}
+                          {slot.included ? (
+                            <Check
+                              className="size-3.5"
+                              strokeWidth={2.8}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </button>
+                      ) : null}
+
+                      {/* Inline A/B Candidate Switcher when 2 candidates exist */}
+                      {slot.status === "ready" && slot.candidates.length >= 2 ? (
+                        <div className="absolute right-1.5 bottom-1.5 left-1.5 flex items-center justify-center gap-1">
+                          {slot.candidates.slice(0, 2).map((cand, idx) => {
+                            const label =
+                              cand.variantLabel || (idx === 0 ? "A" : "B");
+                            const activeCand =
+                              slot.selectedCandidateId === cand.id;
+                            return (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                disabled={isBatchBusy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectBatchCandidate(slot.id, cand.id);
+                                }}
+                                className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur-xs transition-colors duration-150 disabled:opacity-50"
+                                style={{
+                                  backgroundColor: activeCand
+                                    ? "var(--ink)"
+                                    : "rgba(255,255,255,0.88)",
+                                  color: activeCand ? "#ffffff" : "var(--ink)",
+                                }}
+                              >
+                                {t("approval.optionBadge", { label })}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Plate Footer */}
+                    <div className="flex items-center justify-between gap-1.5 border-t border-[var(--border)] px-2 py-1.5">
+                      <span
+                        className="truncate text-[12px] font-medium text-[var(--ink)]"
+                        title={slotTitle}
+                      >
+                        {slotTitle}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isBatchBusy}
+                          title={t("batch.plateRegen")}
+                          onClick={() =>
+                            onRegenBatchSlot(slot.id, 1, revisionNote)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-50"
                         >
-                          {candRole}
-                        </span>
-                        {isPicked ? (
-                          <span
-                            className="pointer-events-none absolute right-2 bottom-2 flex size-6 items-center justify-center rounded-full text-white shadow-sm"
-                            style={{
-                              backgroundColor: isLockedCand
-                                ? "var(--pass)"
-                                : "var(--ink)",
-                            }}
-                          >
-                            <Check className="size-3.5" strokeWidth={2.8} aria-hidden="true" />
-                          </span>
-                        ) : null}
+                          <RefreshCw className="size-2.5" aria-hidden="true" />
+                          <span>{t("batch.plateRegen")}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBatchBusy}
+                          title={t("batch.plateAb")}
+                          onClick={() =>
+                            onRegenBatchSlot(slot.id, 2, revisionNote)
+                          }
+                          className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-50"
+                        >
+                          {t("batch.plateAb")}
+                        </button>
                       </div>
-                      <div className="border-t border-[var(--border)] px-2.5 py-2 atelier-sm font-medium text-[var(--ink)]">
-                        <span className="line-clamp-2 leading-snug">{optTitle}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ) : artifact ? (
-            viewMode === "compare" ? (
-              <div className="grid grid-cols-2 gap-px bg-[var(--border)]">
-                <div className="flex flex-col bg-[var(--bg-canvas)]">
-                  <img
-                    src={referenceImage}
-                    alt={t("approval.refAlt")}
-                    className="h-[340px] w-full object-cover object-top"
-                    draggable={false}
-                  />
-                  <div className="px-2.5 py-1.5 text-center atelier-sm text-[var(--ink-muted)]">
-                    {t("approval.originalLabel")}
+
+            {/* Active Plate Enlarged Inspector / Compare */}
+            {activeBatchSlot?.artifact ? (
+              <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setBatchViewMode("generated")}
+                      className="cursor-pointer rounded-full px-2 py-0.5 text-[12px] font-medium transition-colors duration-150"
+                      style={{
+                        backgroundColor:
+                          batchViewMode === "generated"
+                            ? "var(--ink)"
+                            : "transparent",
+                        color:
+                          batchViewMode === "generated"
+                            ? "#ffffff"
+                            : "var(--ink-muted)",
+                      }}
+                    >
+                      {t("approval.viewGenerated")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatchViewMode("compare")}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium transition-colors duration-150"
+                      style={{
+                        backgroundColor:
+                          batchViewMode === "compare"
+                            ? "var(--ink)"
+                            : "transparent",
+                        color:
+                          batchViewMode === "compare"
+                            ? "#ffffff"
+                            : "var(--ink-muted)",
+                      }}
+                    >
+                      <Columns2 className="size-3" aria-hidden="true" />
+                      <span>{t("approval.viewCompare")}</span>
+                    </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeBatchSlot.artifact &&
+                      openImageInNewTab(activeBatchSlot.artifact.imageUrl)
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  >
+                    <span>{t("approval.openOriginal")}</span>
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                  </button>
                 </div>
-                <div className="flex flex-col bg-[var(--bg-canvas)]">
-                  <img
-                    src={artifact.imageUrl}
-                    alt={artifactFocusLabel}
-                    className="h-[340px] w-full object-cover object-top"
-                    draggable={false}
-                  />
-                  <div className="px-2.5 py-1.5 text-center atelier-sm font-medium text-[var(--ink)]">
-                    {artifactFocusLabel}
+
+                {batchViewMode === "compare" ? (
+                  <div className="grid grid-cols-2 gap-px bg-[var(--border)]">
+                    <div className="flex flex-col bg-[var(--bg-canvas)]">
+                      <img
+                        src={batchCompareReference}
+                        alt={t("approval.refAlt")}
+                        className="h-[220px] w-full object-cover object-top"
+                        draggable={false}
+                      />
+                      <div className="px-2 py-1 text-center text-[11px] text-[var(--ink-muted)]">
+                        {t("approval.originalLabel")}
+                      </div>
+                    </div>
+                    <div className="flex flex-col bg-[var(--bg-canvas)]">
+                      <img
+                        src={activeBatchSlot.artifact.imageUrl}
+                        alt={t("batch.selectedInspector")}
+                        className="h-[220px] w-full object-cover object-top"
+                        draggable={false}
+                      />
+                      <div className="truncate px-2 py-1 text-center text-[11px] font-medium text-[var(--ink)]">
+                        {locale === "en"
+                          ? activeBatchSlot.titleEnOverride ||
+                            t(activeBatchSlot.titleKey)
+                          : activeBatchSlot.titleZhOverride ||
+                            t(activeBatchSlot.titleKey)}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            ) : (
-              <img
-                src={artifact.imageUrl}
-                alt={artifactFocusLabel}
-                className="block h-[400px] w-full bg-[var(--bg-canvas)] object-contain"
-                draggable={false}
-              />
-            )
-          ) : (
-            <div className="flex flex-col">
-              <div className="relative h-[260px] w-full overflow-hidden bg-[var(--bg-canvas)]">
-                {referenceImage ? (
-                  <img
-                    src={referenceImage}
-                    alt={displayGarmentTitle(garment)}
-                    className="h-full w-full object-cover object-top"
-                    draggable={false}
-                  />
                 ) : (
-                  <div className="flex h-full items-center justify-center atelier-sm text-[var(--ink-muted)]">
-                    {t("approval.noRef")}
+                  <div className="flex items-center gap-3 p-2.5">
+                    <img
+                      src={activeBatchSlot.artifact.imageUrl}
+                      alt={t("batch.selectedInspector")}
+                      className="h-[156px] w-[112px] shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] object-cover object-top"
+                      draggable={false}
+                    />
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="atelier-sm font-semibold text-[var(--ink)]">
+                        {locale === "en"
+                          ? activeBatchSlot.titleEnOverride ||
+                            t(activeBatchSlot.titleKey)
+                          : activeBatchSlot.titleZhOverride ||
+                            t(activeBatchSlot.titleKey)}
+                      </span>
+                      <p className="m-0 text-[12px] leading-snug text-[var(--ink-muted)]">
+                        {locale === "en"
+                          ? activeBatchSlot.reasonEnOverride ||
+                            t(activeBatchSlot.reasonKey)
+                          : activeBatchSlot.reasonZhOverride ||
+                            t(activeBatchSlot.reasonKey)}
+                      </p>
+                      {activeBatchSlot.artifact.optionTitle ? (
+                        <span className="text-[12px] font-medium text-[var(--ink)]">
+                          {locale === "en"
+                            ? activeBatchSlot.artifact.optionTitleEn ||
+                              activeBatchSlot.artifact.optionTitle
+                            : activeBatchSlot.artifact.optionTitle}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 )}
-                <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/90 px-3 py-1 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
-                  {currentPresetLabel}
+              </div>
+            ) : null}
+
+            {/* Optional Revision Note for Batch / Single-Plate Regen */}
+            <input
+              type="text"
+              value={revisionNote}
+              onChange={(e) => setRevisionNote(e.target.value)}
+              disabled={isBatchBusy}
+              placeholder={t("approval.notePlaceholder")}
+              aria-label={t("approval.noteAria")}
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
+            />
+
+            {detailBatch.error ? (
+              <p className="m-0 atelier-sm font-medium text-[var(--accent)]">
+                {detailBatch.error}
+              </p>
+            ) : null}
+
+            {/* Batch Action Bar */}
+            {detailBatch.phase === "pending_review" ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={batchProgress.includedReady === 0 || isBatchBusy}
+                  onClick={onFinalizeBatch}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--pass)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
+                  <span>
+                    {batchProgress.includedReady > 0
+                      ? t("batch.btnFinalizeAll", {
+                          count: batchProgress.includedReady,
+                        })
+                      : t("batch.btnFinalizeDisabled")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBatchBusy}
+                  onClick={() => onStartBatchGeneration(revisionNote)}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
+                >
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  <span>
+                    {t("batch.btnRegenAll", { count: plannedBatchCount })}
+                  </span>
+                </button>
+              </div>
+            ) : detailBatch.phase === "finalized" ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isBatchBusy}
+                  onClick={() => onStartBatchGeneration(revisionNote)}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
+                >
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  <span>
+                    {t("batch.btnRegenAll", { count: plannedBatchCount })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenReadySeal}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
+                >
+                  <Check
+                    className="size-3.5"
+                    strokeWidth={2.6}
+                    aria-hidden="true"
+                  />
+                  <span>{t("approval.specSetOpenHandoff")}</span>
+                </button>
+              </div>
+            ) : detailBatch.phase === "error" ? (
+              <button
+                type="button"
+                onClick={() => onStartBatchGeneration(revisionNote)}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                <span>
+                  {t("batch.btnRegenAll", { count: plannedBatchCount })}
                 </span>
-              </div>
-              <div className="grid grid-cols-4 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 atelier-sm">
-                {traitPairs.map(([k, v]) => (
-                  <div key={k} className="flex flex-col min-w-0">
-                    <span className="text-[var(--ink-muted)]">{k}</span>
-                    <span className="truncate font-medium text-[var(--ink)]">
-                      {v}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Revision Note Input */}
-        <input
-          type="text"
-          value={revisionNote}
-          onChange={(e) => setRevisionNote(e.target.value)}
-          disabled={isGenerating}
-          placeholder={t("approval.notePlaceholder")}
-          aria-label={t("approval.noteAria")}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
-        />
-
-        {errorLine ? (
-          <p className="m-0 atelier-sm font-medium text-[var(--accent)]">
-            {errorLine}
-          </p>
-        ) : null}
-
-        {/* Manual Trigger & Human Visual-Choice Action Controls */}
-        {!artifact ? (
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={() => onGenerate(activePreset, revisionNote, 2)}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
-            >
-              <Sparkles className="size-4" aria-hidden="true" />
-              <span>
-                {isGenerating
-                  ? t("approval.btnGenerating")
-                  : t("approval.btnGeneratePair", { label: currentPresetLabel })}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={() => onGenerate(activePreset, revisionNote, 1)}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-60"
-            >
-              <span>
-                {t("approval.btnGenerateSingle")} · {currentPresetLabel}
-              </span>
-            </button>
-          </div>
-        ) : isApproved ? (
-          <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={isGenerating}
-                onClick={() => onRejectAndRegenerate(revisionNote)}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
-              >
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-                <span>{t("approval.btnRegenerate")}</span>
               </button>
-              <button
-                type="button"
-                onClick={onOpenReadySeal}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
-              >
-                <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
-                <span>{t("approval.specSetOpenHandoff")}</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={onExportReviewSheet}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+            ) : null}
+
+            {/* Collapsible Single-View / Missing-Back Studio */}
+            <details
+              open={isMissingBackFlow && (isGenerating || Boolean(artifact))}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
             >
-              <FileDown className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-              <span>{t("approval.btnExportSheet")}</span>
-            </button>
+              <summary className="cursor-pointer select-none atelier-sm font-medium text-[var(--ink-muted)]">
+                {t("batch.singleToolsToggle")}
+              </summary>
+              <div className="mt-3">{singleViewStudio}</div>
+            </details>
           </div>
         ) : (
-          <div className="grid grid-cols-[1fr_1.45fr] gap-2">
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={() => onRejectAndRegenerate(revisionNote)}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
-            >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>{t("approval.btnRejectRegen")}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={onApprove}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92 disabled:opacity-60"
-            >
-              <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
-              <span>
-                {isMissingBackFlow
-                  ? garment.backImage
-                    ? t("approval.btnApproveReplaceBack")
-                    : t("approval.btnApproveBack")
-                  : hasCandidateChoice
-                    ? t("approval.btnLockChosen")
-                    : t("approval.btnApproveDraft")}
-              </span>
-            </button>
+          <div className="flex flex-col gap-3">
+            {/* One-Click Batch Generation CTA when both front & back are present */}
+            {canStartBatch && (passedCount === TOTAL_GATES || !isMissingBackFlow) ? (
+              <button
+                type="button"
+                disabled={isGenerating || isBatchBusy}
+                onClick={() => onStartBatchGeneration(revisionNote)}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--pass)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92 disabled:opacity-60"
+              >
+                <Layers className="size-4" aria-hidden="true" />
+                <span>
+                  {t("batch.btnStartBatch", { count: plannedBatchCount })}
+                </span>
+              </button>
+            ) : null}
+            {singleViewStudio}
           </div>
         )}
 
@@ -781,7 +1306,7 @@ export function ImageApprovalNode({
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--pass-soft)] px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex -space-x-1.5">
-                {lockedGallery.slice(0, 4).map((item) => (
+                {lockedGallery.slice(0, 5).map((item) => (
                   <img
                     key={item.id}
                     src={item.imageUrl}

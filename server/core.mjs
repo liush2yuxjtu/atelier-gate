@@ -452,6 +452,480 @@ export function buildEvaluationDecisionQuestions() {
   ];
 }
 
+export const OPTION_HINT_THRESHOLDS = {
+  abstainBelow: 0.45,
+  primaryMin: 0.6,
+  splitSecondMin: 0.25,
+  splitUpperCap: 0.7,
+  splitMarginMax: 0.2,
+  splitWeakSecondMin: 0.2,
+};
+
+const BACK_DEPENDENT_HINT_FIELDS = new Set([
+  "closure",
+  "closureLocation",
+  "hardwareFinish",
+]);
+
+const FRONT_VISIBLE_CLOSURE_VALUES = new Set([
+  "front_half_zip",
+  "front_full_zip",
+  "button_placket",
+  "center_front",
+]);
+
+export function buildOptionHintQuestionBatches() {
+  const batchA = [
+    {
+      name: "scopeTarget",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and identify the primary target garment scope to draft.",
+      choices: criteriaToChoices({
+        top_only: "A top, blouse, tee, corset top, or sweater worn alone or paired with separate bottoms.",
+        dress_only: "A one-piece dress, mini/midi/maxi gown, or bodysuit dress.",
+        full_set: "A coordinated matching two-piece set (matching top and bottom in the same fabric).",
+        bottom_only: "Pants, trousers, shorts, or skirt as the sole focus garment.",
+      }),
+    },
+    {
+      name: "silhouette",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and classify the garment's overall torso fit and silhouette.",
+      choices: criteriaToChoices({
+        bodycon: "Skin-tight, sculpted, bodycon, or tightly fitted close to the body.",
+        skimming: "Semi-fitted, softly tailored, gently skimming the torso without heavy cling.",
+        draped: "Fluid, relaxed, draped, gathered, or flowing soft volume.",
+        architectural: "Crisp, rigid, boned, tailored, or structured A-line / sculptural volume.",
+      }),
+    },
+    {
+      name: "garmentLength",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and classify the garment's vertical length.",
+      choices: criteriaToChoices({
+        crop: "Cropped above the natural waist or showing midriff.",
+        waist: "Ends right at the natural waistline.",
+        hip: "Standard top length ending around upper-to-mid hip.",
+        tunic: "Long top extending past the hips or covering seat.",
+        mini: "Short dress or skirt ending well above the knee.",
+        midi: "Dress or skirt ending below the knee to mid-calf.",
+        maxi: "Full-length dress or skirt reaching the ankle or floor.",
+        high_slit: "Midi or maxi dress/skirt featuring a prominent high leg slit.",
+      }),
+    },
+    {
+      name: "fabric",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and identify the primary base fabric class.",
+      choices: criteriaToChoices({
+        satin: "Glossy or liquid satin, silk charmeuse, or smooth luminous woven drape.",
+        jersey: "Smooth stretch knit jersey, modal, or slinky elastic knit.",
+        rib_knit: "Visible vertical ribbed knit texture with elastic recovery.",
+        twill: "Crisp woven twill, suiting, or structured mid-weight woven cotton blend.",
+        poplin: "Crisp lightweight plain-weave cotton shirt poplin.",
+        denim: "Heavy twill denim with indigo or washed jeans texture.",
+        lace_mesh: "Sheer mesh, tulle, powernet, or patterned floral lace fabric.",
+        chiffon: "Airy translucent lightweight chiffon, georgette, or sheer woven drape.",
+        heavy_knit: "Chunky sweater knit, thick brushed knit, or plush heavy gauge knitwear.",
+        french_terry: "Thick sweatshirt fleece or looped-back French terry knit.",
+      }),
+    },
+    {
+      name: "lining",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and judge the garment's lining / opacity construction.",
+      choices: criteriaToChoices({
+        full_lined: "Completely opaque lined construction throughout the entire garment.",
+        half_lined: "Opaque lined bodice/core combined with sheer unlined sleeves, yoke, or lower hem.",
+        unlined_sheer: "Single-layer unlined construction or visibly translucent/sheer body.",
+      }),
+    },
+    {
+      name: "neckline",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and classify the primary neckline shape.",
+      choices: criteriaToChoices({
+        crew: "Classic round crew neck or shallow scoop.",
+        v_neck: "Angled V-shaped front neckline.",
+        boat: "Wide horizontal boat/bateau neckline across the collarbone.",
+        square: "Structured straight-across square neckline with corner angles.",
+        sweetheart: "Curved heart-shaped bustier sweetheart neckline.",
+        stand_collar: "High mock neck, turtleneck, or upright stand collar.",
+        polo_collar: "Folded shirt collar, lapel, or polo collar.",
+        halter: "Straps wrapping around the back of the neck (halter).",
+        criss_cross: "Overlapping cross-front wrap bands or criss-cross neckline.",
+        cowl_off: "Soft draped cowl folds or wide off-shoulder/cold-shoulder drape.",
+      }),
+    },
+    {
+      name: "edgeFinish",
+      type: "choice",
+      instructions:
+        "Inspect the neckline and key edges in the photo(s) and identify the dominant edge/trim finish.",
+      choices: criteriaToChoices({
+        clean_faced: "Clean turned edge or internal facing with minimal visible trim.",
+        rib_binding: "Ribbed knit collar band or visible bound neckband.",
+        lace_trim: "Scalloped lace trim or embroidered lace edging.",
+        lettuce_ruffle: "Wavy lettuce-edge merrow or delicate ruffled trim.",
+        ruched: "Gathered ruching, pleated band, or twisted knot detail along the edge.",
+        boned_seam: "Visible structural seam channels, corset boning, or topstitched casings.",
+        piping_bound: "Contrast or self-fabric piping cord / bias tape binding.",
+        raw_fringe: "Intentional raw distressed edge or fringed hem.",
+      }),
+    },
+    {
+      name: "sleeveStyle",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and classify the sleeve length.",
+      choices: criteriaToChoices({
+        sleeveless: "No sleeves (tank, strap, halter, or strapless).",
+        cap_sleeve: "Tiny cap sleeve barely covering the shoulder cap.",
+        short_cap: "Standard short sleeve ending above the elbow.",
+        three_quarter: "Mid-forearm 3/4 sleeve ending below the elbow.",
+        wrist_long: "Full-length long sleeve reaching the wrist.",
+      }),
+    },
+    {
+      name: "sleeveCut",
+      type: "choice",
+      instructions:
+        "Inspect the shoulder seam and sleeve volume in the photo(s) and classify the sleeve cut.",
+      choices: criteriaToChoices({
+        set_in: "Standard fitted set-in armhole right at the shoulder point.",
+        drop_shoulder: "Relaxed shoulder seam sitting noticeably below the natural shoulder.",
+        raglan: "Diagonal sleeve seam running from underarm up to the neckline.",
+        bishop_puff: "Voluminous bishop, lantern, or puff sleeve gathered into a narrower cuff.",
+        bell_flare: "Flared bell or trumpet sleeve widening toward the wrist opening.",
+        dolman: "Wide batwing or dolman sleeve cut continuously with the bodice.",
+      }),
+    },
+    {
+      name: "cuffFinish",
+      type: "choice",
+      instructions:
+        "Inspect the sleeve ends in the photo(s) and identify the cuff construction.",
+      choices: criteriaToChoices({
+        straight_hem: "Clean straight hemmed sleeve opening with no band or gather.",
+        rib_cuff: "Fitted ribbed knit cuff band.",
+        elastic_gather: "Elasticized gathered wrist or ruffled elastic cuff.",
+        button_cuff: "Tailored band cuff or shirt cuff (with or without visible button).",
+        slit_thumbhole: "Split cuff opening, vent slit, or thumbhole cuff.",
+      }),
+    },
+    {
+      name: "surfaceFinish",
+      type: "choice",
+      instructions:
+        "Inspect the garment surface reflection in the photo(s) and classify its sheen/finish.",
+      choices: criteriaToChoices({
+        matte: "Flat matte fabric surface with negligible specular sheen.",
+        soft_sheen: "Subtle silk-like or fine-knit soft luster.",
+        glossy_satin: "High-gloss liquid satin or metallic reflective luster.",
+        washed_vintage: "Washed, faded, acid-wash, or garment-dyed matte patina.",
+      }),
+    },
+  ];
+
+  const batchB = [
+    {
+      name: "strapStyle",
+      type: "choice",
+      instructions:
+        "Inspect the shoulder support in the photo(s) and classify the strap or off-shoulder anchor.",
+      choices: criteriaToChoices({
+        spaghetti: "Thin spaghetti straps or standard shoulder straps.",
+        halter_tie: "Straps converging behind the neck or tied halter neck.",
+        off_shoulder: "Off-shoulder or cold-shoulder open shoulder cutout line.",
+        strapless_grip: "Completely strapless bandeau or sweetheart top with no straps.",
+      }),
+    },
+    {
+      name: "corsetBoning",
+      type: "choice",
+      instructions:
+        "Inspect the torso front in the photo(s) for structured corset boning or cup darts.",
+      choices: criteriaToChoices({
+        none: "Natural unboned torso without visible corset channels or structured cups.",
+        front_twin: "Two vertical front boning channels or princess-line stays.",
+        full_boned: "Multiple structured corset boning channels around the bodice.",
+        cup_darts: "Underwire or sculpted bust cup seams and curved darts.",
+      }),
+    },
+    {
+      name: "ruchingStyle",
+      type: "choice",
+      instructions:
+        "Inspect the garment surface in the photo(s) for ruching, gathers, or pleats.",
+      choices: criteriaToChoices({
+        smooth: "Predominantly smooth flat panels with no intentional ruching or pleats.",
+        side_gather: "Diagonal or horizontal ruching gathered along side seams or wrap folds.",
+        center_drawstring: "Center-front ruched channel or adjustable drawstring gather.",
+        elastic_shirred: "Smocked or multi-row elastic shirring.",
+        box_pleat: "Wide crisp box pleats or inverted pleats.",
+        accordion_pleat: "Fine continuous knife or accordion pleats.",
+      }),
+    },
+    {
+      name: "ruchingZone",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) and identify where folds, gathers, or pleats concentrate.",
+      choices: criteriaToChoices({
+        center_bust: "Centered across the bust, wrap chest, or front neckline.",
+        side_waist: "Concentrated along the side waist, hip, or torso sides.",
+        shoulder_cap: "Concentrated at the shoulder cap, sleeve head, or upper cuff.",
+        all_over: "Distributed evenly across the full garment body or skirt.",
+      }),
+    },
+    {
+      name: "hemOcclusion",
+      type: "choice",
+      instructions:
+        "Inspect the bottom hem in the reference photo(s) for shape and waistband occlusion.",
+      choices: criteriaToChoices({
+        visible_level: "Bottom hem is fully visible and runs straight/level across.",
+        visible_curved: "Bottom hem is visible with a curved, rounded, or contoured hemline.",
+        tucked_estimate: "Bottom hem is tucked into or hidden by trousers, skirt, or a waistband.",
+        split_asymmetric: "Bottom hem is visibly asymmetric, high-low, or features a side/front split.",
+      }),
+    },
+    {
+      name: "hemFinish",
+      type: "choice",
+      instructions:
+        "Inspect the bottom hem edge (if visible) and identify its finishing technique.",
+      choices: criteriaToChoices({
+        twin_needle: "Standard coverstitch / twin-needle flat hem.",
+        rib_band: "Ribbed knit waistband or wide elastic bottom band.",
+        drawcord_hem: "Cased hem with drawstring cord or toggle.",
+        blind_rolled: "Delicate narrow rolled hem or invisible blind hem.",
+      }),
+    },
+    {
+      name: "surfaceSplicing",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) for multi-fabric zoning, sheer splicing, or prints.",
+      choices: criteriaToChoices({
+        solid_uniform: "Single uniform solid-color fabric across the whole garment.",
+        sheer_sleeves_opaque_body: "Sheer mesh/chiffon sleeves or upper yoke spliced with an opaque bodice.",
+        lace_yoke_trim: "Lace overlay panels, lace yoke, or lace trim spliced onto solid fabric.",
+        contrast_collar_cuff: "Color-blocked contrast collar, cuffs, or panels.",
+        chest_placed_graphic: "Single localized graphic, logo, or motif placed on the chest.",
+        allover_placed_print: "Repeating all-over floral, animal, stripe, or patterned print.",
+      }),
+    },
+    {
+      name: "closure",
+      type: "choice",
+      instructions:
+        "Inspect the reference photo(s) ONLY for visibly evidenced garment entry/closure. If the back is missing and no front zipper/buttons are visible, keep probabilities honest and uncertain.",
+      choices: criteriaToChoices({
+        pull_on: "No zipper or buttons; elastic pull-on stretch entry.",
+        invisible_zip: "Center-back invisible zipper.",
+        side_zip: "Side-seam concealed zipper.",
+        front_half_zip: "Visible center-front half-zipper at the neckline/chest.",
+        front_full_zip: "Visible full-length center-front zipper.",
+        button_placket: "Visible front button placket or hook-and-eye row.",
+        lace_up: "Corset lace-up back or eyelet ribbon lacing.",
+        open_tie: "Open back or front self-tie bow straps.",
+      }),
+    },
+    {
+      name: "closureLocation",
+      type: "choice",
+      instructions:
+        "Identify where the garment closure sits based strictly on visible evidence in the photo(s).",
+      choices: criteriaToChoices({
+        none: "No opening hardware (pull-on stretch garment).",
+        center_front: "Opening clearly visible down the center front.",
+        center_back: "Opening located along the center back.",
+        left_side: "Concealed opening located along the left side seam.",
+      }),
+    },
+    {
+      name: "hardwareFinish",
+      type: "choice",
+      instructions:
+        "Identify the visible zipper, button, eyelet, or buckle hardware finish in the photo(s).",
+      choices: criteriaToChoices({
+        none: "No visible metallic or plastic closure hardware.",
+        dyed_to_match: "Color-matched invisible zipper pull or dyed-to-match buttons.",
+        silver_metal: "Polished silver or chrome metal hardware.",
+        matte_black: "Matte black or gunmetal dark hardware.",
+        antique_brass: "Gold, bronze, or antique brass hardware.",
+      }),
+    },
+  ];
+
+  return [batchA, batchB];
+}
+
+export function classifyOptionHintAnswer(
+  answer,
+  { backMissing = false, backDependent = false } = {},
+) {
+  if (!answer || typeof answer !== "object") return null;
+
+  let entries = [];
+  if (Array.isArray(answer.probabilities)) {
+    entries = answer.probabilities.map((item) => ({
+      value: String(item?.value ?? item?.choice ?? item?.label ?? ""),
+      probability: Number(item?.probability ?? item?.confidence ?? item?.score ?? 0),
+    }));
+  } else if (answer.probabilities && typeof answer.probabilities === "object") {
+    entries = Object.entries(answer.probabilities).map(([value, prob]) => ({
+      value: String(value),
+      probability: Number(prob),
+    }));
+  }
+
+  if (entries.length === 0 && answer.choice) {
+    entries = [
+      {
+        value: String(answer.choice),
+        probability: Number(answer.confidence ?? answer.probability ?? 0),
+      },
+    ];
+  }
+
+  const sorted = entries
+    .filter(
+      (entry) =>
+        entry.value.length > 0 &&
+        Number.isFinite(entry.probability) &&
+        entry.probability > 0,
+    )
+    .sort((a, b) => b.probability - a.probability)
+    .map((entry) => ({
+      value: entry.value,
+      probability: Number(entry.probability.toFixed(4)),
+    }));
+
+  if (sorted.length === 0) return null;
+
+  const p1 = sorted[0].probability;
+  const p2 = sorted[1]?.probability ?? 0;
+  const margin = p1 - p2;
+  const distribution = sorted.slice(0, 4);
+
+  if (
+    backMissing &&
+    backDependent &&
+    !FRONT_VISIBLE_CLOSURE_VALUES.has(sorted[0].value)
+  ) {
+    return {
+      status: "abstain",
+      top: [],
+      distribution,
+      maxProbability: p1,
+      reasonCode: "missing_back",
+    };
+  }
+
+  if (p1 < OPTION_HINT_THRESHOLDS.abstainBelow) {
+    return {
+      status: "abstain",
+      top: [],
+      distribution,
+      maxProbability: p1,
+      reasonCode: "low_confidence",
+    };
+  }
+
+  const isSplit =
+    sorted.length >= 2 &&
+    ((p2 >= OPTION_HINT_THRESHOLDS.splitSecondMin &&
+      (p1 < OPTION_HINT_THRESHOLDS.splitUpperCap ||
+        margin < OPTION_HINT_THRESHOLDS.splitMarginMax)) ||
+      (p1 < OPTION_HINT_THRESHOLDS.primaryMin &&
+        p2 >= OPTION_HINT_THRESHOLDS.splitWeakSecondMin));
+
+  if (isSplit) {
+    return {
+      status: "split",
+      top: [sorted[0], sorted[1]],
+      distribution,
+      maxProbability: p1,
+    };
+  }
+
+  return {
+    status: "primary",
+    top: [sorted[0]],
+    distribution,
+    maxProbability: p1,
+  };
+}
+
+export function parseOptionHintsFromAnswers(
+  answersMap,
+  { hasBackPhoto = false } = {},
+) {
+  const hints = {};
+  if (!answersMap || typeof answersMap !== "object") return hints;
+  for (const [field, answer] of Object.entries(answersMap)) {
+    const classified = classifyOptionHintAnswer(answer, {
+      backMissing: !hasBackPhoto,
+      backDependent: BACK_DEPENDENT_HINT_FIELDS.has(field),
+    });
+    if (classified) {
+      hints[field] = classified;
+    }
+  }
+  return hints;
+}
+
+export async function evaluateOptionHintsWithLuna({
+  frontResolved,
+  backResolved,
+  apiKey,
+}) {
+  const imageDataUrls = [];
+  if (frontResolved) imageDataUrls.push(frontResolved);
+  if (backResolved) imageDataUrls.push(backResolved);
+  if (!apiKey || imageDataUrls.length === 0) {
+    return { optionHints: {}, costUsd: 0, latencyMs: 0 };
+  }
+
+  const hasBackPhoto = Boolean(backResolved);
+  const promptText = [
+    "You are Atelier Gate's visual garment attribute observer providing non-binding probability hints for designers.",
+    `Attached reference photos: ${frontResolved ? "front view" : "no front view"}${hasBackPhoto ? " + back view" : " (BACK VIEW MISSING — do NOT assume hidden back-only closures or back details with high certainty)"}.`,
+    "Inspect ONLY the attached garment photo(s) carefully and score each multiple-choice attribute truthfully. Reflect genuine visual uncertainty whenever fabric, hem, or back details are occluded or ambiguous.",
+  ].join("\n\n");
+
+  const [batchA, batchB] = buildOptionHintQuestionBatches();
+  const settled = await Promise.allSettled([
+    callLunaDecisions({ promptText, imageDataUrls, questions: batchA, apiKey }),
+    callLunaDecisions({ promptText, imageDataUrls, questions: batchB, apiKey }),
+  ]);
+
+  const mergedAnswers = {};
+  let costUsd = 0;
+  let latencyMs = 0;
+  for (const res of settled) {
+    if (res.status === "fulfilled" && res.value) {
+      Object.assign(mergedAnswers, res.value.answers || {});
+      costUsd += Number(res.value.costUsd || 0);
+      latencyMs = Math.max(latencyMs, Number(res.value.latencyMs || 0));
+    }
+  }
+
+  return {
+    optionHints: parseOptionHintsFromAnswers(mergedAnswers, { hasBackPhoto }),
+    costUsd,
+    latencyMs,
+  };
+}
+
 export async function callLunaDecisions({
   promptText,
   imageDataUrls = [],
@@ -595,6 +1069,8 @@ export function evaluateDeterministicFallback(garment, visionCount) {
     topCandidates: [],
     intentPatch: {},
     intentMeta: null,
+    optionHints: {},
+    optionHintsLatencyMs: 0,
     timestamp: Date.now(),
   };
 }
@@ -1183,6 +1659,69 @@ const QUALITATIVE_MAP = {
     box_pleat: "crisp box pleated folds",
     accordion_pleat: "crisp accordion pleated folds",
   },
+  ruchingZone: {
+    center_bust: "concentrated at center bust",
+    side_waist: "concentrated along the side waist seams",
+    shoulder_cap: "concentrated at the shoulder caps",
+    all_over: "distributed across the bodice",
+  },
+  surfaceFinish: {
+    matte: "matte low-luster surface finish",
+    soft_sheen: "soft subtle satin-like sheen",
+    glossy_satin: "high-gloss liquid specular sheen",
+    washed_vintage: "soft washed vintage surface patina",
+  },
+  surfaceSplicing: {
+    solid_uniform: "uniform solid single-fabric body",
+    sheer_sleeves_opaque_body: "sheer mesh sleeves spliced cleanly onto an opaque main bodice",
+    lace_yoke_trim: "delicate floral lace spliced across the upper yoke and shoulder zone",
+    contrast_collar_cuff: "contrast-colored collar and cuff panels",
+    chest_placed_graphic: "centered placed graphic motif on the upper chest",
+    allover_placed_print: "continuous all-over repeat print pattern",
+  },
+  sleeveCut: {
+    set_in: "classic set-in shoulder seam sleeve",
+    drop_shoulder: "relaxed drop-shoulder seam sleeve",
+    raglan: "diagonal raglan shoulder sleeve seam",
+    bishop_puff: "voluminous gathered bishop puff sleeve tapering to the wrist",
+    bell_flare: "flared bell sleeve widening toward the cuff",
+    dolman: "wide seamless dolman batwing underarm sleeve",
+  },
+  cuffFinish: {
+    straight_hem: "clean straight-hemmed cuff opening",
+    rib_cuff: "fitted knit rib-band cuff",
+    elastic_gather: "softly gathered elastic wrist cuff",
+    button_cuff: "tailored buttoned shirt cuff",
+    slit_thumbhole: "slit wrist cuff opening",
+  },
+  hemOcclusion: {
+    visible_level: "clean straight horizontal level bottom hem",
+    visible_curved: "gently curved shirttail front and back hem",
+    tucked_estimate: "full untucked hip-level hem (clearly revealing what was tucked in the original photo)",
+    split_asymmetric: "asymmetric or side-slit hem contour",
+  },
+  hemFinish: {
+    twin_needle: "clean twin-needle topstitched hem",
+    rib_band: "fitted knit rib waistband hem",
+    drawcord_hem: "tunneled drawcord hem finish",
+    blind_rolled: "delicate invisible blind-rolled hem",
+  },
+  closureLocation: {
+    center_front: "located along the center front",
+    center_back: "located along the center back",
+    left_side: "located neatly in the left side seam",
+  },
+  hardwareFinish: {
+    dyed_to_match: "dyed-to-match tonal hardware finish",
+    silver_metal: "polished silver metal hardware",
+    matte_black: "matte black hardware",
+    antique_brass: "warm antique brass hardware",
+  },
+  avatarStandard: {
+    mia_apose: "standard fashion studio fit model",
+    cn_165_84a: "CN 165/84A petite-medium couture fit proportion",
+    us_4_std: "US 4 standard editorial fit proportion",
+  },
 };
 
 export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "zh-CN") {
@@ -1196,6 +1735,7 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
       ? "Lighting and backdrop: pure seamless white studio backdrop (#ffffff), flat neutral shadowless lighting, hair neatly pinned up, zero props. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks."
       : "Lighting and backdrop: clean warm alabaster couture studio backdrop, even diffused editorial lighting showing true fabric texture and construction seams. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks.";
 
+  const colorReady = garment.colorConfirmed !== false;
   const silhouetteReady = garment.silhouetteConfirmed !== false;
   const fabricReady = garment.fabricConfirmed !== false;
   const trimReady = garment.trimConfirmed !== false;
@@ -1217,6 +1757,51 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
         : "Framing for TOP ONLY: strictly preserve the exact top hem length and proportions shown in the front reference; NEVER lengthen the top into a dress."
       : null;
 
+  const weightCue =
+    fabricReady && typeof garment.gsmWeight === "number" && garment.gsmWeight > 0
+      ? garment.gsmWeight < 140
+        ? "ultra-lightweight airy handfeel"
+        : garment.gsmWeight <= 250
+          ? "medium-weight balanced drape"
+          : "substantial structured heavyweight body"
+      : null;
+
+  const sheerCue =
+    fabricReady && typeof garment.sheerOpacity === "number" && garment.sheerOpacity > 0
+      ? `translucent sheer zone with approx ${Math.min(100, Math.max(5, Math.round(garment.sheerOpacity)))}% transparency`
+      : null;
+
+  const ruchingDensityCue =
+    trimReady &&
+    garment.ruchingStyle &&
+    garment.ruchingStyle !== "smooth" &&
+    typeof garment.ruchingDensity === "number"
+      ? garment.ruchingDensity >= 70
+        ? "dense fine closely-packed gathers"
+        : garment.ruchingDensity >= 35
+          ? "moderate balanced gather folds"
+          : "soft airy light gathers"
+      : null;
+
+  const pinRegionNotes = Array.isArray(garment.pins)
+    ? garment.pins
+        .filter((p) => p && typeof p.x === "number" && typeof p.y === "number")
+        .slice(0, 5)
+        .map((p) => {
+          const side = p.side === "back" ? "back" : "front";
+          const vert = p.y < 36 ? "upper" : p.y < 68 ? "mid" : "lower";
+          const role =
+            p.role === "exclude"
+              ? "exclude non-garment styling item"
+              : p.role === "splice"
+                ? "preserve fabric splice transition"
+                : p.role === "color"
+                  ? "preserve exact base color tone"
+                  : "preserve key craft construction detail";
+          return `${side} ${vert} zone (${role})`;
+        })
+    : [];
+
   const parts = [
     preset.framing,
     `Garment: ${garment.title || "Atelier Garment"}.`,
@@ -1227,23 +1812,60 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
     excludeAccessories
       ? "Styling exclusion: remove all jewelry, necklaces, earrings, handbags, hats, and props; tie hair neatly up or away so neckline and shoulders are 100% unobstructed."
       : null,
+    colorReady && garment.baseColorHex
+      ? `Base garment color: exact ${garment.baseColorHex}${
+          garment.surfaceFinish && QUALITATIVE_MAP.surfaceFinish[garment.surfaceFinish]
+            ? ` with ${QUALITATIVE_MAP.surfaceFinish[garment.surfaceFinish]}`
+            : ""
+        }.`
+      : null,
+    colorReady && garment.secondaryColorHex
+      ? `Contrast accent/trim color: ${garment.secondaryColorHex}.`
+      : null,
     silhouetteReady && garment.silhouette
       ? `Silhouette: ${QUALITATIVE_MAP.silhouette[garment.silhouette] || garment.silhouette}.`
       : null,
     silhouetteReady && garment.garmentLength
       ? `Length: ${QUALITATIVE_MAP.length[garment.garmentLength] || garment.garmentLength}.`
       : null,
+    silhouetteReady && garment.hemOcclusion && QUALITATIVE_MAP.hemOcclusion[garment.hemOcclusion]
+      ? `Hem contour: ${QUALITATIVE_MAP.hemOcclusion[garment.hemOcclusion]}${
+          garment.hemFinish && QUALITATIVE_MAP.hemFinish[garment.hemFinish]
+            ? `, finished with ${QUALITATIVE_MAP.hemFinish[garment.hemFinish]}`
+            : ""
+        }.`
+      : null,
     fabricReady && garment.fabric
-      ? `Fabric: ${QUALITATIVE_MAP.fabric[garment.fabric] || garment.fabric}.`
+      ? `Fabric: ${QUALITATIVE_MAP.fabric[garment.fabric] || garment.fabric}${weightCue ? `, ${weightCue}` : ""}.`
       : null,
     fabricReady && garment.lining
       ? `Lining: ${QUALITATIVE_MAP.lining[garment.lining] || garment.lining}.`
       : null,
+    fabricReady &&
+    garment.surfaceSplicing &&
+    garment.surfaceSplicing !== "solid_uniform" &&
+    QUALITATIVE_MAP.surfaceSplicing[garment.surfaceSplicing]
+      ? `Fabric splicing: ${QUALITATIVE_MAP.surfaceSplicing[garment.surfaceSplicing]}${sheerCue ? ` (${sheerCue})` : ""}.`
+      : sheerCue
+        ? `Sheerness: ${sheerCue}.`
+        : null,
     trimReady && garment.neckline
       ? `Neckline: ${QUALITATIVE_MAP.neckline[garment.neckline] || garment.neckline}.`
       : null,
     sleeveReady && garment.sleeveStyle
-      ? `Sleeves: ${QUALITATIVE_MAP.sleeve[garment.sleeveStyle] || garment.sleeveStyle}.`
+      ? `Sleeves: ${QUALITATIVE_MAP.sleeve[garment.sleeveStyle] || garment.sleeveStyle}${
+          garment.sleeveStyle !== "sleeveless" &&
+          garment.sleeveCut &&
+          QUALITATIVE_MAP.sleeveCut[garment.sleeveCut]
+            ? `, ${QUALITATIVE_MAP.sleeveCut[garment.sleeveCut]}`
+            : ""
+        }${
+          garment.sleeveStyle !== "sleeveless" &&
+          garment.cuffFinish &&
+          QUALITATIVE_MAP.cuffFinish[garment.cuffFinish]
+            ? `, with ${QUALITATIVE_MAP.cuffFinish[garment.cuffFinish]}`
+            : ""
+        }.`
       : null,
     sleeveReady && garment.strapStyle && garment.sleeveStyle === "sleeveless"
       ? `Shoulder/Straps: ${QUALITATIVE_MAP.strap[garment.strapStyle] || garment.strapStyle}.`
@@ -1252,16 +1874,41 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
       ? `Bodice structure: ${QUALITATIVE_MAP.corset[garment.corsetBoning] || garment.corsetBoning}.`
       : null,
     trimReady && garment.ruchingStyle
-      ? `Surface folds: ${QUALITATIVE_MAP.ruching[garment.ruchingStyle] || garment.ruchingStyle}.`
+      ? `Surface folds: ${QUALITATIVE_MAP.ruching[garment.ruchingStyle] || garment.ruchingStyle}${
+          garment.ruchingStyle !== "smooth" &&
+          garment.ruchingZone &&
+          QUALITATIVE_MAP.ruchingZone[garment.ruchingZone]
+            ? `, ${QUALITATIVE_MAP.ruchingZone[garment.ruchingZone]}`
+            : ""
+        }${ruchingDensityCue ? `, ${ruchingDensityCue}` : ""}.`
       : null,
     trimReady && garment.edgeFinish
       ? `Edge finish: ${QUALITATIVE_MAP.edgeFinish[garment.edgeFinish] || garment.edgeFinish}.`
       : null,
     closureReady && garment.closure
-      ? `Back closure: ${QUALITATIVE_MAP.closure[garment.closure] || garment.closure}.`
+      ? `Closure: ${QUALITATIVE_MAP.closure[garment.closure] || garment.closure}${
+          garment.closure !== "pull_on" &&
+          garment.closureLocation &&
+          QUALITATIVE_MAP.closureLocation[garment.closureLocation]
+            ? `, ${QUALITATIVE_MAP.closureLocation[garment.closureLocation]}`
+            : ""
+        }${
+          garment.closure !== "pull_on" &&
+          garment.hardwareFinish &&
+          QUALITATIVE_MAP.hardwareFinish[garment.hardwareFinish]
+            ? `, ${QUALITATIVE_MAP.hardwareFinish[garment.hardwareFinish]}`
+            : ""
+        }.`
+      : null,
+    pinRegionNotes.length > 0
+      ? `Designer spatial focus areas (render visually on the garment with zero text or markers): ${pinRegionNotes.join("; ")}.`
       : null,
     presetId === "size_base_fit" && garment.sizeBase
-      ? `Base fit model body proportion: ${garment.sizeBase} standard couture fit form.`
+      ? `Base fit model body proportion: ${garment.sizeBase} (${
+          garment.avatarStandard && QUALITATIVE_MAP.avatarStandard[garment.avatarStandard]
+            ? QUALITATIVE_MAP.avatarStandard[garment.avatarStandard]
+            : "standard couture fit form"
+        }).`
       : null,
     revisionNote && revisionNote.trim().length > 0
       ? `Designer revision request to apply clearly: ${revisionNote.trim()}.`
