@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import {
   getVisualApprovalStatusLabel,
   isApprovalBusy,
@@ -32,70 +33,41 @@ export interface ApprovalPresetOption {
   id: ApprovalPresetId;
   group: ApprovalGroup;
   code: string;
-  label: string;
+  labelKey: MessageKey;
 }
 
 export const APPROVAL_GROUP_OPTIONS: Array<{
   id: ApprovalGroup;
-  label: string;
+  labelKey: MessageKey;
 }> = [
-  { id: "missing_view", label: "A 补全" },
-  { id: "composite_edit", label: "B 改款" },
-  { id: "part_macro", label: "C 特写" },
-  { id: "final_handoff", label: "E 定稿" },
+  { id: "missing_view", labelKey: "approval.group.missing_view" },
+  { id: "composite_edit", labelKey: "approval.group.composite_edit" },
+  { id: "part_macro", labelKey: "approval.group.part_macro" },
+  { id: "final_handoff", labelKey: "approval.group.final_handoff" },
 ];
 
 export const APPROVAL_PRESET_OPTIONS: ApprovalPresetOption[] = [
   // A: Missing view & de-occlusion (US-01..US-04)
-  { id: "missing_back", group: "missing_view", code: "US-01", label: "补齐同款背面" },
-  { id: "unoccluded_front", group: "missing_view", code: "US-02", label: "去遮挡标准正视" },
-  { id: "front_straighten", group: "missing_view", code: "US-03", label: "斜拍转正面平视" },
-  { id: "sketch_to_real", group: "missing_view", code: "US-04", label: "线稿渲染面料图" },
+  { id: "missing_back", group: "missing_view", code: "US-01", labelKey: "approval.preset.missing_back" },
+  { id: "unoccluded_front", group: "missing_view", code: "US-02", labelKey: "approval.preset.unoccluded_front" },
+  { id: "front_straighten", group: "missing_view", code: "US-03", labelKey: "approval.preset.front_straighten" },
+  { id: "sketch_to_real", group: "missing_view", code: "US-04", labelKey: "approval.preset.sketch_to_real" },
   // B: Cross-edit composite preview (US-05..US-08)
-  { id: "fabric_silhouette", group: "composite_edit", code: "US-05", label: "换料与廓形总览" },
-  { id: "sleeve_proportion", group: "composite_edit", code: "US-06", label: "袖长与袖口比例" },
-  { id: "length_slit", group: "composite_edit", code: "US-07", label: "裙长与开衩重心" },
-  { id: "neckline_strap_edit", group: "composite_edit", code: "US-08", label: "改领与肩带支撑" },
+  { id: "fabric_silhouette", group: "composite_edit", code: "US-05", labelKey: "approval.preset.fabric_silhouette" },
+  { id: "sleeve_proportion", group: "composite_edit", code: "US-06", labelKey: "approval.preset.sleeve_proportion" },
+  { id: "length_slit", group: "composite_edit", code: "US-07", labelKey: "approval.preset.length_slit" },
+  { id: "neckline_strap_edit", group: "composite_edit", code: "US-08", labelKey: "approval.preset.neckline_strap_edit" },
   // C: High-craft key-part macro approval (US-09..US-12)
-  { id: "ruching_knot_macro", group: "part_macro", code: "US-09", label: "腰侧抽褶结饰" },
-  { id: "corset_boning_macro", group: "part_macro", code: "US-10", label: "鱼骨与胸杯省道" },
-  { id: "lace_sheer_macro", group: "part_macro", code: "US-11", label: "蕾丝边与透度" },
-  { id: "back_closure_macro", group: "part_macro", code: "US-12", label: "后背绑带与拉链" },
+  { id: "ruching_knot_macro", group: "part_macro", code: "US-09", labelKey: "approval.preset.ruching_knot_macro" },
+  { id: "corset_boning_macro", group: "part_macro", code: "US-10", labelKey: "approval.preset.corset_boning_macro" },
+  { id: "lace_sheer_macro", group: "part_macro", code: "US-11", labelKey: "approval.preset.lace_sheer_macro" },
+  { id: "back_closure_macro", group: "part_macro", code: "US-12", labelKey: "approval.preset.back_closure_macro" },
   // E: Final sign-off & 2D/3D handoff (US-17..US-20)
-  { id: "final_signoff", group: "final_handoff", code: "US-17", label: "定稿总图签核" },
-  { id: "style3d_target", group: "final_handoff", code: "US-18", label: "3D纯白靶标图" },
-  { id: "size_base_fit", group: "final_handoff", code: "US-19", label: "基码体型试穿" },
-  { id: "external_review_sheet", group: "final_handoff", code: "US-20", label: "审稿单页签核卡" },
+  { id: "final_signoff", group: "final_handoff", code: "US-17", labelKey: "approval.preset.final_signoff" },
+  { id: "style3d_target", group: "final_handoff", code: "US-18", labelKey: "approval.preset.style3d_target" },
+  { id: "size_base_fit", group: "final_handoff", code: "US-19", labelKey: "approval.preset.size_base_fit" },
+  { id: "external_review_sheet", group: "final_handoff", code: "US-20", labelKey: "approval.preset.external_review_sheet" },
 ];
-
-const SILHOUETTE_ZH: Record<string, string> = {
-  bodycon: "贴身塑形",
-  skimming: "微松顺身",
-  draped: "垂坠流动",
-  architectural: "雕塑廓形",
-};
-
-const FABRIC_ZH: Record<string, string> = {
-  satin: "液态真丝缎",
-  jersey: "弹力平纹针织",
-  twill: "挺括斜纹梭织",
-  lace_mesh: "蕾丝弹力网纱",
-  heavy_knit: "厚实肌理针织",
-};
-
-const NECKLINE_ZH: Record<string, string> = {
-  boat: "船领",
-  sweetheart: "心形领",
-  square: "柔方领",
-  halter: "挂脖",
-};
-
-const CLOSURE_ZH: Record<string, string> = {
-  invisible_zip: "后中隐形拉链",
-  lace_up: "束身绑带",
-  open_tie: "露背系带",
-  pull_on: "高弹套穿",
-};
 
 interface ImageApprovalNodeProps {
   garment: GarmentPackage;
@@ -126,6 +98,7 @@ export function ImageApprovalNode({
   onOpenReadySeal,
   onExportReviewSheet,
 }: ImageApprovalNodeProps) {
+  const { locale, t, displayGarmentTitle } = useI18n();
   const {
     phase,
     artifact,
@@ -144,11 +117,12 @@ export function ImageApprovalNode({
   const currentPresetMeta =
     APPROVAL_PRESET_OPTIONS.find((p) => p.id === activePreset) ??
     APPROVAL_PRESET_OPTIONS[0];
+  const currentPresetLabel = t(currentPresetMeta.labelKey);
 
   const isApproved = phase === "approved";
   const isMissingBackFlow = (artifact?.presetId ?? activePreset) === "missing_back";
 
-  const statusText = getVisualApprovalStatusLabel(approvalState);
+  const statusText = getVisualApprovalStatusLabel(approvalState, locale);
 
   const statusColor =
     phase === "approved"
@@ -162,30 +136,37 @@ export function ImageApprovalNode({
       ? garment.backImage
       : garment.frontImage;
 
+  const followRef = t("approval.trait.followRef");
   const traitPairs: Array<[string, string]> = [
     [
-      "廓形",
+      t("approval.trait.silhouette"),
       garment.silhouette
-        ? SILHOUETTE_ZH[garment.silhouette] ?? garment.silhouette
-        : "沿用原图",
+        ? t(`silhouette.${garment.silhouette}` as MessageKey)
+        : followRef,
     ],
     [
-      "面料",
-      garment.fabric ? FABRIC_ZH[garment.fabric] ?? garment.fabric : "沿用原图",
+      t("approval.trait.fabric"),
+      garment.fabric
+        ? t(`fabric.${garment.fabric}.name` as MessageKey)
+        : followRef,
     ],
     [
-      "领口",
+      t("approval.trait.neckline"),
       garment.neckline
-        ? NECKLINE_ZH[garment.neckline] ?? garment.neckline
-        : "沿用原图",
+        ? t(`neckline.${garment.neckline}` as MessageKey)
+        : followRef,
     ],
     [
-      "后背",
+      t("approval.trait.back"),
       garment.closure
-        ? CLOSURE_ZH[garment.closure] ?? garment.closure
-        : "沿用原图",
+        ? t(`closure.${garment.closure}` as MessageKey)
+        : followRef,
     ],
   ];
+
+  const artifactFocusLabel = artifact
+    ? t(`approval.preset.${artifact.presetId}` as MessageKey) || artifact.focusLabel
+    : "";
 
   return (
     <div
@@ -209,7 +190,9 @@ export function ImageApprovalNode({
               aria-hidden="true"
             />
           )}
-          <h3 className="atelier-heading truncate">关键部件视觉签核</h3>
+          <h3 className="atelier-heading truncate">
+            {t("cardTitle.image_approval")}
+          </h3>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
           <span
@@ -226,7 +209,7 @@ export function ImageApprovalNode({
       </div>
 
       <div className="flex flex-col gap-3 p-4">
-        {/* Conditional Hint Banner: Shown ONLY when inputs are missing OR all 6 specs are ready to finalize */}
+        {/* Conditional Hint Banner */}
         {hintReason ? (
           <div
             data-image-hint-reason={hintReason}
@@ -246,8 +229,8 @@ export function ImageApprovalNode({
             }
           >
             {hintReason === "missing_input"
-              ? "缺背面图 · 点击下方手动补全"
-              : "8/8 通过 · 可生成定稿签核图"}
+              ? t("approval.banner.missing_input")
+              : t("approval.banner.ready_finalize")}
           </div>
         ) : null}
 
@@ -270,7 +253,7 @@ export function ImageApprovalNode({
               value={grp.id}
               className="ui-segmented-item flex-1 text-center"
             >
-              {grp.label}
+              {t(grp.labelKey)}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
@@ -295,7 +278,7 @@ export function ImageApprovalNode({
                   fontWeight: selected ? 600 : 400,
                 }}
               >
-                <span className="truncate">{opt.label}</span>
+                <span className="truncate">{t(opt.labelKey)}</span>
                 <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
                   {opt.code}
                 </span>
@@ -320,7 +303,7 @@ export function ImageApprovalNode({
                       viewMode === "generated" ? "#ffffff" : "var(--ink-muted)",
                   }}
                 >
-                  签核成图
+                  {t("approval.viewGenerated")}
                 </button>
                 <button
                   type="button"
@@ -334,7 +317,7 @@ export function ImageApprovalNode({
                   }}
                 >
                   <Columns2 className="size-3.5" aria-hidden="true" />
-                  <span>原图对比</span>
+                  <span>{t("approval.viewCompare")}</span>
                 </button>
               </div>
               <button
@@ -360,7 +343,7 @@ export function ImageApprovalNode({
                 }}
                 className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:text-[var(--ink)]"
               >
-                <span>原图查看</span>
+                <span>{t("approval.openOriginal")}</span>
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </button>
             </div>
@@ -380,10 +363,10 @@ export function ImageApprovalNode({
                 <Sparkles className="size-5" aria-hidden="true" />
               </motion.div>
               <div className="atelier-body font-medium">
-                <Shimmer>正在生成签核图...</Shimmer>
+                <Shimmer>{t("approval.generating")}</Shimmer>
               </div>
               <p className="m-0 atelier-sm text-[var(--ink-muted)]">
-                {currentPresetMeta.code} · {currentPresetMeta.label}
+                {currentPresetMeta.code} · {currentPresetLabel}
               </p>
             </div>
           ) : artifact ? (
@@ -392,30 +375,30 @@ export function ImageApprovalNode({
                 <div className="flex flex-col bg-[var(--bg-canvas)]">
                   <img
                     src={referenceImage}
-                    alt="参考原图"
+                    alt={t("approval.refAlt")}
                     className="h-[340px] w-full object-cover object-top"
                     draggable={false}
                   />
                   <div className="px-2.5 py-1.5 text-center atelier-sm text-[var(--ink-muted)]">
-                    原图
+                    {t("approval.originalLabel")}
                   </div>
                 </div>
                 <div className="flex flex-col bg-[var(--bg-canvas)]">
                   <img
                     src={artifact.imageUrl}
-                    alt={artifact.focusLabel}
+                    alt={artifactFocusLabel}
                     className="h-[340px] w-full object-cover object-top"
                     draggable={false}
                   />
                   <div className="px-2.5 py-1.5 text-center atelier-sm font-medium text-[var(--ink)]">
-                    {artifact.storyCode} · {artifact.focusLabel}
+                    {artifact.storyCode} · {artifactFocusLabel}
                   </div>
                 </div>
               </div>
             ) : (
               <img
                 src={artifact.imageUrl}
-                alt={artifact.focusLabel}
+                alt={artifactFocusLabel}
                 className="block h-[400px] w-full bg-[var(--bg-canvas)] object-contain"
                 draggable={false}
               />
@@ -426,17 +409,17 @@ export function ImageApprovalNode({
                 {referenceImage ? (
                   <img
                     src={referenceImage}
-                    alt={garment.title}
+                    alt={displayGarmentTitle(garment)}
                     className="h-full w-full object-cover object-top"
                     draggable={false}
                   />
                 ) : (
                   <div className="flex h-full items-center justify-center atelier-sm text-[var(--ink-muted)]">
-                    暂无参考图
+                    {t("approval.noRef")}
                   </div>
                 )}
                 <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/90 px-3 py-1 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
-                  {currentPresetMeta.code} · {currentPresetMeta.label}
+                  {currentPresetMeta.code} · {currentPresetLabel}
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 atelier-sm">
@@ -459,8 +442,8 @@ export function ImageApprovalNode({
           value={revisionNote}
           onChange={(e) => setRevisionNote(e.target.value)}
           disabled={isGenerating}
-          placeholder="可选修改意见，如：领口收窄"
-          aria-label="关键部件生成或重绘意见"
+          placeholder={t("approval.notePlaceholder")}
+          aria-label={t("approval.noteAria")}
           className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
         />
 
@@ -481,8 +464,8 @@ export function ImageApprovalNode({
             <Sparkles className="size-4" aria-hidden="true" />
             <span>
               {isGenerating
-                ? "生成中..."
-                : `手动生成 · ${currentPresetMeta.label}`}
+                ? t("approval.btnGenerating")
+                : t("approval.btnManualGenerate", { label: currentPresetLabel })}
             </span>
           </button>
         ) : isApproved ? (
@@ -495,7 +478,7 @@ export function ImageApprovalNode({
                 className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
               >
                 <RefreshCw className="size-3.5" aria-hidden="true" />
-                <span>重绘</span>
+                <span>{t("approval.btnRegenerate")}</span>
               </button>
               <button
                 type="button"
@@ -503,7 +486,7 @@ export function ImageApprovalNode({
                 className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
               >
                 <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
-                <span>签收导出</span>
+                <span>{t("approval.btnSignoffExport")}</span>
               </button>
             </div>
             <button
@@ -512,7 +495,7 @@ export function ImageApprovalNode({
               className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
             >
               <FileDown className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-              <span>导出审稿单页</span>
+              <span>{t("approval.btnExportSheet")}</span>
             </button>
           </div>
         ) : (
@@ -524,7 +507,7 @@ export function ImageApprovalNode({
               className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-60"
             >
               <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>退回重绘</span>
+              <span>{t("approval.btnRejectRegen")}</span>
             </button>
             <button
               type="button"
@@ -536,9 +519,9 @@ export function ImageApprovalNode({
               <span>
                 {isMissingBackFlow
                   ? garment.backImage
-                    ? "批准替换背图"
-                    : "批准补背图"
-                  : "批准进入起版"}
+                    ? t("approval.btnApproveReplaceBack")
+                    : t("approval.btnApproveBack")
+                  : t("approval.btnApproveDraft")}
               </span>
             </button>
           </div>
@@ -547,25 +530,25 @@ export function ImageApprovalNode({
         {/* Provenance & OAuth Receipt Trace */}
         {artifact ? (
           <DecisionTrace
-            title="Pi Codex OAuth 签核凭证"
+            title={t("approval.receiptTitle")}
             meta={`${artifact.storyCode} · ${artifact.model} · ${(artifact.latencyMs / 1000).toFixed(1)} s`}
             defaultOpen={false}
           >
             <div className="flex flex-col gap-1.5 atelier-sm tabular-nums text-[var(--ink-muted)]">
               <div className="flex items-center justify-between gap-2">
-                <span>授权来源</span>
+                <span>{t("approval.authSource")}</span>
                 <span className="font-medium text-[var(--ink)]">
                   {artifact.authSource}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span>分辨率</span>
+                <span>{t("approval.resolution")}</span>
                 <span className="font-medium text-[var(--ink)]">
                   {artifact.size}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span>SHA-256</span>
+                <span>{t("approval.sha256")}</span>
                 <span className="font-medium text-[var(--ink)]">
                   {artifact.sha256.slice(0, 14)}
                 </span>

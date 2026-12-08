@@ -82,19 +82,18 @@ Export: `ensureTelemetrySchema`, `ingestTelemetryBatch`, `recordServerTelemetry`
 
 ## 3. Serverless API Endpoints
 - `deploy/app/api/telemetry/ingest.mjs`: POST (`application/json` & `text/plain` for `sendBeacon`), CORS (allow `X-Atelier-Session-Id, X-Atelier-Visitor-Id, X-Atelier-Dev`), filters Vercel preview hosts and automated/HeadlessChrome user agents (`200` no-op with `filterReason`), and tags developer identity claims (`X-Atelier-Dev: 1`, `ag_dev=1` cookie, `localhost`, or developer tool user agents).
-- `deploy/app/api/telemetry/funnel.mjs`: GET (`?range=24h|7d|30d|all&preset=...&traffic=external|developer|all`, default `traffic=external`), `Cache-Control: no-store`.
+- `deploy/app/api/telemetry/funnel.mjs`: GET (`?range=24h|7d|30d|all&preset=...&traffic=external|developer|all`, default `traffic=external`), `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`. Developer-only on hosted domains (`X-Atelier-Dev: 1`, `ag_dev=1` cookie, `localhost`, or developer CLI user agents); returns `404` to public browsers and crawlers.
 - `deploy/app/api/health.mjs`: include `telemetryConfigured: isTelemetryConfigured()`.
 - Instrument `deploy/app/api/evaluate.mjs`, `deploy/app/api/generate-approval-image.mjs`, `deploy/app/api/export-handoff-pack.mjs` to read `x-atelier-session-id` & `x-atelier-visitor-id` headers and await `recordServerTelemetry(...)` for both success and error paths.
 
 ## 4. Client Telemetry (Unified Identity Across Site + `/app`)
 - Shared keys: `localStorage["ag_visitor_id"]`, `sessionStorage["ag_session_id"]`, `localStorage["ag_dev_claim"]`, and first-party cookie `ag_dev=1`.
-- Developer identity claim: activate on any page via `?dev=1` (deactivate via `?dev=0`) or the one-click `Dev browser` toggle on `/funnel`; auto-claimed on `localhost` and `T3CodeBeta`/`Electron`. Suppresses reporting entirely on Vercel preview URLs (`*.vercel.app` other than `atelier-gate.vercel.app`) and `HeadlessChrome`/`webdriver` browsers.
-- Marketing site: `deploy/app/site/telemetry.js` loaded on `site/index.html`, `site/changelog/index.html`, `site/compare/index.html`, `site/blog/index.html` (NOT on `/funnel`). Tracks `site_page_view`, `site_scroll_depth`, `site_video_play`, `site_video_progress`, `site_changelog_filter`, `site_cta_click`.
+- Developer identity claim: activate on any page via `?dev=1` (deactivate via `?dev=0`); auto-claimed on `localhost` and `T3CodeBeta`/`Electron`. Suppresses reporting entirely on Vercel preview URLs (`*.vercel.app` other than `atelier-gate.vercel.app`) and `HeadlessChrome`/`webdriver` browsers.
+- Marketing site: `deploy/app/site/telemetry.js` loaded on `site/index.html`, `site/changelog/index.html`, `site/compare/index.html`, `site/blog/index.html`. Tracks `site_page_view`, `site_scroll_depth`, `site_video_play`, `site_video_progress`, `site_changelog_filter`, `site_cta_click`.
 - React workspace: `deploy/app/src/lib/telemetry.ts` wired into `deploy/app/src/App.tsx` for `app_session_start`, `project_preset_select`, `project_create_new`, `project_reset_canvas`, `asset_upload_photo`, `asset_upload_dxf`, `asset_canvas_drop`, `eval_started`, `card_opened`, `card_confirmed`, `photo_pin_added`, `talk_prompt_sent`, `disambiguation_picked`, `ui_panel_toggle`, `gate_milestone_reached`, `approval_card_opened`, `approval_image_requested`, `approval_decision`, `approval_review_sheet_exported`, `handoff_export_requested`, `handoff_pack_downloaded`.
 - Attach `getTelemetryHeaders()` on fetches to `/api/evaluate`, `/api/generate-approval-image`, `/api/export-handoff-pack`.
 
-## 5. Live Funnel Dashboard (`/funnel`)
-- `deploy/app/site/funnel/index.html`, `deploy/app/site/funnel.js`, styles in `deploy/app/site/styles.css`.
-- Add `Funnel` link in site nav/footer and `/funnel` in `deploy/app/site/sitemap.xml`.
-- Swiss editorial theme (`#ffffff`, `#f5f5f3`, `#111214`, `#d9381e`, `#0f7b4f`, `Syne` + `Instrument Sans`, `tabular-nums`).
-- Controls (24h/7d/30d/All, Preset filter, Auto-refresh 15s, Refresh, Export JSON, Supabase badge), 6 KPI cards, Interactive 7-Stage Funnel, 8-Gate Bottleneck chart, Daily Trend SVG chart, 13-Card Usage + Approval/API Performance panel, Live Session & Event tables, clean empty/error states.
+## 5. Developer-Only Funnel Access (Removed from Public Frontend)
+- Public `/funnel` page (`site/funnel/index.html`, `site/funnel.js`), nav/footer `Funnel` links, funnel CSS, funnel i18n keys, and `/funnel` sitemap entry are removed so end users never see developer telemetry dashboards.
+- `site/robots.txt` disallows `/funnel` and `/api/telemetry/`.
+- Developers inspect conversion metrics via `GET /api/telemetry/funnel?range=7d&traffic=external` (with `-H "X-Atelier-Dev: 1"` or `Cookie: ag_dev=1`) or directly in Supabase.

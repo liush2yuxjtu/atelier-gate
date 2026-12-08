@@ -18,6 +18,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import type {
   GarmentPackage,
   HemFinishChoice,
@@ -74,22 +75,22 @@ function AppendedNodeHeader({
    Appended Fixed Bucket #11:
    Direct On-Photo Click Eyedropper + Swatches + Contrast + Surface Luster
 ------------------------------------------------------------------ */
-const COLOR_SWATCHES: Array<{ hex: string; name: string }> = [
-  { hex: "#16151a", name: "暖炭黑" },
-  { hex: "#533d4e", name: "暗紫水洗" },
-  { hex: "#191a1c", name: "深墨黑" },
-  { hex: "#ead7a4", name: "奶油浅黄" },
-  { hex: "#c88d55", name: "蜜糖焦糖" },
-  { hex: "#e5b8c2", name: "浅粉蕾丝" },
-  { hex: "#4a4e54", name: "炭灰针织" },
-  { hex: "#1f5f72", name: "孔雀暗蓝" },
+const COLOR_SWATCHES: Array<{ hex: string; nameKey: MessageKey }> = [
+  { hex: "#16151a", nameKey: "color.swatch.warmCharcoal" },
+  { hex: "#533d4e", nameKey: "color.swatch.washedPlum" },
+  { hex: "#191a1c", nameKey: "color.swatch.deepInk" },
+  { hex: "#ead7a4", nameKey: "color.swatch.butterCream" },
+  { hex: "#c88d55", nameKey: "color.swatch.honeyCaramel" },
+  { hex: "#e5b8c2", nameKey: "color.swatch.blushLace" },
+  { hex: "#4a4e54", nameKey: "color.swatch.charcoalKnit" },
+  { hex: "#1f5f72", nameKey: "color.swatch.deepPeacock" },
 ];
 
-const FINISH_OPTS: Array<{ id: SurfaceFinishChoice; label: string }> = [
-  { id: "matte", label: "哑光" },
-  { id: "soft_sheen", label: "微光" },
-  { id: "glossy_satin", label: "高光" },
-  { id: "washed_vintage", label: "水洗" },
+const FINISH_OPTS: Array<{ id: SurfaceFinishChoice; labelKey: MessageKey }> = [
+  { id: "matte", labelKey: "color.finish.matte" },
+  { id: "soft_sheen", labelKey: "color.finish.soft_sheen" },
+  { id: "glossy_satin", labelKey: "color.finish.glossy_satin" },
+  { id: "washed_vintage", labelKey: "color.finish.washed_vintage" },
 ];
 
 function hexToRgbLabel(hex: string): string {
@@ -107,8 +108,12 @@ export function ColorSamplingNode({
   dragHandleProps,
   onConfirm,
 }: NodeCommonProps) {
+  const { t, displayColorName } = useI18n();
   const hex = garment.baseColorHex || "#16151a";
-  const name = garment.baseColorName || "暖炭黑";
+  const name = displayColorName(
+    garment.baseColorName,
+    "color.swatch.warmCharcoal",
+  );
   const finish = garment.surfaceFinish ?? "matte";
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [pickPoint, setPickPoint] = useState<{ x: number; y: number } | null>(
@@ -154,10 +159,10 @@ export function ColorSamplingNode({
       onConfirm(
         {
           baseColorHex: sampledHex,
-          baseColorName: "图上吸管采样",
+          baseColorName: t("project.eyedropperColor"),
           colorConfirmed: true,
         },
-        `图上吸管取色 ${sampledHex.toUpperCase()}`,
+        t("color.triggerEyedropper", { hex: sampledHex.toUpperCase() }),
       );
     } catch {
       // Fallback safely if tainted
@@ -167,7 +172,7 @@ export function ColorSamplingNode({
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <AppendedNodeHeader
-        title="基准取色"
+        title={t("card.color_sampling")}
         probability={probability}
         icon={<Pipette className="size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
         dragHandleProps={dragHandleProps}
@@ -178,7 +183,7 @@ export function ColorSamplingNode({
         <div
           role="button"
           tabIndex={0}
-          aria-label="在成衣图上点击吸管取色"
+          aria-label={t("color.eyedropperAria")}
           onClick={handleEyedropperClick}
           className="group relative aspect-[4/3] w-full cursor-crosshair overflow-hidden bg-[var(--surface-subtle)]"
         >
@@ -186,13 +191,13 @@ export function ColorSamplingNode({
             ref={imgRef}
             src={garment.frontImage}
             crossOrigin="anonymous"
-            alt="图上吸管取色"
+            alt={t("color.eyedropperAlt")}
             className="h-full w-full object-cover object-top"
             draggable={false}
           />
           <span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)]/90 px-2.5 py-1 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
             <Pipette className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-            <span>点图吸色</span>
+            <span>{t("color.eyedropperBadge")}</span>
           </span>
           {pickPoint ? (
             <span
@@ -213,15 +218,15 @@ export function ColorSamplingNode({
             <input
               type="color"
               value={hex}
-              aria-label="主色取色器"
+              aria-label={t("color.primaryPickerAria")}
               onChange={(e) =>
                 onConfirm(
                   {
                     baseColorHex: e.target.value,
-                    baseColorName: "自定义主色",
+                    baseColorName: t("project.customColor"),
                     colorConfirmed: true,
                   },
-                  `主色 ${e.target.value.toUpperCase()}`,
+                  t("color.triggerPrimary", { hex: e.target.value.toUpperCase() }),
                 )
               }
               className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -239,21 +244,21 @@ export function ColorSamplingNode({
 
           {/* Contrast Secondary Color Picker */}
           <label
-            title="撞色/配饰副色"
+            title={t("color.secondaryTitle")}
             className="relative flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 atelier-sm font-medium text-[var(--ink)]"
           >
             <input
               type="color"
               value={garment.secondaryColorHex || "#ffffff"}
-              aria-label="撞色副色取色器"
+              aria-label={t("color.secondaryPickerAria")}
               onChange={(e) =>
                 onConfirm(
                   {
                     secondaryColorHex: e.target.value,
-                    secondaryColorName: "撞色配边",
+                    secondaryColorName: t("project.contrastTrimColor"),
                     colorConfirmed: true,
                   },
-                  `副色 ${e.target.value.toUpperCase()}`,
+                  t("color.triggerSecondary", { hex: e.target.value.toUpperCase() }),
                 )
               }
               className="absolute inset-0 size-full cursor-pointer opacity-0"
@@ -264,22 +269,28 @@ export function ColorSamplingNode({
                 backgroundColor: garment.secondaryColorHex || "transparent",
               }}
             />
-            <span>{garment.secondaryColorHex ? "撞色" : "+副色"}</span>
+            <span>
+              {garment.secondaryColorHex
+                ? t("color.contrastActive")
+                : t("color.addContrast")}
+            </span>
           </label>
         </div>
 
         {/* Surface Luster */}
         <SegmentedControl
           value={finish}
-          onValueChange={(value) =>
+          onValueChange={(value) => {
+            if (!value) return;
+            const opt = FINISH_OPTS.find((f) => f.id === value);
             onConfirm(
               {
                 surfaceFinish: value as SurfaceFinishChoice,
                 colorConfirmed: true,
               },
-              `表面光泽设为${FINISH_OPTS.find((f) => f.id === value)?.label ?? value}`,
-            )
-          }
+              t("color.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
+            );
+          }}
           className="ui-segmented w-full justify-between"
         >
           <SegmentedControlIndicator className="ui-segmented-indicator" />
@@ -289,7 +300,7 @@ export function ColorSamplingNode({
               value={opt.id}
               className="ui-segmented-item flex-1 text-center"
             >
-              {opt.label}
+              {t(opt.labelKey)}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
@@ -297,6 +308,7 @@ export function ColorSamplingNode({
         <div className="grid grid-cols-4 gap-1.5">
           {COLOR_SWATCHES.map((sw) => {
             const selected = hex.toLowerCase() === sw.hex.toLowerCase();
+            const swatchLabel = t(sw.nameKey);
             return (
               <button
                 key={sw.hex}
@@ -305,10 +317,10 @@ export function ColorSamplingNode({
                   onConfirm(
                     {
                       baseColorHex: sw.hex,
-                      baseColorName: sw.name,
+                      baseColorName: swatchLabel,
                       colorConfirmed: true,
                     },
-                    `基准色 ${sw.name}`,
+                    t("color.triggerSwatch", { label: swatchLabel }),
                   )
                 }
                 className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border px-1.5 py-1.5 transition-colors duration-150"
@@ -324,7 +336,7 @@ export function ColorSamplingNode({
                   style={{ backgroundColor: sw.hex }}
                 />
                 <span className="truncate atelier-sm font-medium text-[var(--ink)]">
-                  {sw.name}
+                  {swatchLabel}
                 </span>
               </button>
             );
@@ -340,13 +352,13 @@ export function ColorSamplingNode({
                 baseColorName: name,
                 colorConfirmed: true,
               },
-              `锁定基准色 ${name}`,
+              t("color.triggerLock", { label: name }),
             )
           }
           className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
         >
           <Check className="size-3.5" aria-hidden="true" />
-          <span>锁定基准主色</span>
+          <span>{t("color.lockButton")}</span>
         </button>
       </div>
     </div>
@@ -359,36 +371,36 @@ export function ColorSamplingNode({
 ------------------------------------------------------------------ */
 const HEM_OPTIONS: Array<{
   id: HemOcclusionChoice;
-  label: string;
+  labelKey: MessageKey;
   pathD: string;
 }> = [
   {
     id: "visible_level",
-    label: "平齐自然摆",
+    labelKey: "hem.visible_level",
     pathD: "M 54 26 L 146 26 L 152 94 L 48 94 Z",
   },
   {
     id: "visible_curved",
-    label: "微弧前后摆",
+    labelKey: "hem.visible_curved",
     pathD: "M 54 26 L 146 26 L 152 84 Q 100 104 48 84 Z",
   },
   {
     id: "tucked_estimate",
-    label: "遮挡高胯估算",
+    labelKey: "hem.tucked_estimate",
     pathD: "M 54 26 L 146 26 L 150 92 L 50 92 Z",
   },
   {
     id: "split_asymmetric",
-    label: "开衩非对称摆",
+    labelKey: "hem.split_asymmetric",
     pathD: "M 54 26 L 146 26 L 154 98 L 138 78 L 134 94 L 48 86 Z",
   },
 ];
 
-const HEM_FINISHES: Array<{ id: HemFinishChoice; label: string }> = [
-  { id: "twin_needle", label: "双针拷边" },
-  { id: "rib_band", label: "螺纹收口" },
-  { id: "drawcord_hem", label: "抽绳下摆" },
-  { id: "blind_rolled", label: "暗卷边" },
+const HEM_FINISHES: Array<{ id: HemFinishChoice; labelKey: MessageKey }> = [
+  { id: "twin_needle", labelKey: "hem.finish.twin_needle" },
+  { id: "rib_band", labelKey: "hem.finish.rib_band" },
+  { id: "drawcord_hem", labelKey: "hem.finish.drawcord_hem" },
+  { id: "blind_rolled", labelKey: "hem.finish.blind_rolled" },
 ];
 
 export function HemOcclusionNode({
@@ -397,6 +409,7 @@ export function HemOcclusionNode({
   dragHandleProps,
   onConfirm,
 }: NodeCommonProps) {
+  const { t } = useI18n();
   const active =
     HEM_OPTIONS.find((o) => o.id === garment.hemOcclusion) ?? HEM_OPTIONS[0];
   const isTucked = active.id === "tucked_estimate";
@@ -404,7 +417,7 @@ export function HemOcclusionNode({
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <AppendedNodeHeader
-        title="下摆与遮挡"
+        title={t("card.hem_occlusion")}
         probability={probability}
         icon={<Scissors className="size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
         dragHandleProps={dragHandleProps}
@@ -416,7 +429,7 @@ export function HemOcclusionNode({
             width="200"
             height="118"
             viewBox="0 0 200 118"
-            aria-label="下摆形态与遮挡动态示意"
+            aria-label={t("hem.svgAria")}
           >
             <motion.path
               d={active.pathD}
@@ -458,6 +471,7 @@ export function HemOcclusionNode({
         <div className="grid grid-cols-2 gap-2">
           {HEM_OPTIONS.map((opt) => {
             const selected = active.id === opt.id;
+            const label = t(opt.labelKey);
             return (
               <button
                 key={opt.id}
@@ -469,7 +483,7 @@ export function HemOcclusionNode({
                       silhouette: garment.silhouette ?? "skimming",
                       silhouetteConfirmed: true,
                     },
-                    `下摆设为${opt.label}`,
+                    t("hem.triggerOcclusion", { label }),
                   )
                 }
                 className="cursor-pointer rounded-xl border px-3 py-2 text-left atelier-sm font-medium transition-colors duration-150"
@@ -481,7 +495,7 @@ export function HemOcclusionNode({
                   color: "var(--ink)",
                 }}
               >
-                {opt.label}
+                {label}
               </button>
             );
           })}
@@ -489,16 +503,18 @@ export function HemOcclusionNode({
 
         <SegmentedControl
           value={garment.hemFinish ?? "twin_needle"}
-          onValueChange={(value) =>
+          onValueChange={(value) => {
+            if (!value) return;
+            const opt = HEM_FINISHES.find((h) => h.id === value);
             onConfirm(
               {
                 hemFinish: value as HemFinishChoice,
                 silhouette: garment.silhouette ?? "skimming",
                 silhouetteConfirmed: true,
               },
-              `下摆工艺设为${HEM_FINISHES.find((h) => h.id === value)?.label ?? value}`,
-            )
-          }
+              t("hem.triggerFinish", { label: opt ? t(opt.labelKey) : value }),
+            );
+          }}
           className="ui-segmented w-full justify-between"
         >
           <SegmentedControlIndicator className="ui-segmented-indicator" />
@@ -508,7 +524,7 @@ export function HemOcclusionNode({
               value={fin.id}
               className="ui-segmented-item flex-1 text-center"
             >
-              {fin.label}
+              {t(fin.labelKey)}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
@@ -523,14 +539,14 @@ export function HemOcclusionNode({
 ------------------------------------------------------------------ */
 const SPLICING_OPTIONS: Array<{
   id: SurfaceSplicingChoice;
-  shortLabel: string;
+  labelKey: MessageKey;
 }> = [
-  { id: "solid_uniform", shortLabel: "通身纯色" },
-  { id: "sheer_sleeves_opaque_body", shortLabel: "网纱拼袖" },
-  { id: "lace_yoke_trim", shortLabel: "蕾丝拼肩" },
-  { id: "contrast_collar_cuff", shortLabel: "撞色领袖" },
-  { id: "chest_placed_graphic", shortLabel: "胸前单花" },
-  { id: "allover_placed_print", shortLabel: "定位满印" },
+  { id: "solid_uniform", labelKey: "splicing.solid_uniform" },
+  { id: "sheer_sleeves_opaque_body", labelKey: "splicing.sheer_sleeves_opaque_body" },
+  { id: "lace_yoke_trim", labelKey: "splicing.lace_yoke_trim" },
+  { id: "contrast_collar_cuff", labelKey: "splicing.contrast_collar_cuff" },
+  { id: "chest_placed_graphic", labelKey: "splicing.chest_placed_graphic" },
+  { id: "allover_placed_print", labelKey: "splicing.allover_placed_print" },
 ];
 
 export function SurfaceSplicingNode({
@@ -539,6 +555,7 @@ export function SurfaceSplicingNode({
   dragHandleProps,
   onConfirm,
 }: NodeCommonProps) {
+  const { t } = useI18n();
   const mode = garment.surfaceSplicing ?? "solid_uniform";
 
   const sleeveFill =
@@ -555,7 +572,7 @@ export function SurfaceSplicingNode({
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <AppendedNodeHeader
-        title="拼料与印花"
+        title={t("card.surface_splicing")}
         probability={probability}
         icon={<Layers className="size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />}
         dragHandleProps={dragHandleProps}
@@ -567,7 +584,7 @@ export function SurfaceSplicingNode({
             width="200"
             height="118"
             viewBox="0 0 200 118"
-            aria-label="拼料分区与印花动态示意"
+            aria-label={t("splicing.svgAria")}
           >
             <path
               d="M 62 24 L 24 68 L 38 78 L 62 50 Z"
@@ -639,6 +656,7 @@ export function SurfaceSplicingNode({
         <div className="grid grid-cols-3 gap-1.5">
           {SPLICING_OPTIONS.map((opt) => {
             const selected = mode === opt.id;
+            const label = t(opt.labelKey);
             return (
               <button
                 key={opt.id}
@@ -650,7 +668,7 @@ export function SurfaceSplicingNode({
                       fabric: garment.fabric ?? "jersey",
                       fabricConfirmed: true,
                     },
-                    `拼料设为${opt.shortLabel}`,
+                    t("splicing.triggerMode", { label }),
                   )
                 }
                 className="cursor-pointer rounded-xl border px-2 py-2 atelier-sm font-medium transition-colors duration-150"
@@ -660,7 +678,7 @@ export function SurfaceSplicingNode({
                   color: selected ? "#ffffff" : "var(--ink)",
                 }}
               >
-                {opt.shortLabel}
+                {label}
               </button>
             );
           })}
@@ -678,20 +696,20 @@ export function SurfaceSplicingNode({
                 fabric: garment.fabric ?? "lace_mesh",
                 fabricConfirmed: true,
               },
-              "调整透视程度",
+              t("splicing.triggerSheer"),
             )
           }
           className="ui-slider"
         >
           <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-            <span>拼料透视度</span>
+            <span>{t("splicing.sheerLabel")}</span>
             <span>{garment.sheerOpacity ?? 0}%</span>
           </div>
           <SliderControl className="ui-slider-control">
             <SliderTrack className="ui-slider-track">
               <SliderIndicator className="ui-slider-indicator" />
             </SliderTrack>
-            <SliderThumb aria-label="拼料透视度" className="ui-slider-thumb" />
+            <SliderThumb aria-label={t("splicing.sheerAria")} className="ui-slider-thumb" />
           </SliderControl>
         </Slider>
 
@@ -704,13 +722,13 @@ export function SurfaceSplicingNode({
                 fabric: garment.fabric ?? "jersey",
                 fabricConfirmed: true,
               },
-              "确认拼料分区",
+              t("splicing.triggerConfirm"),
             )
           }
           className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
         >
           <Check className="size-3.5" aria-hidden="true" />
-          <span>确认拼料分区</span>
+          <span>{t("splicing.confirmButton")}</span>
         </button>
       </div>
     </div>

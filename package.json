@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "verify:tla": "node scripts/verify_tla.mjs",
     "verify:machines": "node scripts/verify_machines.mjs",
-    "verify": "npm run typecheck && npm run verify:machines && npm run verify:tla && npm run build"
+    "verify:i18n": "node scripts/verify-i18n.mjs",
+    "verify": "npm run typecheck && npm run verify:machines && npm run verify:tla && npm run build && npm run verify:i18n"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -215,9 +215,41 @@ test("handlers validate methods, body size, content types, and an unconfigured e
   const res = await call(funnel, { method: "GET", url: "/api/telemetry/funnel?range=all&preset=ivory-corset" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["cache-control"], "no-store");
+  assert.equal(res.headers["x-robots-tag"], "noindex, nofollow");
   assert.equal(res.data.meta.range, "all");
   assert.equal(res.data.meta.preset, "ivory-corset");
   assert.equal(res.data.meta.storageMode, "unconfigured");
+
+  const publicBrowser = await call(funnel, {
+    method: "GET",
+    url: "/api/telemetry/funnel?range=7d",
+    headers: {
+      host: "atelier-gate.vercel.app",
+      "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/152.0.0.0 Safari/537.36",
+    },
+  });
+  assert.equal(publicBrowser.statusCode, 404);
+  assert.equal(publicBrowser.headers["x-robots-tag"], "noindex, nofollow");
+
+  const publicCrawler = await call(funnel, {
+    method: "GET",
+    url: "/api/telemetry/funnel?range=7d",
+    headers: {
+      host: "atelier-gate.vercel.app",
+      "user-agent": "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.8127.0 Safari/537.36",
+    },
+  });
+  assert.equal(publicCrawler.statusCode, 404);
+
+  for (const headers of [
+    { host: "atelier-gate.vercel.app", "x-atelier-dev": "1", "user-agent": "Mozilla/5.0 Chrome/152.0.0.0" },
+    { host: "atelier-gate.vercel.app", cookie: "ag_dev=1", "user-agent": "Mozilla/5.0 Chrome/152.0.0.0" },
+    { host: "atelier-gate.vercel.app", "user-agent": "curl/8.7.1" },
+    { host: "127.0.0.1:3178", "user-agent": "Mozilla/5.0 Chrome/152.0.0.0" },
+  ]) {
+    const devAllowed = await call(funnel, { method: "GET", url: "/api/telemetry/funnel?range=7d", headers });
+    assert.equal(devAllowed.statusCode, 200);
+  }
   assert.equal(await recordServerTelemetry({ eventName: "eval_completed" }), false);
 });
 

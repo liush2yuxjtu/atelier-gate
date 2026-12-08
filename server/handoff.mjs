@@ -274,6 +274,191 @@ const PLAIN_MAP = {
   },
 };
 
+const PLAIN_MAP_EN = {
+  scopeTarget: {
+    top_only: "Top garment only (strictly exclude trousers, skirts, and lower garments)",
+    dress_only: "One-piece dress only (exclude outerwear and accessories)",
+    full_set: "Full coordinated upper and lower set",
+    bottom_only: "Lower garment only (exclude upper-body tops)",
+  },
+  surfaceFinish: {
+    matte: "Matte",
+    soft_sheen: "Soft sheen",
+    glossy_satin: "Glossy satin",
+    washed_vintage: "Washed vintage",
+  },
+  silhouette: {
+    bodycon: "Bodycon close-fitted",
+    skimming: "Skimming semi-fitted",
+    draped: "Fluid draped",
+    architectural: "Structured architectural",
+  },
+  length: {
+    crop: "Cropped (waist-above)",
+    waist: "Waist length",
+    hip: "Hip length",
+    tunic: "Tunic length (mid-thigh)",
+    mini: "Mini length",
+    midi: "Midi length (below knee)",
+    maxi: "Maxi length (floor-skimming)",
+    high_slit: "Maxi length with high leg slit",
+  },
+  hemOcclusion: {
+    visible_level: "Fully visible level straight hem",
+    visible_curved: "Fully visible softly curved hem",
+    tucked_estimate:
+      "Hem tucked behind trousers/skirt in reference; model as clean hip-level straight hem (exclude lower garment)",
+    split_asymmetric: "Side-split or high-low asymmetric hem",
+  },
+  hemFinish: {
+    twin_needle: "Twin-needle coverstitch hem",
+    rib_band: "Rib-knit hem band",
+    drawcord_hem: "Adjustable drawcord hem",
+    blind_rolled: "Blind rolled hem",
+  },
+  fabric: {
+    satin: "Liquid silk satin",
+    jersey: "Stretch jersey knit",
+    rib_knit: "Ribbed knit",
+    twill: "Structured woven twill",
+    poplin: "Crisp cotton poplin",
+    denim: "Woven denim",
+    lace_mesh: "Stretch lace and sheer mesh",
+    chiffon: "Lightweight sheer chiffon",
+    heavy_knit: "Heavy sweater rib knit",
+    french_terry: "French terry fleece",
+  },
+  surfaceSplicing: {
+    solid_uniform: "Solid uniform single-fabric construction, no prints or splicing",
+    sheer_sleeves_opaque_body: "Sheer mesh sleeves/yoke spliced onto opaque bodice",
+    lace_yoke_trim: "Lace trim spliced along upper chest, back yoke, and cuffs",
+    contrast_collar_cuff: "Contrast collar and cuff trim",
+    chest_placed_graphic: "Placed front-chest graphic motif",
+    allover_placed_print: "All-over repeat print, stripe, or plaid",
+  },
+  lining: {
+    full_lined: "Fully lined opaque interior",
+    half_lined: "Half-lined bodice with light lower drape",
+    unlined_sheer: "Single-layer unlined construction",
+  },
+  neckline: {
+    crew: "Classic crew neckline",
+    v_neck: "V-neckline",
+    boat: "Boat neckline",
+    square: "Soft square neckline",
+    sweetheart: "Sweetheart neckline",
+    stand_collar: "Stand / mock collar",
+    polo_collar: "Turn-down polo collar",
+    halter: "Halter neckline",
+    criss_cross: "Criss-cross wrapped neckline",
+    cowl_off: "Draped cowl / off-shoulder neckline",
+  },
+  sleeveStyle: {
+    sleeveless: "Sleeveless",
+    cap_sleeve: "Cap sleeve",
+    short_cap: "Short sleeve",
+    three_quarter: "Three-quarter sleeve",
+    wrist_long: "Full wrist-length sleeve",
+  },
+  sleeveCut: {
+    set_in: "Set-in fitted shoulder",
+    drop_shoulder: "Relaxed drop-shoulder",
+    raglan: "Raglan sleeve",
+    bishop_puff: "Bishop / puff sleeve",
+    bell_flare: "Bell flare sleeve",
+    dolman: "Dolman batwing sleeve",
+  },
+  cuffFinish: {
+    straight_hem: "Clean straight cuff hem",
+    rib_cuff: "Rib-knit cuff",
+    elastic_gather: "Elasticated gathered cuff",
+    button_cuff: "Buttoned shirt cuff",
+    slit_thumbhole: "Slit / thumbhole cuff",
+  },
+  strapStyle: {
+    spaghetti: "Spaghetti shoulder straps",
+    halter_tie: "Halter back-neck tie straps",
+    off_shoulder: "Off-shoulder grip anchor band",
+    strapless_grip: "Strapless sculpted non-slip upper edge",
+  },
+  closure: {
+    pull_on: "High-stretch pull-on entry (no exposed zipper or buttons)",
+    invisible_zip: "Center-back invisible zipper",
+    side_zip: "Left side-seam invisible zipper",
+    front_half_zip: "Center-front half-zip placket",
+    front_full_zip: "Full center-front zipper placket",
+    button_placket: "Front button placket",
+    lace_up: "Corset eyelet lace-up back",
+    open_tie: "Open tie-back / concealed hook",
+  },
+  closureLocation: {
+    none: "No opening",
+    center_front: "Center front",
+    center_back: "Center back",
+    left_side: "Left side seam",
+  },
+  hardwareFinish: {
+    none: "No metal hardware",
+    dyed_to_match: "Dyed-to-match concealed hardware",
+    silver_metal: "Polished silver metal",
+    matte_black: "Matte black metal",
+    antique_brass: "Antique brass / light gold",
+  },
+  edgeFinish: {
+    clean_faced: "Clean concealed faced edge (no topstitch)",
+    rib_binding: "Rib-knit neck binding",
+    lace_trim: "Scalloped lace edge trim",
+    lettuce_ruffle: "Lettuce-edge / ruffled trim",
+    ruched: "Gathered ruching and soft folded edge",
+    boned_seam: "Structured boning seam channels",
+    piping_bound: "Piped edge binding",
+    raw_fringe: "Raw / fringed edge finish",
+  },
+  corsetBoning: {
+    none: "Soft unboned bodice",
+    front_twin: "Twin front boning channels",
+    full_boned: "Full-perimeter corset boning channels",
+    cup_darts: "Sculpted contoured bust cup darts",
+  },
+  ruchingStyle: {
+    smooth: "Smooth flat surface without gathers",
+    side_gather: "Focused side-waist gathered ruching and knot",
+    center_drawstring: "Center-front drawstring gathers",
+    elastic_shirred: "Fine elastic shirred channel gathers",
+    box_pleat: "Box / knife pleats",
+    accordion_pleat: "Accordion pressed pleats",
+  },
+  ruchingZone: {
+    center_bust: "Center bust line",
+    side_waist: "Side waist seams",
+    shoulder_cap: "Shoulder cap / sleeve head",
+    all_over: "Evenly distributed all over",
+  },
+  avatarStandard: {
+    mia_apose: "Standard Womenswear A-Pose (Mia)",
+    cn_165_84a: "CN Womenswear 165/84A",
+    us_4_std: "US Womenswear Size 4",
+  },
+};
+
+const KNOWN_BACK_NOTES_EN = {
+  后中绑带调节: "Adjustable center-back lacing",
+  宽U后领配双环蝴蝶结系带: "Wide U-back neckline with twin bow tie straps",
+  后背对称斜片V领交叠: "Symmetrical diagonal overlapping V-back",
+  大露背挂脖系带: "Open back with halter tie straps",
+  后中隐形拉链: "Center-back invisible zipper",
+  套穿针织后片: "Pull-on knit back panel",
+  已通过视觉签核补齐同款背面图: "Matching back view filled via visual sign-off",
+  已通过视觉签核确认同款背面图: "Matching back view confirmed via visual sign-off",
+};
+
+function normalizeHandoffLocale(locale) {
+  if (!locale || typeof locale !== "string") return "zh-CN";
+  const clean = locale.trim().toLowerCase().replace(/_/g, "-");
+  if (clean === "en" || clean.startsWith("en-")) return "en";
+  return "zh-CN";
+}
+
 function escapeHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -288,96 +473,171 @@ function hexToRgbTuple(hex) {
   return `RGB(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)})`;
 }
 
-export function buildZeroContextSpecs(garment) {
+export function buildZeroContextSpecs(garment, locale = "zh-CN") {
+  const isEn = normalizeHandoffLocale(locale) === "en";
+  const map = isEn ? PLAIN_MAP_EN : PLAIN_MAP;
+
   const pinSummary =
     Array.isArray(garment.pins) && garment.pins.length > 0
       ? garment.pins
-          .map(
-            (p) =>
-              `${p.label}（${p.side === "back" ? "背面" : "正面"} ${Math.round(p.x)}%,${Math.round(p.y)}%）`,
+          .map((p) =>
+            isEn
+              ? `${p.label} (${p.side === "back" ? "Back" : "Front"} ${Math.round(p.x)}%, ${Math.round(p.y)}%)`
+              : `${p.label}（${p.side === "back" ? "背面" : "正面"} ${Math.round(p.x)}%,${Math.round(p.y)}%）`,
           )
           .join(" · ")
       : null;
 
   const secondaryColor = garment.secondaryColorHex
-    ? ` / 撞色副色 ${garment.secondaryColorName || ""} ${garment.secondaryColorHex.toUpperCase()}`
+    ? isEn
+      ? ` / Contrast ${garment.secondaryColorName || ""} ${garment.secondaryColorHex.toUpperCase()}`
+      : ` / 撞色副色 ${garment.secondaryColorName || ""} ${garment.secondaryColorHex.toUpperCase()}`
     : "";
 
   const physicsParts = [];
   if (typeof garment.gsmWeight === "number") physicsParts.push(`${garment.gsmWeight} GSM`);
-  if (typeof garment.drapeLevel === "number") physicsParts.push(`垂坠 ${garment.drapeLevel}/100`);
-  if (typeof garment.stretchLevel === "number") physicsParts.push(`弹力 ${garment.stretchLevel}/100`);
+  if (typeof garment.drapeLevel === "number") {
+    physicsParts.push(isEn ? `Drape ${garment.drapeLevel}/100` : `垂坠 ${garment.drapeLevel}/100`);
+  }
+  if (typeof garment.stretchLevel === "number") {
+    physicsParts.push(isEn ? `Stretch ${garment.stretchLevel}/100` : `弹力 ${garment.stretchLevel}/100`);
+  }
   if (typeof garment.sheerOpacity === "number" && garment.sheerOpacity > 0) {
-    physicsParts.push(`透视度 ${garment.sheerOpacity}%`);
+    physicsParts.push(isEn ? `Sheerness ${garment.sheerOpacity}%` : `透视度 ${garment.sheerOpacity}%`);
   }
 
   const measureParts = [];
   if (typeof garment.garmentLengthCm === "number") {
-    measureParts.push(`衣长 ${garment.garmentLengthCm} cm`);
+    measureParts.push(isEn ? `Length ${garment.garmentLengthCm} cm` : `衣长 ${garment.garmentLengthCm} cm`);
   }
   if (typeof garment.chestEaseCm === "number") {
-    measureParts.push(`胸围松量 +${garment.chestEaseCm} cm`);
+    measureParts.push(isEn ? `Chest ease +${garment.chestEaseCm} cm` : `胸围松量 +${garment.chestEaseCm} cm`);
+  }
+
+  if (isEn) {
+    const resolvedBackNote = garment.backNote
+      ? KNOWN_BACK_NOTES_EN[garment.backNote] || garment.backNote
+      : "Follow back reference photograph.";
+    const exclusions = [
+      resolvedBackNote.endsWith(".") ? resolvedBackNote : `${resolvedBackNote}.`,
+      garment.excludeLowerGarment === false ? "" : "Exclude non-target lower garments.",
+      garment.excludeAccessories === false ? "" : "Exclude model body, hair, shoes, bags, and jewelry.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const rows = [
+      ["Garment", garment.title || "Untitled Garment"],
+      ["Scope", map.scopeTarget[garment.scopeTarget] || "Follow main garment in reference photos"],
+      [
+        "Base Color",
+        `${garment.baseColorName || "Unspecified"} · ${(garment.baseColorHex || "#16151a").toUpperCase()} · ${hexToRgbTuple(garment.baseColorHex)} · ${map.surfaceFinish[garment.surfaceFinish] || "Matte"}${secondaryColor}`,
+      ],
+      ["Silhouette", map.silhouette[garment.silhouette] || garment.silhouette || "Follow reference"],
+      ["Length", map.length[garment.garmentLength] || garment.garmentLength || "Follow reference"],
+      [
+        "Hem & Finish",
+        `${map.hemOcclusion[garment.hemOcclusion] || "Natural hem"} · ${map.hemFinish[garment.hemFinish] || "Twin-needle coverstitch hem"}`,
+      ],
+      [
+        "Fabric",
+        `${map.fabric[garment.fabric] || garment.fabric || "Follow reference"}${physicsParts.length ? ` (${physicsParts.join(" · ")})` : ""}`,
+      ],
+      ["Splicing", map.surfaceSplicing[garment.surfaceSplicing] || "Solid uniform single-fabric construction"],
+      ["Lining", map.lining[garment.lining] || "Follow reference"],
+      [
+        "Neckline & Trim",
+        `${map.neckline[garment.neckline] || garment.neckline || "Follow reference"} · ${map.edgeFinish[garment.edgeFinish] || "Clean concealed faced edge"}`,
+      ],
+      [
+        "Sleeves",
+        `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "Follow reference"} · ${map.sleeveCut[garment.sleeveCut] || "Set-in fitted shoulder"} · ${map.cuffFinish[garment.cuffFinish] || "Clean straight cuff hem"}`,
+      ],
+      [
+        "Straps",
+        garment.sleeveStyle === "sleeveless"
+          ? map.strapStyle[garment.strapStyle] || "Follow reference"
+          : "Naturally supported by sleeves",
+      ],
+      [
+        "Closure",
+        `${map.closure[garment.closure] || garment.closure || "Follow reference"} · ${map.closureLocation[garment.closureLocation] || "Follow reference"} · ${map.hardwareFinish[garment.hardwareFinish] || "Dyed-to-match concealed hardware"}`,
+      ],
+      [
+        "Structure",
+        `${map.corsetBoning[garment.corsetBoning] || "Soft unboned bodice"} · ${map.ruchingStyle[garment.ruchingStyle] || "Smooth flat surface"}${garment.ruchingStyle && garment.ruchingStyle !== "smooth" && garment.ruchingZone ? ` (${map.ruchingZone[garment.ruchingZone] || garment.ruchingZone})` : ""}`,
+      ],
+      [
+        "Pattern",
+        `${garment.sizeBase || "M"} · ${map.avatarStandard[garment.avatarStandard] || "Standard A-Pose"}${measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? ` (DXF attached: ${garment.dxfName})` : ""}`,
+      ],
+      ["Exclusions", exclusions],
+    ];
+    if (pinSummary) {
+      rows.push(["Photo Pins", pinSummary]);
+    }
+    return rows;
   }
 
   const rows = [
     ["款名 / Garment", garment.title || "Untitled Garment"],
     [
       "目标范围 / Scope",
-      PLAIN_MAP.scopeTarget[garment.scopeTarget] || "按参考图主款执行",
+      map.scopeTarget[garment.scopeTarget] || "按参考图主款执行",
     ],
     [
       "基准主色与光泽 / Base Color",
-      `${garment.baseColorName || "未指定"} · ${(garment.baseColorHex || "#16151a").toUpperCase()} · ${hexToRgbTuple(garment.baseColorHex)} · ${PLAIN_MAP.surfaceFinish[garment.surfaceFinish] || "哑光雾面"}${secondaryColor}`,
+      `${garment.baseColorName || "未指定"} · ${(garment.baseColorHex || "#16151a").toUpperCase()} · ${hexToRgbTuple(garment.baseColorHex)} · ${map.surfaceFinish[garment.surfaceFinish] || "哑光雾面"}${secondaryColor}`,
     ],
     [
       "廓形与松紧 / Silhouette",
-      PLAIN_MAP.silhouette[garment.silhouette] || garment.silhouette || "按参考图",
+      map.silhouette[garment.silhouette] || garment.silhouette || "按参考图",
     ],
     [
       "衣长与裙长 / Length",
-      PLAIN_MAP.length[garment.garmentLength] || garment.garmentLength || "按参考图",
+      map.length[garment.garmentLength] || garment.garmentLength || "按参考图",
     ],
     [
       "下摆与工艺 / Hem & Finish",
-      `${PLAIN_MAP.hemOcclusion[garment.hemOcclusion] || "自然下摆"} · ${PLAIN_MAP.hemFinish[garment.hemFinish] || "双针平拷"}`,
+      `${map.hemOcclusion[garment.hemOcclusion] || "自然下摆"} · ${map.hemFinish[garment.hemFinish] || "双针平拷"}`,
     ],
     [
       "主面料与物理参数 / Fabric",
-      `${PLAIN_MAP.fabric[garment.fabric] || garment.fabric || "按参考图"}${physicsParts.length ? `（${physicsParts.join(" · ")}）` : ""}`,
+      `${map.fabric[garment.fabric] || garment.fabric || "按参考图"}${physicsParts.length ? `（${physicsParts.join(" · ")}）` : ""}`,
     ],
     [
       "拼料与印花分区 / Splicing",
-      PLAIN_MAP.surfaceSplicing[garment.surfaceSplicing] || "通身同料纯色",
+      map.surfaceSplicing[garment.surfaceSplicing] || "通身同料纯色",
     ],
     [
       "里衬与透度 / Lining",
-      PLAIN_MAP.lining[garment.lining] || "按参考图",
+      map.lining[garment.lining] || "按参考图",
     ],
     [
       "领型与边饰 / Neckline & Trim",
-      `${PLAIN_MAP.neckline[garment.neckline] || garment.neckline || "按参考图"} · ${PLAIN_MAP.edgeFinish[garment.edgeFinish] || "净面暗包边"}`,
+      `${map.neckline[garment.neckline] || garment.neckline || "按参考图"} · ${map.edgeFinish[garment.edgeFinish] || "净面暗包边"}`,
     ],
     [
       "袖型、肩线与袖口 / Sleeves",
-      `${PLAIN_MAP.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "按参考图"} · ${PLAIN_MAP.sleeveCut[garment.sleeveCut] || "正肩合体"} · ${PLAIN_MAP.cuffFinish[garment.cuffFinish] || "直筒净口"}`,
+      `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "按参考图"} · ${map.sleeveCut[garment.sleeveCut] || "正肩合体"} · ${map.cuffFinish[garment.cuffFinish] || "直筒净口"}`,
     ],
     [
       "肩带与支撑 / Straps",
       garment.sleeveStyle === "sleeveless"
-        ? PLAIN_MAP.strapStyle[garment.strapStyle] || "按参考图"
+        ? map.strapStyle[garment.strapStyle] || "按参考图"
         : "随袖身自然承托",
     ],
     [
       "穿脱、位置与五金 / Closure",
-      `${PLAIN_MAP.closure[garment.closure] || garment.closure || "按参考图"} · ${PLAIN_MAP.closureLocation[garment.closureLocation] || "按图"} · ${PLAIN_MAP.hardwareFinish[garment.hardwareFinish] || "同色隐形"}`,
+      `${map.closure[garment.closure] || garment.closure || "按参考图"} · ${map.closureLocation[garment.closureLocation] || "按图"} · ${map.hardwareFinish[garment.hardwareFinish] || "同色隐形"}`,
     ],
     [
       "内部结构与褶皱 / Structure",
-      `${PLAIN_MAP.corsetBoning[garment.corsetBoning] || "无鱼骨"} · ${PLAIN_MAP.ruchingStyle[garment.ruchingStyle] || "平滑"}${garment.ruchingStyle && garment.ruchingStyle !== "smooth" && garment.ruchingZone ? `（${PLAIN_MAP.ruchingZone[garment.ruchingZone] || garment.ruchingZone}）` : ""}`,
+      `${map.corsetBoning[garment.corsetBoning] || "无鱼骨"} · ${map.ruchingStyle[garment.ruchingStyle] || "平滑"}${garment.ruchingStyle && garment.ruchingStyle !== "smooth" && garment.ruchingZone ? `（${map.ruchingZone[garment.ruchingZone] || garment.ruchingZone}）` : ""}`,
     ],
     [
       "基码人台与纸样 / Pattern",
-      `${garment.sizeBase || "M"} · ${PLAIN_MAP.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? `（附 DXF：${garment.dxfName}）` : ""}`,
+      `${garment.sizeBase || "M"} · ${map.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? `（附 DXF：${garment.dxfName}）` : ""}`,
     ],
     [
       "背面与搭配剥离 / Exclusions",
@@ -396,8 +656,51 @@ export function buildWorkerBriefMarkdown({
   imageEntries,
   evaluation,
   createdAt,
+  locale = "zh-CN",
 }) {
-  const specs = buildZeroContextSpecs(garment);
+  const isEn = normalizeHandoffLocale(locale) === "en";
+  const specs = buildZeroContextSpecs(garment, locale);
+
+  if (!isEn) {
+    const lines = [
+      `# 零上下文成衣交付说明 · ${garment.title || "Garment"}`,
+      "",
+      `- **交付包编号 (Pack ID)**：\`${packId}\``,
+      `- **导出时间**：${new Date(createdAt).toISOString()}`,
+      `- **随包原图**：\`images/\` 内共 ${imageEntries.length} 张自包含图片`,
+      `- **人工视觉签核**：${garment.humanApproved ? "已签核 (APPROVED)" : "仅参考图 (REFERENCE_ONLY)"}`,
+      evaluation
+        ? `- **多模态门禁核验**：${evaluation.model}（已查验 ${evaluation.visionAttachedCount ?? 0} 张图像，综合就绪度 overallReady=${Math.round((evaluation.overallReady ?? 0) * 100)}%）`
+        : "- **多模态门禁核验**：未记录",
+      "",
+      "## 1. 随包图像清单（制版前请先通览全部图片）",
+      "",
+      "| # | 文件路径 | 角色 | 说明 | SHA-256 (前 12 位) |",
+      "|---:|---|---|---|---|",
+      ...imageEntries.map(
+        (img, idx) =>
+          `| ${idx + 1} | \`${img.path}\` | \`${img.role}\` | ${img.label} | \`${img.sha256.slice(0, 12)}\` |`,
+      ),
+      "",
+      "## 2. 通俗版成衣结构施工规格",
+      "",
+      "本交付包零聊天上下文依赖，不含任何内部 UI 预设代号。请直接按以下已确认参考图与施工规则制版：",
+      "",
+      "| 规格项 | 已确认施工规则 |",
+      "|---|---|",
+      ...specs.map(([k, v]) => `| ${k} | ${v} |`),
+      "",
+      "## 3. 版师与建模执行护栏",
+      "",
+      "1. 仅建模 `images/01_reference_front.*` 与 `images/02_reference_back.*` 中的目标主款成衣。",
+      "2. 严格排除非本款搭配单品（裤装、半裙、腰带、鞋包、首饰、头发与背景）。",
+      "3. 如包内附带人工签核效果图（`images/04_visual_*`），请以其成衣廓形与关键部位比例作为最终人工定版基准。",
+      "4. 严格匹配上述已确认基准色 Hex 与 RGB，排除参考图高光与投影色偏。",
+      "",
+    ];
+    return lines.join("\n");
+  }
+
   const lines = [
     `# Zero-Context Garment Handoff Brief · ${garment.title || "Garment"}`,
     "",
@@ -430,7 +733,7 @@ export function buildWorkerBriefMarkdown({
     "",
     "1. Model ONLY the target garment shown in `images/01_reference_front.*` and `images/02_reference_back.*`.",
     "2. Exclude separate styling items (trousers, skirts, belts, shoes, jewelry, hair, backdrop).",
-    "3. If an approved visual sign-off render (`images/04_approved_*`) is present, treat its construction silhouette and key-part proportions as the final human-approved target.",
+    "3. If an approved visual sign-off render (`images/04_visual_*`) is present, treat its construction silhouette and key-part proportions as the final human-approved target.",
     "4. Match the confirmed base color hex and RGB values above, excluding photo highlights and cast shadows.",
     "",
   ];
@@ -445,14 +748,46 @@ export function buildOfflineGalleryHtml({
   evaluation,
   zipDownloadHref,
   createdAt,
+  locale = "zh-CN",
 }) {
-  const specs = buildZeroContextSpecs(garment);
+  const resolvedLocale = normalizeHandoffLocale(locale);
+  const isEn = resolvedLocale === "en";
+  const specs = buildZeroContextSpecs(garment, resolvedLocale);
+
+  const ui = isEn
+    ? {
+        htmlLang: "en",
+        docTitle: `Handoff Gallery · ${garment.title || "Garment"}`,
+        clickFull: "Click to view full size",
+        downloadZip: "Download Pack (.zip)",
+        copyBrief: "Copy Brief",
+        copied: "Copied",
+        imageCount: `${imageEntries.length} ${imageEntries.length === 1 ? "image" : "images"}`,
+        approvalStatus: garment.humanApproved ? "Approved" : "Reference Pack",
+        dateStr: new Date(createdAt).toLocaleDateString("en-US"),
+        galleryAria: "Handoff garment gallery",
+        specsHeading: "Specification Sheet",
+      }
+    : {
+        htmlLang: "zh-CN",
+        docTitle: `交付图库 · ${garment.title || "Garment"}`,
+        clickFull: "点击查看大图",
+        downloadZip: "下载交付包 (.zip)",
+        copyBrief: "复制 Brief",
+        copied: "已复制",
+        imageCount: `${imageEntries.length} 张原图`,
+        approvalStatus: garment.humanApproved ? "已签核" : "参考图包",
+        dateStr: new Date(createdAt).toLocaleDateString("zh-CN"),
+        galleryAria: "交付成衣图库",
+        specsHeading: "规格清单",
+      };
+
   const cardsHtml = imageEntries
     .map((img, idx) => {
       const dataUrl = `data:${img.mime};base64,${img.buffer.toString("base64")}`;
       return `
       <figure class="card">
-        <a href="${dataUrl}" target="_blank" rel="noreferrer" class="stage" title="点击查看大图">
+        <a href="${dataUrl}" target="_blank" rel="noreferrer" class="stage" title="${escapeHtml(ui.clickFull)}">
           <img src="${dataUrl}" alt="${escapeHtml(img.label)}" />
         </a>
         <figcaption class="caption">
@@ -474,15 +809,15 @@ export function buildOfflineGalleryHtml({
     .join("\n");
 
   const downloadBtnHtml = zipDownloadHref
-    ? `<a class="btn-primary" href="${escapeHtml(zipDownloadHref)}" download>下载交付包 (.zip)</a>`
+    ? `<a class="btn-primary" href="${escapeHtml(zipDownloadHref)}" download>${escapeHtml(ui.downloadZip)}</a>`
     : "";
 
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="${ui.htmlLang}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>交付图库 · ${escapeHtml(garment.title || "Garment")}</title>
+<title>${escapeHtml(ui.docTitle)}</title>
 <style>
   :root {
     --bg: #f5f4f0;
@@ -635,20 +970,20 @@ export function buildOfflineGalleryHtml({
     <header>
       <div>
         <h1>${escapeHtml(garment.title || "Garment")}</h1>
-        <p class="sub">${escapeHtml(packId)} · ${imageEntries.length} 张原图 · ${garment.humanApproved ? "已签核" : "参考图包"} · ${escapeHtml(new Date(createdAt).toLocaleDateString("zh-CN"))}${evaluation?.model ? ` · ${escapeHtml(evaluation.model)}` : ""}</p>
+        <p class="sub">${escapeHtml(packId)} · ${escapeHtml(ui.imageCount)} · ${escapeHtml(ui.approvalStatus)} · ${escapeHtml(ui.dateStr)}${evaluation?.model ? ` · ${escapeHtml(evaluation.model)}` : ""}</p>
       </div>
       <div class="actions">
         ${downloadBtnHtml}
-        <button class="btn-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('brief-md').textContent); this.textContent='已复制';">复制 Brief</button>
+        <button class="btn-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('brief-md').textContent); this.textContent='${escapeHtml(ui.copied)}';">${escapeHtml(ui.copyBrief)}</button>
       </div>
     </header>
 
-    <section class="grid" aria-label="交付成衣图库">
+    <section class="grid" aria-label="${escapeHtml(ui.galleryAria)}">
       ${cardsHtml}
     </section>
 
     <section class="panel">
-      <h2>规格清单</h2>
+      <h2>${escapeHtml(ui.specsHeading)}</h2>
       <dl class="spec-grid">
         ${specItemsHtml}
       </dl>

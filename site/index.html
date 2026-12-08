@@ -43,16 +43,34 @@
   <body>
     <header class="site-header" id="site-header">
       <div class="header-inner">
-        <a class="brand-wordmark" href="/" aria-label="Atelier Gate home">
+        <a
+          class="brand-wordmark"
+          href="/"
+          aria-label="Atelier Gate home"
+          data-i18n-attr="aria-label:brand.homeAria"
+        >
           <span class="brand-mark" aria-hidden="true"></span>
           <span>Atelier Gate</span>
         </a>
-        <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/changelog">Changelog</a>
-          <a href="/compare">Compare</a>
-          <a href="/blog">Blog</a>
-          <a href="/funnel">Funnel</a>
-          <a href="/app" class="nav-launch">Open app</a>
+        <nav
+          class="site-nav"
+          aria-label="Primary navigation"
+          data-i18n-attr="aria-label:nav.primaryAria"
+        >
+          <a href="/changelog" data-i18n="nav.changelog">Changelog</a>
+          <a href="/compare" data-i18n="nav.compare">Compare</a>
+          <a href="/blog" data-i18n="nav.blog">Blog</a>
+          <a href="/app" class="nav-launch" data-i18n="nav.openApp">Open app</a>
+          <button
+            type="button"
+            class="lang-switch"
+            data-lang-toggle="true"
+            aria-label="Switch language to Simplified Chinese"
+          >
+            <span data-lang-opt="en" class="is-active">EN</span>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <span data-lang-opt="zh-CN">中文</span>
+          </button>
         </nav>
       </div>
     </header>
@@ -60,11 +78,13 @@
     <main id="top">
       <section class="hero-band hero-band-minimal">
         <div class="hero-copy hero-copy-minimal">
-          <h1>Verify garments before drafting.</h1>
-          <p class="hero-sub">Eight visual gates. Zero typing. Ready to draft.</p>
+          <h1 data-i18n="home.heroTitle">Verify garments before drafting.</h1>
+          <p class="hero-sub" data-i18n="home.heroSub">
+            Eight visual gates. Zero typing. Ready to draft.
+          </p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="/app">
-              Open live workspace
+              <span data-i18n="home.openWorkspace">Open live workspace</span>
               <svg
                 width="16"
                 height="16"
@@ -99,37 +119,42 @@
 
       <section class="visual-band">
         <div class="visual-container">
-          <h2 class="visual-title">From photo to pattern.</h2>
+          <h2 class="visual-title" data-i18n="home.fromPhotoTitle">
+            From photo to pattern.
+          </h2>
           <div class="triptych-grid">
             <figure class="triptych-item">
               <div class="triptych-frame">
                 <img
                   src="/samples/clo-sya0942/front.jpg"
                   alt="Garment front reference photo"
+                  data-i18n-attr="alt:home.frontAlt"
                   loading="lazy"
                 />
               </div>
-              <figcaption>Front photo</figcaption>
+              <figcaption data-i18n="home.frontCaption">Front photo</figcaption>
             </figure>
             <figure class="triptych-item">
               <div class="triptych-frame">
                 <img
                   src="/samples/clo-sya0942/back.jpg"
                   alt="Garment back reference photo"
+                  data-i18n-attr="alt:home.backAlt"
                   loading="lazy"
                 />
               </div>
-              <figcaption>Back photo</figcaption>
+              <figcaption data-i18n="home.backCaption">Back photo</figcaption>
             </figure>
             <figure class="triptych-item">
               <div class="triptych-frame triptych-frame-pattern">
                 <img
                   src="/samples/clo-sya0942/pattern_2d.png"
                   alt="2D DXF garment pattern pieces"
+                  data-i18n-attr="alt:home.patternAlt"
                   loading="lazy"
                 />
               </div>
-              <figcaption>2D DXF pattern</figcaption>
+              <figcaption data-i18n="home.patternCaption">2D DXF pattern</figcaption>
             </figure>
           </div>
         </div>
@@ -137,11 +162,14 @@
 
       <section class="visual-band visual-band-tinted">
         <div class="visual-container">
-          <h2 class="visual-title">Click every detail on canvas.</h2>
+          <h2 class="visual-title" data-i18n="home.clickDetailTitle">
+            Click every detail on canvas.
+          </h2>
           <figure class="big-shot">
             <img
               src="/posters/showcase-canvas.jpg"
               alt="Atelier Gate infinite canvas with visual swatch, neckline, sleeve, closure, and DXF cards"
+              data-i18n-attr="alt:home.canvasAlt"
               width="1440"
               height="810"
               loading="lazy"
@@ -152,11 +180,14 @@
 
       <section class="visual-band">
         <div class="visual-container">
-          <h2 class="visual-title">Export one zero-context pack.</h2>
+          <h2 class="visual-title" data-i18n="home.exportTitle">
+            Export one zero-context pack.
+          </h2>
           <figure class="big-shot">
             <img
               src="/posters/showcase-handoff.jpg"
               alt="Self-contained offline visual handoff gallery with ZIP export"
+              data-i18n-attr="alt:home.handoffAlt"
               width="1440"
               height="810"
               loading="lazy"
@@ -167,9 +198,9 @@
 
       <section class="closing-band closing-band-minimal">
         <div class="container closing-inner">
-          <h2>Open the canvas.</h2>
+          <h2 data-i18n="home.closingTitle">Open the canvas.</h2>
           <a class="btn-primary btn-on-dark" href="/app">
-            Launch Atelier Gate
+            <span data-i18n="home.closingCta">Launch Atelier Gate</span>
             <svg
               width="16"
               height="16"
@@ -194,16 +225,19 @@
       <div class="container footer-inner">
         <span class="footer-brand">Atelier Gate</span>
         <div class="footer-links">
-          <a class="footer-link" href="/app">Workspace</a>
-          <a class="footer-link" href="/changelog">Changelog</a>
-          <a class="footer-link" href="/compare">Compare</a>
-          <a class="footer-link" href="/blog">Blog</a>
-          <a class="footer-link" href="/funnel">Funnel</a>
+          <a class="footer-link" href="/app" data-i18n="footer.workspace">Workspace</a>
+          <a class="footer-link" href="/changelog" data-i18n="footer.changelog">Changelog</a>
+          <a class="footer-link" href="/compare" data-i18n="footer.compare">Compare</a>
+          <a class="footer-link" href="/blog" data-i18n="footer.blog">Blog</a>
           <a class="footer-link" href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </footer>
 
+    <script type="module">
+      import { initSiteI18n } from "/i18n/core.js";
+      initSiteI18n("home");
+    </script>
     <script type="module" src="/telemetry.js"></script>
     <script>
       const header = document.getElementById("site-header");

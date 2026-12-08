@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /funnel
+Disallow: /api/telemetry/
 
 Sitemap: https://atelier-gate.vercel.app/sitemap.xml

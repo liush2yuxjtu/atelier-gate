@@ -1,6 +1,7 @@
 import { ArrowUp, Paperclip } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import type { ElementKind, EvaluationResponse, FixedPresetKind } from "../../lib/types";
 import { Shimmer, SuggestionAction } from "../ai-elements";
 
@@ -16,25 +17,25 @@ interface TalkDockProps {
   onPickPreset: (preset: FixedPresetKind) => void;
 }
 
-const CONTEXT_SUGGESTIONS: Record<
+const CONTEXT_SUGGESTION_KEYS: Record<
   Exclude<ElementKind, "source_board">,
-  string[]
+  [MessageKey, MessageKey]
 > = {
-  view_pair: ["补齐同款背面图", "背面做露背系带"],
-  color_sampling: ["锁定暗紫水洗主色", "剔除高光按中位取色"],
-  silhouette_stage: ["贴身塑形廓形", "垂坠流动感"],
-  hem_occlusion: ["下摆被裤腰遮挡按高胯估算", "前后微弧下摆"],
-  sleeve_armhole: ["贴腕长袖加抬臂余量", "改无袖款式"],
-  strap_shoulder: ["一字露肩加防滑锚点", "挂脖系带固定"],
-  fabric_drape: ["液态真丝缎面料", "高弹力平纹针织"],
-  surface_splicing: ["袖子做透视网纱拼接", "通身纯色无印花"],
-  closure_studio: ["后中隐形拉链", "后背束身绑带"],
-  landmark_pins: ["柔方领配蕾丝边", "船领加抽褶结饰"],
-  corset_shaping: ["全周鱼骨收腰", "立体胸杯省道"],
-  ruching_pleats: ["腰侧细密抽褶", "风琴压褶下摆"],
-  dxf_frame: ["基码锁定 M / US 10", "基码用 US 0"],
-  image_approval: ["生成整体定版签核图", "生成领口肩带特写签核图"],
-  ready_seal: ["全部复核一次", "换用挺括斜纹重新核验"],
+  view_pair: ["talk.sugg.view_pair.0", "talk.sugg.view_pair.1"],
+  color_sampling: ["talk.sugg.color_sampling.0", "talk.sugg.color_sampling.1"],
+  silhouette_stage: ["talk.sugg.silhouette_stage.0", "talk.sugg.silhouette_stage.1"],
+  hem_occlusion: ["talk.sugg.hem_occlusion.0", "talk.sugg.hem_occlusion.1"],
+  sleeve_armhole: ["talk.sugg.sleeve_armhole.0", "talk.sugg.sleeve_armhole.1"],
+  strap_shoulder: ["talk.sugg.strap_shoulder.0", "talk.sugg.strap_shoulder.1"],
+  fabric_drape: ["talk.sugg.fabric_drape.0", "talk.sugg.fabric_drape.1"],
+  surface_splicing: ["talk.sugg.surface_splicing.0", "talk.sugg.surface_splicing.1"],
+  closure_studio: ["talk.sugg.closure_studio.0", "talk.sugg.closure_studio.1"],
+  landmark_pins: ["talk.sugg.landmark_pins.0", "talk.sugg.landmark_pins.1"],
+  corset_shaping: ["talk.sugg.corset_shaping.0", "talk.sugg.corset_shaping.1"],
+  ruching_pleats: ["talk.sugg.ruching_pleats.0", "talk.sugg.ruching_pleats.1"],
+  dxf_frame: ["talk.sugg.dxf_frame.0", "talk.sugg.dxf_frame.1"],
+  image_approval: ["talk.sugg.image_approval.0", "talk.sugg.image_approval.1"],
+  ready_seal: ["talk.sugg.ready_seal.0", "talk.sugg.ready_seal.1"],
 };
 
 export function TalkDock({
@@ -48,8 +49,11 @@ export function TalkDock({
   onAttachFile,
   onPickPreset,
 }: TalkDockProps) {
+  const { t } = useI18n();
   const [text, setText] = useState("");
-  const suggestions = CONTEXT_SUGGESTIONS[nextElement] ?? CONTEXT_SUGGESTIONS.view_pair;
+  const suggestionKeys =
+    CONTEXT_SUGGESTION_KEYS[nextElement] ?? CONTEXT_SUGGESTION_KEYS.view_pair;
+  const suggestions = suggestionKeys.map((key) => t(key));
   const showDisambiguation =
     Boolean(evaluation?.uncertainSplit) &&
     (evaluation?.topCandidates?.length ?? 0) >= 2;
@@ -78,7 +82,7 @@ export function TalkDock({
               exit={{ opacity: 0, y: -4 }}
               className="px-3 py-1"
             >
-              <Shimmer>正在调用判定模型...</Shimmer>
+              <Shimmer>{t("talk.callingModel")}</Shimmer>
             </motion.div>
           ) : errorLine ? (
             <motion.div
@@ -109,7 +113,10 @@ export function TalkDock({
                 evaluation.topCandidates.map((cand) => (
                   <SuggestionAction
                     key={cand.preset}
-                    label={`展开 ${presetLabels[cand.preset] ?? cand.preset} (${Math.round(cand.probability * 100)}%)`}
+                    label={t("talk.expandCandidate", {
+                      label: presetLabels[cand.preset] ?? cand.preset,
+                      pct: Math.round(cand.probability * 100),
+                    })}
                     onClick={() => onPickPreset(cand.preset)}
                   />
                 ))
@@ -135,7 +142,7 @@ export function TalkDock({
       >
         <label
           className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
-          title="上传参考图或 DXF"
+          title={t("talk.uploadTitle")}
         >
           <input
             type="file"
@@ -154,14 +161,14 @@ export function TalkDock({
           type="text"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="直接说款式意图，例如：长袖防穿模 / 后背绑带 + 液态真丝缎"
+          placeholder={t("talk.placeholder")}
           className="min-w-0 flex-1 border-none bg-transparent py-1.5 atelier-body text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
         />
 
         <button
           type="submit"
           disabled={isEvaluating || !text.trim()}
-          aria-label="发送给核验模型"
+          aria-label={t("tray.sendAria")}
           className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--ink)] text-white transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-95 disabled:opacity-35"
         >
           <ArrowUp className="size-4" aria-hidden="true" />

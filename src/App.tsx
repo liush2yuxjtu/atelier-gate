@@ -1,4 +1,4 @@
-import { Check, Maximize2, Menu, PanelBottom, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Globe, Maximize2, Menu, PanelBottom, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
@@ -44,6 +44,7 @@ import {
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
 } from "./lib/dxf";
+import { useI18n, type MessageKey } from "./lib/i18n";
 import {
   FRONTEND_STATE_MACHINES,
   TOTAL_GATES,
@@ -78,7 +79,7 @@ import type {
 
 interface PresetCatalogEntry {
   kind: FixedPresetKind;
-  label: string;
+  labelKey: MessageKey;
   gate: GateKey;
   jevSharePct: number;
   jevConf: number;
@@ -89,19 +90,19 @@ interface PresetCatalogEntry {
 
 // 13 empirically converged Fixed Bucket Cards (10 multi-category + 3 appended from 36 CLO3D garments JEV+Luna 99.5% agreement)
 const FIXED_PRESET_CATALOG: PresetCatalogEntry[] = [
-  { kind: "color_sampling", label: "基准取色", gate: "color", jevSharePct: 21.8, jevConf: 0.96, x: -900, y: -180, width: 390 },
-  { kind: "landmark_pins", label: "领口与边饰", gate: "trim", jevSharePct: 20.2, jevConf: 0.92, x: 990, y: -180, width: 420 },
-  { kind: "fabric_drape", label: "面料与里衬", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -460, y: -180, width: 390 },
-  { kind: "surface_splicing", label: "拼料与印花", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -1340, y: -180, width: 380 },
-  { kind: "hem_occlusion", label: "下摆与遮挡", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 990, y: 820, width: 410 },
-  { kind: "dxf_frame", label: "基码与纸样", gate: "pattern", jevSharePct: 12.3, jevConf: 0.90, x: 990, y: 220, width: 440 },
-  { kind: "sleeve_armhole", label: "袖型与袖口", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -460, y: 560, width: 390 },
-  { kind: "strap_shoulder", label: "肩带锚点", gate: "trim", jevSharePct: 11.6, jevConf: 0.91, x: -1340, y: 300, width: 380 },
-  { kind: "view_pair", label: "正背视图", gate: "views", jevSharePct: 10.4, jevConf: 0.83, x: 500, y: -180, width: 450 },
-  { kind: "silhouette_stage", label: "廓形与衣长", gate: "silhouette", jevSharePct: 9.1, jevConf: 0.88, x: 500, y: 440, width: 410 },
-  { kind: "ruching_pleats", label: "抽褶与打褶", gate: "trim", jevSharePct: 6.7, jevConf: 0.73, x: 1480, y: 660, width: 390 },
-  { kind: "corset_shaping", label: "鱼骨与省道", gate: "silhouette", jevSharePct: 4.9, jevConf: 1.0, x: -1340, y: 680, width: 380 },
-  { kind: "closure_studio", label: "穿脱开合", gate: "closure", jevSharePct: 2.4, jevConf: 0.91, x: -900, y: 540, width: 390 },
+  { kind: "color_sampling", labelKey: "card.color_sampling", gate: "color", jevSharePct: 21.8, jevConf: 0.96, x: -900, y: -180, width: 390 },
+  { kind: "landmark_pins", labelKey: "card.landmark_pins", gate: "trim", jevSharePct: 20.2, jevConf: 0.92, x: 990, y: -180, width: 420 },
+  { kind: "fabric_drape", labelKey: "card.fabric_drape", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -460, y: -180, width: 390 },
+  { kind: "surface_splicing", labelKey: "card.surface_splicing", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -1340, y: -180, width: 380 },
+  { kind: "hem_occlusion", labelKey: "card.hem_occlusion", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 990, y: 820, width: 410 },
+  { kind: "dxf_frame", labelKey: "card.dxf_frame", gate: "pattern", jevSharePct: 12.3, jevConf: 0.90, x: 990, y: 220, width: 440 },
+  { kind: "sleeve_armhole", labelKey: "card.sleeve_armhole", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -460, y: 560, width: 390 },
+  { kind: "strap_shoulder", labelKey: "card.strap_shoulder", gate: "trim", jevSharePct: 11.6, jevConf: 0.91, x: -1340, y: 300, width: 380 },
+  { kind: "view_pair", labelKey: "card.view_pair", gate: "views", jevSharePct: 10.4, jevConf: 0.83, x: 500, y: -180, width: 450 },
+  { kind: "silhouette_stage", labelKey: "card.silhouette_stage", gate: "silhouette", jevSharePct: 9.1, jevConf: 0.88, x: 500, y: 440, width: 410 },
+  { kind: "ruching_pleats", labelKey: "card.ruching_pleats", gate: "trim", jevSharePct: 6.7, jevConf: 0.73, x: 1480, y: 660, width: 390 },
+  { kind: "corset_shaping", labelKey: "card.corset_shaping", gate: "silhouette", jevSharePct: 4.9, jevConf: 1.0, x: -1340, y: 680, width: 380 },
+  { kind: "closure_studio", labelKey: "card.closure_studio", gate: "closure", jevSharePct: 2.4, jevConf: 0.91, x: -900, y: 540, width: 390 },
 ];
 
 const PRESET_ORDER: FixedPresetKind[] = [
@@ -120,36 +121,44 @@ const PRESET_ORDER: FixedPresetKind[] = [
   "dxf_frame",
 ];
 
-const PRESET_LABELS = Object.fromEntries(
-  FIXED_PRESET_CATALOG.map((p) => [p.kind, p.label]),
-) as Record<FixedPresetKind, string>;
-
 const ELEMENT_LAYOUT: Record<
   Exclude<ElementKind, "source_board">,
-  { x: number; y: number; width: number; gate?: GateKey; label: string }
+  { x: number; y: number; width: number; gate?: GateKey; labelKey: MessageKey }
 > = {
   ...Object.fromEntries(
     FIXED_PRESET_CATALOG.map((p) => [
       p.kind,
-      { x: p.x, y: p.y, width: p.width, gate: p.gate, label: p.label },
+      { x: p.x, y: p.y, width: p.width, gate: p.gate, labelKey: p.labelKey },
     ]),
   ),
   image_approval: {
     x: 1020,
     y: 0,
     width: 480,
-    label: "视觉签核",
+    labelKey: "card.image_approval",
   },
   ready_seal: {
     x: 1540,
     y: 0,
     width: 440,
-    label: "交付图包",
+    labelKey: "card.ready_seal",
   },
 } as Record<
   Exclude<ElementKind, "source_board">,
-  { x: number; y: number; width: number; gate?: GateKey; label: string }
+  { x: number; y: number; width: number; gate?: GateKey; labelKey: MessageKey }
 >;
+
+type StatusNotice =
+  | { key: MessageKey; params?: Record<string, string | number> }
+  | { kind: "eval_next"; label: string; targetKind: Exclude<ElementKind, "source_board"> }
+  | { raw: string }
+  | null;
+
+function isDefaultCustomTitle(title: string): boolean {
+  return (
+    title.startsWith("新建自定义项目") || title.startsWith("Custom Project")
+  );
+}
 
 const GATE_TO_ELEMENT: Record<GateKey, FixedPresetKind> = {
   views: "view_pair",
@@ -235,6 +244,15 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
 }
 
 export function App() {
+  const {
+    locale,
+    toggleLocale,
+    t,
+    displayGarmentTitle,
+    displayPresetShortLabel,
+    displayColorName,
+    displayPinLabel,
+  } = useI18n();
   const [customProjects, setCustomProjects] = useState<SamplePreset[]>([]);
   const [presetId, setPresetId] = useState<string>(SAMPLE_PRESETS[0].id);
   const provider: ProviderId = "luna-decisions";
@@ -246,8 +264,28 @@ export function App() {
   const [camera, setCamera] = useState<CameraState>(() =>
     centerCameraForNodes(initialNodes()),
   );
-  const [statusLine, setStatusLine] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<StatusNotice>(null);
   const [activePreset, setActivePreset] = useState<FixedPresetKind>("view_pair");
+
+  const presetLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        FIXED_PRESET_CATALOG.map((p) => [p.kind, t(p.labelKey)]),
+      ) as Record<FixedPresetKind, string>,
+    [t],
+  );
+
+  const statusLine = useMemo(() => {
+    if (!statusNotice) return null;
+    if ("raw" in statusNotice) return statusNotice.raw;
+    if ("kind" in statusNotice) {
+      return t("status.nextStep", {
+        label: statusNotice.label,
+        next: t(ELEMENT_LAYOUT[statusNotice.targetKind].labelKey),
+      });
+    }
+    return t(statusNotice.key, statusNotice.params);
+  }, [statusNotice, t]);
 
   // Explicit Finite State Machines (1-to-1 with tla/*.tla specifications)
   const [evalMachine, dispatchEval] = useReducer(
@@ -303,6 +341,13 @@ export function App() {
     handoffSeqRef.current += 1;
     dispatchHandoff({ type: "INVALIDATE" });
   }, []);
+
+  const previousLocaleRef = useRef(locale);
+  useEffect(() => {
+    if (previousLocaleRef.current === locale) return;
+    previousLocaleRef.current = locale;
+    invalidateHandoffMachine();
+  }, [invalidateHandoffMachine, locale]);
 
   const resetApprovalMachine = useCallback((hasBackImage: boolean) => {
     approvalSeqRef.current += 1;
@@ -463,17 +508,25 @@ export function App() {
 
         const { routingOutcome, targetElement: targetKind } =
           resolveEvaluationTarget(data, hadMessage);
-        const spec = ELEMENT_LAYOUT[targetKind];
         if (routingOutcome === "split_disambiguation") {
-          setStatusLine(
-            `${data.label} · 置信度 ${Math.round(data.routedConfidence * 100)}%（<75% 请点选目标卡）`,
-          );
+          setStatusNotice({
+            key: "status.lowConfidence",
+            params: {
+              label: data.label,
+              pct: Math.round(data.routedConfidence * 100),
+            },
+          });
+        } else if (triggerLabel) {
+          setStatusNotice({
+            key: "status.withTrigger",
+            params: { label: data.label, trigger: triggerLabel },
+          });
         } else {
-          setStatusLine(
-            triggerLabel
-              ? `${data.label} · ${triggerLabel}`
-              : `${data.label} · 下一步 ${spec.label}`,
-          );
+          setStatusNotice({
+            kind: "eval_next",
+            label: data.label,
+            targetKind,
+          });
         }
         spawnOrFocusElement(targetKind, targetProvider, true, targetGarment.id);
       } catch (err) {
@@ -481,11 +534,11 @@ export function App() {
         dispatchEval({
           type: "FAIL",
           seq,
-          error: err instanceof Error ? err.message : "核验请求失败，请重试",
+          error: err instanceof Error ? err.message : t("error.evalFailed"),
         });
       }
     },
-    [spawnOrFocusElement],
+    [spawnOrFocusElement, t],
   );
 
   useEffect(() => {
@@ -511,9 +564,9 @@ export function App() {
       resetEvaluationMachine();
       resetApprovalMachine(Boolean(fresh.backImage));
       invalidateHandoffMachine();
-      setStatusLine(
+      setStatusNotice(
         !fresh.frontImage && !fresh.dxfPreview
-          ? "空白项目 · 拖入图片或 .dxf"
+          ? { key: "status.blankProject" }
           : null,
       );
     },
@@ -529,11 +582,11 @@ export function App() {
     const seq = customProjects.length + 1;
     const id = `custom-${Date.now()}`;
     trackWorkspace("project_create_new", id);
-    const title = `新建自定义项目 ${seq}`;
+    const title = t("project.newTitle", { seq });
     const blankGarment: GarmentPackage = {
       id,
       title,
-      subtitle: "拖入图片或 .dxf",
+      subtitle: t("project.dropSubtitle"),
       frontImage: "",
       backImage: null,
       technicalSvg: null,
@@ -567,7 +620,7 @@ export function App() {
       ruchingStyle: "smooth",
       ruchingDensity: 15,
       baseColorHex: "#1c1c1e",
-      baseColorName: "待采样主色",
+      baseColorName: t("project.pendingSampleColor"),
       colorConfirmed: false,
       hemOcclusion: "visible_level",
       surfaceSplicing: "solid_uniform",
@@ -594,7 +647,7 @@ export function App() {
     };
     const newPreset: SamplePreset = {
       id,
-      shortLabel: `自定义 · ${title}`,
+      shortLabel: t("project.customShortLabel", { title }),
       backAsset: "",
       garment: blankGarment,
     };
@@ -608,27 +661,33 @@ export function App() {
     resetEvaluationMachine();
     resetApprovalMachine(false);
     invalidateHandoffMachine();
-    setStatusLine("空白项目 · 拖入图片或 .dxf");
+    setStatusNotice({ key: "status.blankProject" });
   }, [
     customProjects.length,
     invalidateHandoffMachine,
     resetApprovalMachine,
     resetEvaluationMachine,
+    t,
   ]);
 
-  const syncCustomProject = useCallback((updated: GarmentPackage) => {
-    setCustomProjects((prev) =>
-      prev.map((p) =>
-        p.id === updated.id
-          ? {
-              ...p,
-              shortLabel: `自定义 · ${updated.title}`,
-              garment: updated,
-            }
-          : p,
-      ),
-    );
-  }, []);
+  const syncCustomProject = useCallback(
+    (updated: GarmentPackage) => {
+      setCustomProjects((prev) =>
+        prev.map((p) =>
+          p.id === updated.id
+            ? {
+                ...p,
+                shortLabel: t("project.customShortLabel", {
+                  title: updated.title,
+                }),
+                garment: updated,
+              }
+            : p,
+        ),
+      );
+    },
+    [t],
+  );
 
   const handleConfirmPatch = useCallback(
     (patch: Partial<GarmentPackage>, triggerLabel: string, card: FixedPresetKind) => {
@@ -655,8 +714,8 @@ export function App() {
               frontImage: url,
               title: stem,
               subtitle: garment.dxfName
-                ? `本地实图 + ${garment.dxfName}`
-                : "本地上传参考图 · Luna 多模态评审",
+                ? t("project.localPhotoPlusDxf", { dxf: garment.dxfName })
+                : t("project.localPhotoReview"),
             }
           : {
               ...garment,
@@ -672,7 +731,9 @@ export function App() {
         updated,
         provider,
         undefined,
-        side === "front" ? `已载入正面图 ${file.name}` : `已载入背面图 ${file.name}`,
+        side === "front"
+          ? t("status.loadedFront", { name: file.name })
+          : t("status.loadedBack", { name: file.name }),
       );
       if (side === "front" && !garment.colorConfirmed) {
         void sampleDominantGarmentColor(url).then((sampled) => {
@@ -682,7 +743,7 @@ export function App() {
             const next = {
               ...prev,
               baseColorHex: sampled.hex,
-              baseColorName: sampled.name,
+              baseColorName: t("project.autoSampledColor"),
             };
             syncCustomProject(next);
             return next;
@@ -690,7 +751,7 @@ export function App() {
         });
       }
     },
-    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject],
+    [garment, invalidateHandoffMachine, provider, runEvaluation, syncCustomProject, t],
   );
 
   const handleUploadDxf = useCallback(
@@ -700,13 +761,13 @@ export function App() {
       trackWorkspace("asset_upload_dxf", garment.id);
       const stem = file.name.replace(/\.[^.]+$/, "");
       const keepExistingTitle =
-        Boolean(garment.frontImage) && !garment.title.startsWith("新建自定义项目");
+        Boolean(garment.frontImage) && !isDefaultCustomTitle(garment.title);
       const updated: GarmentPackage = {
         ...garment,
         title: keepExistingTitle ? garment.title : stem,
         subtitle: garment.frontImage
-          ? `本地实图 + ${file.name}`
-          : `本地 DXF 纸样（${parsed.entityCount} 条矢量）· Luna 多模态评审`,
+          ? t("project.localPhotoPlusDxf", { dxf: file.name })
+          : t("project.localDxfReview", { count: parsed.entityCount }),
         dxfName: file.name,
         dxfEntityCount: parsed.entityCount,
         dxfPreview: parsed,
@@ -717,7 +778,12 @@ export function App() {
       syncCustomProject(updated);
       invalidateHandoffMachine();
       spawnOrFocusElement("dxf_frame", provider, true);
-      void runEvaluation(updated, provider, undefined, `已载入 ${file.name}`);
+      void runEvaluation(
+        updated,
+        provider,
+        undefined,
+        t("status.loadedFile", { name: file.name }),
+      );
     },
     [
       garment,
@@ -726,6 +792,7 @@ export function App() {
       runEvaluation,
       spawnOrFocusElement,
       syncCustomProject,
+      t,
     ],
   );
 
@@ -774,7 +841,7 @@ export function App() {
             frontImage: URL.createObjectURL(frontFile),
             title: frontFile.name.replace(/\.[^.]+$/, ""),
           };
-          notes.push(`正面图 ${frontFile.name}`);
+          notes.push(t("status.frontItem", { name: frontFile.name }));
           photoSides.push("front");
         }
         if (idx < imageFiles.length) {
@@ -785,7 +852,7 @@ export function App() {
             viewsConfirmed: Boolean(nextGarment.frontImage),
             backNote: backFile.name,
           };
-          notes.push(`背面图 ${backFile.name}`);
+          notes.push(t("status.backItem", { name: backFile.name }));
           photoSides.push("back");
         }
       }
@@ -796,7 +863,7 @@ export function App() {
         nextGarment = {
           ...nextGarment,
           title:
-            nextGarment.title.startsWith("新建自定义项目")
+            isDefaultCustomTitle(nextGarment.title)
               ? dxfFile.name.replace(/\.[^.]+$/, "")
               : nextGarment.title,
           dxfName: dxfFile.name,
@@ -812,9 +879,10 @@ export function App() {
       if (notes.length > 0) {
         for (const side of photoSides) trackWorkspace("asset_upload_photo", garment.id, { side });
         if (dxfFile) trackWorkspace("asset_upload_dxf", garment.id);
+        const joined = notes.join(" + ");
         nextGarment = {
           ...nextGarment,
-          subtitle: `本地载入：${notes.join(" + ")}`,
+          subtitle: t("project.localLoaded", { items: joined }),
         };
         setGarment(nextGarment);
         syncCustomProject(nextGarment);
@@ -823,7 +891,7 @@ export function App() {
           nextGarment,
           provider,
           undefined,
-          `已拖入 ${notes.join(" + ")}`,
+          t("status.droppedFiles", { items: joined }),
         );
       }
     },
@@ -835,6 +903,7 @@ export function App() {
       runEvaluation,
       spawnOrFocusElement,
       syncCustomProject,
+      t,
     ],
   );
 
@@ -901,10 +970,16 @@ export function App() {
 
         const response = await fetch("/api/generate-approval-image", {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
+          headers: {
+            "Content-Type": "application/json",
+            "Accept-Language": locale,
+            ...getTelemetryHeaders(),
+          },
           body: JSON.stringify({
+            locale,
             garment: {
               ...garment,
+              title: displayGarmentTitle(garment),
               dxfPreview: undefined,
               approvalArtifact: undefined,
               approvalGallery: undefined,
@@ -938,9 +1013,15 @@ export function App() {
           humanApproved: false,
           approvalArtifact: { ...data, status: "pending" },
         }));
-        setStatusLine(
-          `Pi Codex OAuth · 已生成 ${data.storyCode} ${data.focusLabel}（待人工签核）`,
-        );
+        setStatusNotice({
+          key: "status.generatedPending",
+          params: {
+            code: data.storyCode,
+            focus:
+              t(`approval.preset.${data.presetId}` as MessageKey) ||
+              data.focusLabel,
+          },
+        });
       } catch (err) {
         if (seq !== approvalSeqRef.current) return;
         dispatchApproval({
@@ -949,11 +1030,11 @@ export function App() {
           error:
             err instanceof Error
               ? err.message
-              : "视觉签核图生成失败，请检查 Pi Codex OAuth 登录状态",
+              : t("error.approvalGenFailed"),
         });
       }
     },
-    [garment, provider, spawnOrFocusElement],
+    [displayGarmentTitle, garment, locale, provider, spawnOrFocusElement, t],
   );
 
   const handleGenerateApprovalImage = useCallback(
@@ -994,24 +1075,24 @@ export function App() {
         backImage: art.imageUrl,
         viewsConfirmed: true,
         backNote: hadBackImage
-          ? "Pi Codex 重绘同款背面（已人工批准替换）"
-          : "Pi Codex 补全同款背面（已人工批准）",
+          ? t("project.backRegenNote")
+          : t("project.backFilledNote"),
         humanApproved: true,
         approvalArtifact: approvedArtifact,
         approvalGallery: nextGallery,
       };
       setGarment(updated);
       syncCustomProject(updated);
-      setStatusLine(
-        hadBackImage
-          ? "已用最新签核图替换同款背面图"
-          : "已人工批准同款背面图并解除缺图阻塞",
-      );
+      setStatusNotice({
+        key: hadBackImage ? "status.replacedBack" : "status.approvedBack",
+      });
       void runEvaluation(
         updated,
         provider,
         undefined,
-        hadBackImage ? "背面图重绘并人工批准替换" : "背面图补全并人工批准",
+        hadBackImage
+          ? t("status.triggerReplacedBack")
+          : t("status.triggerApprovedBack"),
       );
       return;
     }
@@ -1024,7 +1105,7 @@ export function App() {
     };
     setGarment(updated);
     syncCustomProject(updated);
-    setStatusLine("关键部件视觉图已人工批准 · 已加入零上下文交付图包");
+    setStatusNotice({ key: "status.approvedVisual" });
     spawnOrFocusElement("ready_seal", provider, true);
   }, [
     garment,
@@ -1033,6 +1114,7 @@ export function App() {
     runEvaluation,
     spawnOrFocusElement,
     syncCustomProject,
+    t,
   ]);
 
   const handleRejectAndRegenerate = useCallback(
@@ -1046,17 +1128,20 @@ export function App() {
   const handleExportReviewSheet = useCallback(() => {
     const art = garment.approvalArtifact;
     if (!art) return;
+    const localizedTitle = displayGarmentTitle(garment);
+    const localizedFocus =
+      t(`approval.preset.${art.presetId}` as MessageKey) || art.focusLabel;
     const resolveExportSrc = (src: string) =>
       /^(data:|blob:|https?:\/\/)/i.test(src)
         ? src
         : `${window.location.origin}${src}`;
     const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
-<title>Atelier Gate 外部视觉签核单 - ${garment.title}</title>
+<title>${t("reviewSheet.docTitle", { title: localizedTitle })}</title>
 <style>
-  body { margin: 0; padding: 32px; background: #f6f5f0; color: #111214; font-family: -apple-system, BlinkMacSystemFont, "Noto Sans SC", sans-serif; }
+  body { margin: 0; padding: 32px; background: #f6f5f0; color: #111214; font-family: -apple-system, BlinkMacSystemFont, "Instrument Sans", "Noto Sans SC", sans-serif; }
   .sheet { max-width: 920px; margin: 0 auto; background: #ffffff; border: 1px solid #e1dfd6; border-radius: 20px; padding: 28px; }
   h1 { margin: 0 0 8px; font-size: 22px; }
   .meta { color: #56585e; font-size: 14px; margin-bottom: 20px; }
@@ -1069,19 +1154,19 @@ export function App() {
 </head>
 <body>
   <main class="sheet">
-    <h1>${garment.title} · 关键部件视觉签核单</h1>
-    <div class="meta">场景：${art.storyCode} ${art.focusLabel} · 模型：${art.model} · 授权：${art.authSource} · 分辨率：${art.size}</div>
+    <h1>${t("reviewSheet.heading", { title: localizedTitle })}</h1>
+    <div class="meta">${t("reviewSheet.meta", { code: art.storyCode, focus: localizedFocus, model: art.model, auth: art.authSource, size: art.size })}</div>
     <div class="grid">
       <figure>
-        <img src="${resolveExportSrc(garment.frontImage)}" alt="参考原图" />
-        <figcaption>原始参考图</figcaption>
+        <img src="${resolveExportSrc(garment.frontImage)}" alt="${t("reviewSheet.refAlt")}" />
+        <figcaption>${t("reviewSheet.refCaption")}</figcaption>
       </figure>
       <figure>
-        <img src="${resolveExportSrc(art.imageUrl)}" alt="${art.focusLabel}" />
-        <figcaption>签核定版图（${art.storyCode}）</figcaption>
+        <img src="${resolveExportSrc(art.imageUrl)}" alt="${localizedFocus}" />
+        <figcaption>${t("reviewSheet.renderCaption", { code: art.storyCode })}</figcaption>
       </figure>
     </div>
-    <div class="receipt">人工签核状态：${garment.humanApproved ? "已批准进入起版" : "待审稿确认"} · SHA-256：${art.sha256}</div>
+    <div class="receipt">${t("reviewSheet.receipt", { status: garment.humanApproved ? t("reviewSheet.statusApproved") : t("reviewSheet.statusPending"), sha: art.sha256 })}</div>
   </main>
 </body>
 </html>`;
@@ -1092,56 +1177,60 @@ export function App() {
     link.click();
     URL.revokeObjectURL(link.href);
     trackWorkspace("approval_review_sheet_exported", garment.id, { approvalPreset: art.presetId });
-  }, [garment]);
+  }, [displayGarmentTitle, garment, locale, t]);
 
   const handleTalkSend = useCallback(
     (message: string) => {
       trackWorkspace("talk_prompt_sent", garment.id);
-      if (message.includes("补齐同款背面图") && !garment.backImage) {
+      if (
+        (message.includes("补齐同款背面图") ||
+          /add matching back photo|fill.*back\s*(view|photo)/i.test(message)) &&
+        !garment.backImage
+      ) {
         handleConfirmPatch(
           {
             backImage: currentPreset.backAsset,
             viewsConfirmed: true,
-            backNote: "同款背面参考图",
+            backNote: t("project.matchingBackNote"),
           },
-          "已补齐背面图",
+          t("status.backFilled"),
           "view_pair",
         );
         return;
       }
       // Strictly manual trigger: open ImageApprovalNode pre-configured, never auto-run image generation
       if (
-        /签核图|视觉签核|效果图|生成.*图|成衣图|补全背面|3d.*靶标|靶标图|审稿单|image.?gen|approval.?image/i.test(
+        /签核图|视觉签核|效果图|生成.*图|成衣图|补全背面|3d.*靶标|靶标图|审稿单|image.?gen|approval.?image|sign[- ]?off.*render|generate.*render|review sheet/i.test(
           message,
         )
       ) {
-        const mapped: [ApprovalGroup, ApprovalPresetId] = /缺背|补全背|背面图/.test(
+        const mapped: [ApprovalGroup, ApprovalPresetId] = /缺背|补全背|背面图|back view/i.test(
           message,
         )
           ? ["missing_view", "missing_back"]
-          : /去遮挡|遮挡|盘发/.test(message)
+          : /去遮挡|遮挡|盘发|unoccluded/i.test(message)
             ? ["missing_view", "unoccluded_front"]
-            : /斜拍|转正/.test(message)
+            : /斜拍|转正|straighten/i.test(message)
               ? ["missing_view", "front_straighten"]
-              : /线稿/.test(message)
+              : /线稿|sketch/i.test(message)
                 ? ["missing_view", "sketch_to_real"]
-                : /抽褶|打褶/.test(message)
+                : /抽褶|打褶|ruching|pleat/i.test(message)
                   ? ["part_macro", "ruching_knot_macro"]
-                  : /鱼骨|胸杯/.test(message)
+                  : /鱼骨|胸杯|boning|corset/i.test(message)
                     ? ["part_macro", "corset_boning_macro"]
-                    : /蕾丝|网纱|透度/.test(message)
+                    : /蕾丝|网纱|透度|lace|sheer/i.test(message)
                       ? ["part_macro", "lace_sheer_macro"]
-                      : /后背|拉链|绑带/.test(message)
+                      : /后背|拉链|绑带|closure|zipper/i.test(message)
                         ? ["part_macro", "back_closure_macro"]
-                        : /3d|靶标|白底/i.test(message)
+                        : /3d|靶标|白底|style3d/i.test(message)
                           ? ["final_handoff", "style3d_target"]
-                          : /基码|尺码/.test(message)
+                          : /基码|尺码|size/i.test(message)
                             ? ["final_handoff", "size_base_fit"]
-                            : /审稿|买手|客户/.test(message)
+                            : /审稿|买手|客户|review sheet/i.test(message)
                               ? ["final_handoff", "external_review_sheet"]
                               : ["final_handoff", "final_signoff"];
         openImageApproval(mapped[0], mapped[1], message);
-        setStatusLine("已打开视觉签核卡 · 请核对后手动点击生成");
+        setStatusNotice({ key: "status.openedApprovalManual" });
         return;
       }
       void runEvaluation(garment, provider, message, message);
@@ -1153,6 +1242,7 @@ export function App() {
       openImageApproval,
       provider,
       runEvaluation,
+      t,
     ],
   );
 
@@ -1181,10 +1271,26 @@ export function App() {
 
           const response = await fetch("/api/export-handoff-pack", {
             method: "POST",
-            headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
+            headers: {
+              "Content-Type": "application/json",
+              "Accept-Language": locale,
+              ...getTelemetryHeaders(),
+            },
             body: JSON.stringify({
+              locale,
               garment: {
                 ...garment,
+                title: displayGarmentTitle(garment),
+                baseColorName: displayColorName(garment.baseColorName),
+                secondaryColorName: garment.secondaryColorName
+                  ? displayColorName(garment.secondaryColorName)
+                  : garment.secondaryColorName,
+                pins: Array.isArray(garment.pins)
+                  ? garment.pins.map((p) => ({
+                      ...p,
+                      label: displayPinLabel(garment.id, p),
+                    }))
+                  : garment.pins,
                 dxfPreview: undefined,
               },
               evaluation,
@@ -1208,7 +1314,7 @@ export function App() {
             type: "PACK_FAIL",
             seq,
             error:
-              err instanceof Error ? err.message : "打包零上下文交付图包失败",
+              err instanceof Error ? err.message : t("error.handoffFailed"),
           });
           return;
         }
@@ -1221,17 +1327,22 @@ export function App() {
         link.click();
         trackWorkspace("handoff_pack_downloaded", garment.id, { format: "zip" });
         trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "ready_seal" });
-        setStatusLine(
-          `已导出零上下文交付图包（${receipt.imageCount} 张图 · ${(receipt.zipBytes / 1024).toFixed(0)} KB）`,
-        );
+        setStatusNotice({
+          key: "status.exportedZip",
+          params: {
+            count: receipt.imageCount,
+            kb: (receipt.zipBytes / 1024).toFixed(0),
+          },
+        });
       } else {
         window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
-        setStatusLine(
-          `已打开零上下文交付图库画廊（${receipt.imageCount} 张内嵌原图）`,
-        );
+        setStatusNotice({
+          key: "status.openedGallery",
+          params: { count: receipt.imageCount },
+        });
       }
     },
-    [evaluation, garment],
+    [displayColorName, displayGarmentTitle, displayPinLabel, evaluation, garment, locale, t],
   );
 
   const activeGate = useMemo<GateKey | null>(() => {
@@ -1241,8 +1352,8 @@ export function App() {
 
   // Strict 2-condition hint policy computed by explicit VisualApprovalMachine selector
   const imageHint = useMemo(
-    () => computeVisualApprovalHint(garment, passedCount, approvalMachine),
-    [approvalMachine, garment, passedCount],
+    () => computeVisualApprovalHint(garment, passedCount, approvalMachine, locale),
+    [approvalMachine, garment, locale, passedCount],
   );
 
   return (
@@ -1283,15 +1394,15 @@ export function App() {
           <span className="hidden h-4 w-px bg-[var(--border)] md:block" />
 
           <select
-            aria-label="切换成衣样例"
-            title={currentPreset.shortLabel}
+            aria-label={t("header.selectSampleAria")}
+            title={displayPresetShortLabel(currentPreset)}
             value={presetId}
             onChange={(e) => handleSelectPreset(e.target.value)}
             className="hidden max-w-[180px] cursor-pointer truncate rounded-full border-none bg-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:block"
           >
             {allPresets.map((preset) => (
               <option key={preset.id} value={preset.id}>
-                {preset.shortLabel}
+                {displayPresetShortLabel(preset)}
               </option>
             ))}
           </select>
@@ -1302,7 +1413,7 @@ export function App() {
             className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:inline-flex"
           >
             <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-            <span className="whitespace-nowrap">16 预存卡</span>
+            <span className="whitespace-nowrap">{t("header.cardsButton")}</span>
           </button>
 
           <button
@@ -1311,11 +1422,11 @@ export function App() {
             className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
           >
             <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-            <span className="whitespace-nowrap">新建项目</span>
+            <span className="whitespace-nowrap">{t("header.newProject")}</span>
           </button>
         </div>
 
-        {/* Right: Luna Decisions Expand + Minimal Utilities + Primary Action Pill */}
+        {/* Right: Luna Decisions Expand + Minimal Utilities + Locale Switcher + Primary Action Pill */}
         <div
           className="pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-2.5 backdrop-blur-md"
           style={{ boxShadow: "var(--shadow-float)" }}
@@ -1323,8 +1434,8 @@ export function App() {
           <button
             type="button"
             onClick={() => dispatchChrome({ type: "OPEN_REVIEW_PANEL" })}
-            aria-label="展开 Luna Decisions 多模态评审面板"
-            title="展开 Luna 评审"
+            aria-label={t("header.expandReviewAria")}
+            title={t("header.expandReviewTitle")}
             className="flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
           >
             <span
@@ -1348,23 +1459,47 @@ export function App() {
                   (garment.backImage ? "final_signoff" : "missing_back"),
               )
             }
-            aria-label="打开 AI 视觉签核生图卡"
-            title="AI 生图签核"
+            aria-label={t("header.aiImageAria")}
+            title={t("header.aiImageTitle")}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
           >
             <Sparkles
               className="size-3.5 text-[var(--accent)]"
               aria-hidden="true"
             />
-            <span className="whitespace-nowrap">AI 生图</span>
+            <span className="whitespace-nowrap">{t("header.aiImageButton")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleLocale}
+            data-locale-toggle="true"
+            aria-label={
+              locale === "en" ? t("locale.switchToZh") : t("locale.switchToEn")
+            }
+            title={
+              locale === "en" ? t("locale.switchToZh") : t("locale.switchToEn")
+            }
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+          >
+            <Globe className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap tabular-nums">
+              <span className={locale === "en" ? "font-semibold text-[var(--ink)]" : ""}>
+                EN
+              </span>
+              <span className="mx-0.5 opacity-45">/</span>
+              <span className={locale === "zh-CN" ? "font-semibold text-[var(--ink)]" : ""}>
+                中文
+              </span>
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => dispatchChrome({ type: "TOGGLE_DESKTOP_TRAY" })}
             aria-pressed={chromeMachine.desktopTrayPhase !== "closed"}
-            aria-label="切换底部步进托盘"
-            title="底部托盘"
+            aria-label={t("header.toggleTrayAria")}
+            title={t("header.toggleTrayTitle")}
             className="hidden size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:flex"
             style={{
               color:
@@ -1383,8 +1518,8 @@ export function App() {
           <button
             type="button"
             onClick={() => handleSelectPreset(presetId, true)}
-            aria-label="重置当前画布"
-            title="重置画布"
+            aria-label={t("header.resetCanvasAria")}
+            title={t("header.resetCanvasTitle")}
             className="hidden size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:flex"
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -1406,7 +1541,11 @@ export function App() {
             {passedCount === TOTAL_GATES ? (
               <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
             ) : null}
-            <span>{passedCount === TOTAL_GATES ? "导出图包" : "完成"}</span>
+            <span>
+              {passedCount === TOTAL_GATES
+                ? t("header.exportPack")
+                : t("header.done")}
+            </span>
           </button>
         </div>
       </header>
@@ -1424,11 +1563,11 @@ export function App() {
             style={{ boxShadow: "var(--shadow-float)" }}
           >
             <div className="mb-2 flex shrink-0 items-center justify-between border-b border-[var(--border)] pb-2.5">
-              <h2 className="atelier-heading">预存卡库</h2>
+              <h2 className="atelier-heading">{t("catalog.title")}</h2>
               <button
                 type="button"
                 onClick={() => dispatchChrome({ type: "CLOSE_OVERLAY" })}
-                aria-label="关闭预存卡库"
+                aria-label={t("catalog.closeAria")}
                 className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
               >
                 <X className="size-4" />
@@ -1456,7 +1595,7 @@ export function App() {
                     }
                   >
                     <span className="atelier-sm font-medium text-[var(--ink)]">
-                      {item.label}
+                      {t(item.labelKey)}
                     </span>
                     {mounted ? (
                       <span className="size-2 rounded-full bg-[var(--pass)]" />
@@ -1483,7 +1622,7 @@ export function App() {
                 }
               >
                 <span className="atelier-sm font-semibold text-[var(--ink)]">
-                  视觉签核
+                  {t("card.image_approval")}
                 </span>
                 <span
                   className="atelier-sm font-medium"
@@ -1491,7 +1630,9 @@ export function App() {
                     color: garment.humanApproved ? "var(--pass)" : "var(--accent)",
                   }}
                 >
-                  {garment.humanApproved ? "已批" : "手动"}
+                  {garment.humanApproved
+                    ? t("catalog.approvedBadge")
+                    : t("catalog.manualBadge")}
                 </span>
               </button>
             </div>
@@ -1552,7 +1693,10 @@ export function App() {
                     setGarment(updated);
                     syncCustomProject(updated);
                     invalidateHandoffMachine();
-                    setStatusLine(`已在图上标注：${pin.label}`);
+                    setStatusNotice({
+                      key: "status.pinAdded",
+                      params: { label: pin.label },
+                    });
                     if (pin.preset) {
                       spawnOrFocusElement(pin.preset, provider, true);
                     }
@@ -1746,7 +1890,7 @@ export function App() {
       <BuilderTrayDock
         activePreset={activePreset}
         presetOrder={PRESET_ORDER}
-        presetLabels={PRESET_LABELS}
+        presetLabels={presetLabels}
         garment={garment}
         passedCount={passedCount}
         isEvaluating={isEvaluating}
@@ -1805,7 +1949,7 @@ export function App() {
       {isDraggingFile ? (
         <div className="pointer-events-none fixed inset-4 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-[var(--accent)] bg-[var(--bg-canvas)]/88 backdrop-blur-sm">
           <p className="atelier-heading text-[var(--ink)]">
-            松手载入图片或 .dxf
+            {t("drop.curtain")}
           </p>
         </div>
       ) : null}

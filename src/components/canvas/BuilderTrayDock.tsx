@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import {
   tourPhaseToStepNumber,
   type AiStripPhase,
@@ -60,12 +61,16 @@ interface BuilderTrayDockProps {
   onPickPreset: (preset: FixedPresetKind) => void;
 }
 
-const FABRIC_DOTS: Array<{ id: FabricChoice; label: string; color: string }> = [
-  { id: "satin", label: "液态真丝缎", color: "#2d3038" },
-  { id: "jersey", label: "弹力平纹针织", color: "#4e5660" },
-  { id: "twill", label: "挺括斜纹梭织", color: "#dfd6c2" },
-  { id: "lace_mesh", label: "蕾丝弹力网纱", color: "#d5ae72" },
-  { id: "heavy_knit", label: "厚实肌理针织", color: "#685a50" },
+const FABRIC_DOTS: Array<{
+  id: FabricChoice;
+  labelKey: MessageKey;
+  color: string;
+}> = [
+  { id: "satin", labelKey: "fabric.satin.name", color: "#2d3038" },
+  { id: "jersey", labelKey: "fabric.jersey.name", color: "#4e5660" },
+  { id: "twill", labelKey: "fabric.twill.name", color: "#dfd6c2" },
+  { id: "lace_mesh", labelKey: "fabric.lace_mesh.name", color: "#d5ae72" },
+  { id: "heavy_knit", labelKey: "fabric.heavy_knit.name", color: "#685a50" },
 ];
 
 export function BuilderTrayDock({
@@ -94,6 +99,7 @@ export function BuilderTrayDock({
   onAttachFile,
   onPickPreset,
 }: BuilderTrayDockProps) {
+  const { t } = useI18n();
   const [text, setText] = useState("");
   const desktopTrayOpen = desktopTrayPhase !== "closed";
   const collapsed = desktopTrayPhase === "collapsed";
@@ -127,6 +133,7 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-3">
             {FABRIC_DOTS.map((dot) => {
               const selected = garment.fabric === dot.id;
+              const label = t(dot.labelKey);
               return (
                 <button
                   key={dot.id}
@@ -134,11 +141,11 @@ export function BuilderTrayDock({
                   onClick={() =>
                     onQuickPatch(
                       { fabric: dot.id, fabricConfirmed: true },
-                      `面料切换为${dot.label}`,
+                      t("fabric.triggerSelect", { label }),
                     )
                   }
-                  title={dot.label}
-                  aria-label={dot.label}
+                  title={label}
+                  aria-label={label}
                   className="group flex cursor-pointer items-center gap-2 rounded-full border bg-transparent px-2.5 py-1 transition-colors duration-150"
                   style={{
                     borderColor: selected ? "var(--ink)" : "transparent",
@@ -150,7 +157,7 @@ export function BuilderTrayDock({
                   />
                   {selected ? (
                     <span className="atelier-sm font-semibold text-[var(--ink)]">
-                      {dot.label}
+                      {label}
                     </span>
                   ) : null}
                 </button>
@@ -163,33 +170,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["bodycon", "贴身塑形"],
-                ["skimming", "微松顺身"],
-                ["draped", "垂坠流动"],
-                ["architectural", "雕塑廓形"],
-              ] as Array<[SilhouetteChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { silhouette: id, silhouetteConfirmed: true },
-                    `廓形切换为${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.silhouette === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.silhouette === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.silhouette === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["bodycon", "silhouette.bodycon"],
+                ["skimming", "silhouette.skimming"],
+                ["draped", "silhouette.draped"],
+                ["architectural", "silhouette.architectural"],
+              ] as Array<[SilhouetteChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { silhouette: id, silhouetteConfirmed: true },
+                      t("silhouette.triggerSwitch", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.silhouette === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.silhouette === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.silhouette === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "sleeve_armhole":
@@ -197,33 +207,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["sleeveless", "无袖"],
-                ["short_cap", "短袖"],
-                ["three_quarter", "七分袖"],
-                ["wrist_long", "贴腕长袖"],
-              ] as Array<[SleeveChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { sleeveStyle: id, silhouetteConfirmed: true },
-                    `袖型选择${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.sleeveStyle === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.sleeveStyle === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.sleeveStyle === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["sleeveless", "sleeve.style.sleeveless"],
+                ["short_cap", "sleeve.style.short_cap"],
+                ["three_quarter", "sleeve.style.three_quarter"],
+                ["wrist_long", "sleeve.style.wrist_long"],
+              ] as Array<[SleeveChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { sleeveStyle: id, silhouetteConfirmed: true },
+                      t("sleeve.triggerStyle", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.sleeveStyle === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.sleeveStyle === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.sleeveStyle === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "strap_shoulder":
@@ -231,33 +244,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["spaghetti", "细肩带"],
-                ["halter_tie", "挂脖系带"],
-                ["off_shoulder", "一字露肩"],
-                ["strapless_grip", "抹胸防滑"],
-              ] as Array<[StrapChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { strapStyle: id, trimConfirmed: true },
-                    `肩部锚点选择${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.strapStyle === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.strapStyle === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.strapStyle === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["spaghetti", "strap.spaghetti"],
+                ["halter_tie", "strap.halter_tie"],
+                ["off_shoulder", "strap.off_shoulder"],
+                ["strapless_grip", "strap.strapless_grip"],
+              ] as Array<[StrapChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { strapStyle: id, trimConfirmed: true },
+                      t("strap.triggerSelect", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.strapStyle === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.strapStyle === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.strapStyle === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "corset_shaping":
@@ -265,33 +281,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["none", "自然无骨"],
-                ["front_twin", "前片双骨"],
-                ["full_boned", "全周鱼骨"],
-                ["cup_darts", "立体胸杯省"],
-              ] as Array<[CorsetChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { corsetBoning: id, silhouetteConfirmed: true },
-                    `束身塑形选择${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.corsetBoning === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.corsetBoning === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.corsetBoning === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["none", "corset.none"],
+                ["front_twin", "corset.front_twin"],
+                ["full_boned", "corset.full_boned"],
+                ["cup_darts", "corset.cup_darts"],
+              ] as Array<[CorsetChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { corsetBoning: id, silhouetteConfirmed: true },
+                      t("corset.triggerSelect", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.corsetBoning === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.corsetBoning === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.corsetBoning === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "ruching_pleats":
@@ -299,33 +318,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["smooth", "净面无褶"],
-                ["side_gather", "腰侧抽褶"],
-                ["elastic_shirred", "橡筋缩褶"],
-                ["accordion_pleat", "风琴压褶"],
-              ] as Array<[RuchingChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { ruchingStyle: id, trimConfirmed: true },
-                    `褶皱工艺选择${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.ruchingStyle === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.ruchingStyle === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.ruchingStyle === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["smooth", "ruching.style.smooth"],
+                ["side_gather", "ruching.style.side_gather"],
+                ["elastic_shirred", "ruching.style.elastic_shirred"],
+                ["accordion_pleat", "ruching.style.accordion_pleat"],
+              ] as Array<[RuchingChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { ruchingStyle: id, trimConfirmed: true },
+                      t("ruching.triggerStyle", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.ruchingStyle === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.ruchingStyle === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.ruchingStyle === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "closure_studio":
@@ -333,33 +355,36 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["invisible_zip", "后中隐形拉链"],
-                ["lace_up", "束身绑带"],
-                ["open_tie", "露背系带"],
-                ["pull_on", "高弹套穿"],
-              ] as Array<[ClosureChoice, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { closure: id, closureConfirmed: true },
-                    `穿脱方式选择${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.closure === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.closure === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.closure === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+                ["invisible_zip", "closure.invisible_zip"],
+                ["lace_up", "closure.lace_up"],
+                ["open_tie", "closure.open_tie"],
+                ["pull_on", "closure.pull_on"],
+              ] as Array<[ClosureChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { closure: id, closureConfirmed: true },
+                      t("closure.triggerClosure", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.closure === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.closure === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.closure === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "dxf_frame":
@@ -373,7 +398,7 @@ export function BuilderTrayDock({
                   onClick={() =>
                     onQuickPatch(
                       { sizeBase: sz, patternConfirmed: true },
-                      `基码锁定 ${sz}`,
+                      t("pattern.triggerSize", { size: sz }),
                     )
                   }
                   className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium tabular-nums transition-colors duration-150"
@@ -396,38 +421,41 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["#16151a", "暖炭黑"],
-                ["#533d4e", "暗紫水洗"],
-                ["#ead7a4", "奶油浅黄"],
-                ["#191a1c", "深墨黑"],
-              ] as const
-            ).map(([hex, label]) => (
-              <button
-                key={hex}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    { baseColorHex: hex, baseColorName: label, colorConfirmed: true },
-                    `基准取色锁定 ${label}`,
-                  )
-                }
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.baseColorHex.toLowerCase() === hex
-                      ? "var(--ink)"
-                      : "var(--border)",
-                  backgroundColor: "var(--surface)",
-                  color: "var(--ink)",
-                }}
-              >
-                <span
-                  className="size-4 rounded-full border border-black/15"
-                  style={{ backgroundColor: hex }}
-                />
-                <span>{label}</span>
-              </button>
-            ))}
+                ["#16151a", "color.swatch.warmCharcoal"],
+                ["#533d4e", "color.swatch.washedPlum"],
+                ["#ead7a4", "color.swatch.butterCream"],
+                ["#191a1c", "color.swatch.deepInk"],
+              ] as Array<[string, MessageKey]>
+            ).map(([hex, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { baseColorHex: hex, baseColorName: label, colorConfirmed: true },
+                      t("color.triggerLock", { label }),
+                    )
+                  }
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.baseColorHex.toLowerCase() === hex
+                        ? "var(--ink)"
+                        : "var(--border)",
+                    backgroundColor: "var(--surface)",
+                    color: "var(--ink)",
+                  }}
+                >
+                  <span
+                    className="size-4 rounded-full border border-black/15"
+                    style={{ backgroundColor: hex }}
+                  />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
         );
       case "hem_occlusion":
@@ -435,37 +463,40 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["visible_level", "平齐自然摆"],
-                ["visible_curved", "微弧前后摆"],
-                ["tucked_estimate", "遮挡高胯估算"],
-                ["split_asymmetric", "开衩非对称摆"],
+                ["visible_level", "hem.visible_level"],
+                ["visible_curved", "hem.visible_curved"],
+                ["tucked_estimate", "hem.tucked_estimate"],
+                ["split_asymmetric", "hem.split_asymmetric"],
               ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    {
-                      hemOcclusion: id,
-                      silhouette: garment.silhouette ?? "skimming",
-                      silhouetteConfirmed: true,
-                    },
-                    `下摆规则设为${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.hemOcclusion === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.hemOcclusion === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.hemOcclusion === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      {
+                        hemOcclusion: id,
+                        silhouette: garment.silhouette ?? "skimming",
+                        silhouetteConfirmed: true,
+                      },
+                      t("hem.triggerOcclusion", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1.5 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.hemOcclusion === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.hemOcclusion === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.hemOcclusion === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       case "surface_splicing":
@@ -473,53 +504,59 @@ export function BuilderTrayDock({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {(
               [
-                ["solid_uniform", "通身纯色"],
-                ["sheer_sleeves_opaque_body", "网纱拼袖"],
-                ["lace_yoke_trim", "蕾丝拼肩"],
-                ["allover_placed_print", "定位满印"],
+                ["solid_uniform", "splicing.solid_uniform"],
+                ["sheer_sleeves_opaque_body", "splicing.sheer_sleeves_opaque_body"],
+                ["lace_yoke_trim", "splicing.lace_yoke_trim"],
+                ["allover_placed_print", "splicing.allover_placed_print"],
               ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  onQuickPatch(
-                    {
-                      surfaceSplicing: id,
-                      fabric: garment.fabric ?? "jersey",
-                      fabricConfirmed: true,
-                    },
-                    `拼料分区设为${label}`,
-                  )
-                }
-                className="cursor-pointer rounded-full border px-3.5 py-1.5 atelier-sm font-medium transition-colors duration-150"
-                style={{
-                  borderColor:
-                    garment.surfaceSplicing === id ? "var(--ink)" : "var(--border)",
-                  backgroundColor:
-                    garment.surfaceSplicing === id ? "var(--ink)" : "var(--surface)",
-                  color: garment.surfaceSplicing === id ? "#ffffff" : "var(--ink)",
-                }}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      {
+                        surfaceSplicing: id,
+                        fabric: garment.fabric ?? "jersey",
+                        fabricConfirmed: true,
+                      },
+                      t("splicing.triggerMode", { label }),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1.5 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.surfaceSplicing === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.surfaceSplicing === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.surfaceSplicing === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         );
       default:
         return (
           <div className="flex flex-wrap items-center justify-center gap-2">
             <SuggestionAction
-              label={garment.backImage ? "确认正背视图" : "补齐同款背面图"}
+              label={garment.backImage ? t("tray.confirmViews") : t("tray.fillBack")}
               onClick={() =>
                 garment.backImage
-                  ? onQuickPatch({ viewsConfirmed: true }, "确认正背视图完整")
-                  : onSend("补齐同款背面图")
+                  ? onQuickPatch(
+                      { viewsConfirmed: true },
+                      t("tray.triggerViewsConfirmed"),
+                    )
+                  : onSend(t("tray.fillBack"))
               }
             />
             <SuggestionAction
-              label="背面做露背系带"
-              onClick={() => onSend("背面做露背系带")}
+              label={t("tray.tieBack")}
+              onClick={() => onSend(t("tray.tieBack"))}
             />
           </div>
         );
@@ -543,20 +580,18 @@ export function BuilderTrayDock({
             className="pointer-events-auto mb-3 w-full max-w-sm self-end rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:mr-24"
             style={{ boxShadow: "var(--shadow-float)" }}
             role="dialog"
-            aria-label="操作导览"
+            aria-label={t("tray.tourAria")}
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="atelier-body font-semibold text-[var(--ink)]">
-                {tourStep === 1 ? "部位步进托盘" : "AI 实时核验画布"}
+                {tourStep === 1 ? t("tray.tourTitle1") : t("tray.tourTitle2")}
               </h3>
               <span className="atelier-sm tabular-nums text-[var(--ink-muted)]">
                 {tourStep}/2
               </span>
             </div>
             <p className="mt-1.5 mb-3 atelier-sm text-[var(--ink-muted)]">
-              {tourStep === 1
-                ? "左右切换部位卡，向下收起托盘。"
-                : "输入改款意图，自动展开对应卡。"}
+              {tourStep === 1 ? t("tray.tourBody1") : t("tray.tourBody2")}
             </p>
             <div className="flex items-center justify-end gap-2">
               {tourStep === 1 ? (
@@ -565,7 +600,7 @@ export function BuilderTrayDock({
                   onClick={onTourNext}
                   className="cursor-pointer rounded-full bg-[var(--ink)] px-4 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
                 >
-                  下一步
+                  {t("tray.tourNext")}
                 </button>
               ) : (
                 <button
@@ -573,7 +608,7 @@ export function BuilderTrayDock({
                   onClick={onTourDismiss}
                   className="cursor-pointer rounded-full bg-[var(--ink)] px-4 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
                 >
-                  知道了
+                  {t("tray.tourGotIt")}
                 </button>
               )}
             </div>
@@ -589,7 +624,7 @@ export function BuilderTrayDock({
       >
         <div className="flex flex-wrap items-center justify-center gap-2">
           {isEvaluating ? (
-            <Shimmer>评审中...</Shimmer>
+            <Shimmer>{t("tray.evaluating")}</Shimmer>
           ) : errorLine ? (
             <span className="atelier-sm font-medium text-[var(--accent)]">
               {errorLine}
@@ -646,7 +681,7 @@ export function BuilderTrayDock({
         >
           <label
             className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
-            title="上传图片或 DXF"
+            title={t("tray.uploadTitle")}
           >
             <input
               type="file"
@@ -665,14 +700,14 @@ export function BuilderTrayDock({
             type="text"
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="输入改款意图，如：后背绑带、换真丝缎"
+            placeholder={t("tray.placeholder")}
             className="min-w-0 flex-1 border-none bg-transparent py-1 atelier-body text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"
           />
 
           <button
             type="submit"
             disabled={isEvaluating || !text.trim()}
-            aria-label="发送给核验模型"
+            aria-label={t("tray.sendAria")}
             className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--ink)] text-white transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-95 disabled:opacity-35"
           >
             <ArrowUp className="size-4" aria-hidden="true" />
@@ -694,7 +729,7 @@ export function BuilderTrayDock({
             <button
               type="button"
               onClick={onToggleTrayCollapse}
-              aria-label={collapsed ? "展开部位托盘" : "折叠部位托盘"}
+              aria-label={collapsed ? t("tray.expandAria") : t("tray.collapseAria")}
               className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
             >
               {collapsed ? (
@@ -715,7 +750,7 @@ export function BuilderTrayDock({
               }}
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">问 AI 核验</span>
+              <span className="hidden sm:inline">{t("tray.askAi")}</span>
             </button>
           </div>
 
@@ -724,7 +759,7 @@ export function BuilderTrayDock({
             <button
               type="button"
               onClick={() => stepBy(-1)}
-              aria-label="上一个核验部位"
+              aria-label={t("tray.prevPartAria")}
               className="flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
@@ -742,7 +777,7 @@ export function BuilderTrayDock({
             <button
               type="button"
               onClick={() => stepBy(1)}
-              aria-label="下一个核验部位"
+              aria-label={t("tray.nextPartAria")}
               className="flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
             >
               <ArrowRight className="size-4" aria-hidden="true" />
@@ -752,16 +787,16 @@ export function BuilderTrayDock({
           {/* Right: Gumloop Progress + Nike Menu Pill */}
           <div className="flex items-center gap-2">
             <span className="hidden atelier-sm font-medium tabular-nums text-[var(--ink-muted)] md:inline">
-              进度 {passedCount}/8
+              {t("tray.progress", { passed: passedCount })}
             </span>
             <button
               type="button"
               onClick={onOpenCatalog}
-              aria-label="打开预存卡菜单"
+              aria-label={t("tray.openCatalogAria")}
               className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] sm:px-3"
             >
               <Menu className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">菜单</span>
+              <span className="hidden sm:inline">{t("tray.menu")}</span>
             </button>
           </div>
         </div>

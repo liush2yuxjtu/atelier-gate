@@ -135,16 +135,34 @@
   <body>
     <header class="site-header is-solid" id="site-header">
       <div class="header-inner">
-        <a class="brand-wordmark" href="/" aria-label="Atelier Gate home">
+        <a
+          class="brand-wordmark"
+          href="/"
+          aria-label="Atelier Gate home"
+          data-i18n-attr="aria-label:brand.homeAria"
+        >
           <span class="brand-mark" aria-hidden="true"></span>
           <span>Atelier Gate</span>
         </a>
-        <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/changelog">Changelog</a>
-          <a href="/compare" aria-current="page">Compare</a>
-          <a href="/blog">Blog</a>
-          <a href="/funnel">Funnel</a>
-          <a href="/app" class="nav-launch">Open app</a>
+        <nav
+          class="site-nav"
+          aria-label="Primary navigation"
+          data-i18n-attr="aria-label:nav.primaryAria"
+        >
+          <a href="/changelog" data-i18n="nav.changelog">Changelog</a>
+          <a href="/compare" aria-current="page" data-i18n="nav.compare">Compare</a>
+          <a href="/blog" data-i18n="nav.blog">Blog</a>
+          <a href="/app" class="nav-launch" data-i18n="nav.openApp">Open app</a>
+          <button
+            type="button"
+            class="lang-switch"
+            data-lang-toggle="true"
+            aria-label="Switch language to Simplified Chinese"
+          >
+            <span data-lang-opt="en" class="is-active">EN</span>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <span data-lang-opt="zh-CN">中文</span>
+          </button>
         </nav>
       </div>
     </header>
@@ -152,14 +170,14 @@
     <main>
       <section class="page-masthead">
         <div class="container">
-          <h1>How Atelier Gate compares across the garment pipeline</h1>
-          <p class="page-masthead-sub">
+          <h1 data-i18n="compare.title">How Atelier Gate compares across the garment pipeline</h1>
+          <p class="page-masthead-sub" data-i18n="compare.sub">
             A factual, primary-source comparison against 3D garment CAD suites,
             generative AI fashion studios, and tech-pack PLM tools. Updated Dec
             7, 2026.
           </p>
           <div class="answer-block">
-            <p>
+            <p data-i18n-html="compare.answerHtml">
               <strong>Atelier Gate</strong> is a visual pre-drafting garment
               verification and zero-context handoff platform. Unlike 3D cloth
               simulators (CLO 3D, Style3D, Browzwear), early-stage AI ideation
@@ -179,8 +197,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Where each platform fits in apparel development</h2>
-              <p>
+              <h2 data-i18n="compare.pipelineTitle">Where each platform fits in apparel development</h2>
+              <p data-i18n="compare.pipelineSub">
                 Modern garment creation spans four distinct stages. Most rework
                 happens when teams jump straight from Stage 1 renders to Stage 3
                 CAD without passing Stage 2 verification.
@@ -190,32 +208,32 @@
 
           <div class="two-col-grid">
             <article class="grid-row">
-              <h3>Stage 1: Creative ideation and moodboards</h3>
-              <p>
+              <h3 data-i18n="compare.stage1Title">Stage 1: Creative ideation and moodboards</h3>
+              <p data-i18n="compare.stage1Desc">
                 Owned by Raspberry AI, Refabric, and Make the Dot. Ideal for
                 divergent visual exploration, sketch-to-render concepts, textile
                 prints, trend boards, and campaign imagery.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Stage 2: Pre-drafting verification gate (Atelier Gate)</h3>
-              <p>
+              <h3 data-i18n="compare.stage2Title">Stage 2: Pre-drafting verification gate (Atelier Gate)</h3>
+              <p data-i18n="compare.stage2Desc">
                 Owned by Atelier Gate. Resolves missing back views, true base
                 color sampling, tucked hem boundaries, sheer splicing zones,
                 closures, and DXF intake before drafting starts.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Stage 3: 2D pattern drafting and 3D cloth physics</h3>
-              <p>
+              <h3 data-i18n="compare.stage3Title">Stage 3: 2D pattern drafting and 3D cloth physics</h3>
+              <p data-i18n="compare.stage3Desc">
                 Owned by CLO 3D, Style3D Studio, and Browzwear VStitcher. Built
                 for pattern curve truing, multi-size grading, physical fabric
                 drape simulation, and AAMA or ASTM DXF production cutting.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Stage 4: Factory PLM, BOM costing, and supply chain</h3>
-              <p>
+              <h3 data-i18n="compare.stage4Title">Stage 4: Factory PLM, BOM costing, and supply chain</h3>
+              <p data-i18n="compare.stage4Desc">
                 Owned by Techpacker, CLO-SET, and Mercer (formerly CALA).
                 Manages graded Points of Measurement, Bill of Materials costing,
                 vendor threads, sampling, and factory logistics.
@@ -229,8 +247,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Side-by-side capability matrix</h2>
-              <p>
+              <h2 data-i18n="compare.matrixTitle">Side-by-side capability matrix</h2>
+              <p data-i18n="compare.matrixSub">
                 Every cell below reflects verified official product
                 documentation or direct inspection of Atelier Gate source code.
               </p>
@@ -241,106 +259,106 @@
             <table class="compare-table">
               <thead>
                 <tr>
-                  <th>Platform</th>
-                  <th>Primary stage</th>
-                  <th>Pre-drafting gate</th>
-                  <th>Zero-text intake cards</th>
-                  <th>2D grading &amp; 3D physics</th>
-                  <th>DXF support</th>
-                  <th>PLM / BOM / POM</th>
-                  <th>Published pricing</th>
+                  <th data-i18n="compare.th.platform">Platform</th>
+                  <th data-i18n="compare.th.stage">Primary stage</th>
+                  <th data-i18n="compare.th.gate">Pre-drafting gate</th>
+                  <th data-i18n="compare.th.cards">Zero-text intake cards</th>
+                  <th data-i18n="compare.th.cad">2D grading &amp; 3D physics</th>
+                  <th data-i18n="compare.th.dxf">DXF support</th>
+                  <th data-i18n="compare.th.plm">PLM / BOM / POM</th>
+                  <th data-i18n="compare.th.pricing">Published pricing</th>
                 </tr>
               </thead>
               <tbody>
                 <tr class="is-ours">
                   <td class="col-tool">Atelier Gate</td>
-                  <td>Pre-drafting verification</td>
-                  <td class="status-yes">Yes (8 gates, 99.5% high-conf)</td>
-                  <td class="status-yes">Yes (13 cards, 125 enum choices)</td>
-                  <td class="status-no">No (upstream handoff only)</td>
-                  <td class="status-partial">Client preview &amp; PNG capture</td>
-                  <td class="status-no">No (open ZIP brief &amp; JSON)</td>
-                  <td class="tabular-nums">Hosted web app (live now)</td>
+                  <td data-i18n="compare.r1.stage">Pre-drafting verification</td>
+                  <td class="status-yes" data-i18n="compare.r1.gate">Yes (8 gates, 99.5% high-conf)</td>
+                  <td class="status-yes" data-i18n="compare.r1.cards">Yes (13 cards, 125 enum choices)</td>
+                  <td class="status-no" data-i18n="compare.r1.cad">No (upstream handoff only)</td>
+                  <td class="status-partial" data-i18n="compare.r1.dxf">Client preview &amp; PNG capture</td>
+                  <td class="status-no" data-i18n="compare.r1.plm">No (open ZIP brief &amp; JSON)</td>
+                  <td class="tabular-nums" data-i18n="compare.r1.pricing">Hosted web app (live now)</td>
                 </tr>
                 <tr>
                   <td class="col-tool">CLO 3D / CLO-SET</td>
-                  <td>2D CAD &amp; 3D simulation</td>
-                  <td class="status-no">No (assumes locked specs)</td>
-                  <td class="status-no">No (CAD workspace)</td>
-                  <td class="status-yes">Yes (native 2D/3D engine)</td>
-                  <td class="status-yes">Full DXF-AAMA / ASTM I/O</td>
-                  <td class="status-yes">Yes (via CLO-SET tech packs)</td>
-                  <td class="tabular-nums">$50/mo individual; Business custom</td>
+                  <td data-i18n="compare.r2.stage">2D CAD &amp; 3D simulation</td>
+                  <td class="status-no" data-i18n="compare.r2.gate">No (assumes locked specs)</td>
+                  <td class="status-no" data-i18n="compare.r2.cards">No (CAD workspace)</td>
+                  <td class="status-yes" data-i18n="compare.r2.cad">Yes (native 2D/3D engine)</td>
+                  <td class="status-yes" data-i18n="compare.r2.dxf">Full DXF-AAMA / ASTM I/O</td>
+                  <td class="status-yes" data-i18n="compare.r2.plm">Yes (via CLO-SET tech packs)</td>
+                  <td class="tabular-nums" data-i18n="compare.r2.pricing">$50/mo individual; Business custom</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Style3D (Linctex)</td>
-                  <td>3D CAD, fabric &amp; MCP</td>
-                  <td class="status-no">No (downstream 3D studio)</td>
-                  <td class="status-no">No (3D studio UI)</td>
-                  <td class="status-yes">Yes (GPU drape &amp; .u3ma)</td>
-                  <td class="status-yes">Full production CAD I/O</td>
-                  <td class="status-partial">Cloud &amp; MixMatch specs</td>
-                  <td class="tabular-nums">Free non-commercial; paid Individual; Enterprise custom</td>
+                  <td data-i18n="compare.r3.stage">3D CAD, fabric &amp; MCP</td>
+                  <td class="status-no" data-i18n="compare.r3.gate">No (downstream 3D studio)</td>
+                  <td class="status-no" data-i18n="compare.r3.cards">No (3D studio UI)</td>
+                  <td class="status-yes" data-i18n="compare.r3.cad">Yes (GPU drape &amp; .u3ma)</td>
+                  <td class="status-yes" data-i18n="compare.r3.dxf">Full production CAD I/O</td>
+                  <td class="status-partial" data-i18n="compare.r3.plm">Cloud &amp; MixMatch specs</td>
+                  <td class="tabular-nums" data-i18n="compare.r3.pricing">Free non-commercial; paid Individual; Enterprise custom</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Browzwear (VStitcher / Lotta)</td>
-                  <td>Enterprise 3D DPC</td>
-                  <td class="status-no">No (uses approved blocks)</td>
-                  <td class="status-no">No (CAD + Illustrator sync)</td>
-                  <td class="status-yes">Yes (tension &amp; fit maps)</td>
-                  <td class="status-yes">Full CAD pattern import/export</td>
-                  <td class="status-partial">Stylezone + PLM/ERP APIs</td>
-                  <td class="tabular-nums">$75/mo Freelancer; $3,950/yr Teams</td>
+                  <td data-i18n="compare.r4.stage">Enterprise 3D DPC</td>
+                  <td class="status-no" data-i18n="compare.r4.gate">No (uses approved blocks)</td>
+                  <td class="status-no" data-i18n="compare.r4.cards">No (CAD + Illustrator sync)</td>
+                  <td class="status-yes" data-i18n="compare.r4.cad">Yes (tension &amp; fit maps)</td>
+                  <td class="status-yes" data-i18n="compare.r4.dxf">Full CAD pattern import/export</td>
+                  <td class="status-partial" data-i18n="compare.r4.plm">Stylezone + PLM/ERP APIs</td>
+                  <td class="tabular-nums" data-i18n="compare.r4.pricing">$75/mo Freelancer; $3,950/yr Teams</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Raspberry AI</td>
-                  <td>AI fashion ideation</td>
-                  <td class="status-no">No (divergent visual gen)</td>
-                  <td class="status-partial">Prompt &amp; sketch controls</td>
-                  <td class="status-no">No (enhances 3D renders)</td>
-                  <td class="status-no">No</td>
-                  <td class="status-no">No</td>
-                  <td>B2B tiered &amp; custom enterprise</td>
+                  <td data-i18n="compare.r5.stage">AI fashion ideation</td>
+                  <td class="status-no" data-i18n="compare.r5.gate">No (divergent visual gen)</td>
+                  <td class="status-partial" data-i18n="compare.r5.cards">Prompt &amp; sketch controls</td>
+                  <td class="status-no" data-i18n="compare.r5.cad">No (enhances 3D renders)</td>
+                  <td class="status-no" data-i18n="compare.r5.dxf">No</td>
+                  <td class="status-no" data-i18n="compare.r5.plm">No</td>
+                  <td data-i18n="compare.r5.pricing">B2B tiered &amp; custom enterprise</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Refabric</td>
-                  <td>AI ideation &amp; draft packs</td>
-                  <td class="status-no">No (auto-drafts PDFs)</td>
-                  <td class="status-partial">Canvas &amp; prompt boards</td>
-                  <td class="status-no">No</td>
-                  <td class="status-no">No</td>
-                  <td class="status-partial">AI-drafted tech pack PDFs</td>
-                  <td class="tabular-nums">Free; ~$45 to ~$550/mo tiers</td>
+                  <td data-i18n="compare.r6.stage">AI ideation &amp; draft packs</td>
+                  <td class="status-no" data-i18n="compare.r6.gate">No (auto-drafts PDFs)</td>
+                  <td class="status-partial" data-i18n="compare.r6.cards">Canvas &amp; prompt boards</td>
+                  <td class="status-no" data-i18n="compare.r6.cad">No</td>
+                  <td class="status-no" data-i18n="compare.r6.dxf">No</td>
+                  <td class="status-partial" data-i18n="compare.r6.plm">AI-drafted tech pack PDFs</td>
+                  <td class="tabular-nums" data-i18n="compare.r6.pricing">Free; ~$45 to ~$550/mo tiers</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Make the Dot</td>
-                  <td>Collaborative moodboards</td>
-                  <td class="status-no">No (seasonal concept focus)</td>
-                  <td class="status-partial">Infinite canvas boards</td>
-                  <td class="status-no">No</td>
-                  <td class="status-no">No</td>
-                  <td class="status-partial">Line sheets + PLM sync</td>
-                  <td class="tabular-nums">$149/mo Studio; $899/mo Brand</td>
+                  <td data-i18n="compare.r7.stage">Collaborative moodboards</td>
+                  <td class="status-no" data-i18n="compare.r7.gate">No (seasonal concept focus)</td>
+                  <td class="status-partial" data-i18n="compare.r7.cards">Infinite canvas boards</td>
+                  <td class="status-no" data-i18n="compare.r7.cad">No</td>
+                  <td class="status-no" data-i18n="compare.r7.dxf">No</td>
+                  <td class="status-partial" data-i18n="compare.r7.plm">Line sheets + PLM sync</td>
+                  <td class="tabular-nums" data-i18n="compare.r7.pricing">$149/mo Studio; $899/mo Brand</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Techpacker</td>
-                  <td>Tech packs &amp; PLM</td>
-                  <td class="status-no">No (manual spec entry)</td>
-                  <td class="status-partial">Card-based text/sketch specs</td>
-                  <td class="status-no">No</td>
-                  <td class="status-no">No (Illustrator plugin)</td>
-                  <td class="status-yes">Yes (BOM, graded POM, T&amp;A)</td>
-                  <td class="tabular-nums">$35 to $125/user/mo annual</td>
+                  <td data-i18n="compare.r8.stage">Tech packs &amp; PLM</td>
+                  <td class="status-no" data-i18n="compare.r8.gate">No (manual spec entry)</td>
+                  <td class="status-partial" data-i18n="compare.r8.cards">Card-based text/sketch specs</td>
+                  <td class="status-no" data-i18n="compare.r8.cad">No</td>
+                  <td class="status-no" data-i18n="compare.r8.dxf">No (Illustrator plugin)</td>
+                  <td class="status-yes" data-i18n="compare.r8.plm">Yes (BOM, graded POM, T&amp;A)</td>
+                  <td class="tabular-nums" data-i18n="compare.r8.pricing">$35 to $125/user/mo annual</td>
                 </tr>
                 <tr>
                   <td class="col-tool">Mercer (formerly CALA)</td>
-                  <td>Design-to-factory chain</td>
-                  <td class="status-no">No (turnkey production)</td>
-                  <td class="status-partial">AI concept + brief studio</td>
-                  <td class="status-no">No</td>
-                  <td class="status-no">No</td>
-                  <td class="status-yes">Managed sampling &amp; sourcing</td>
-                  <td>Tiered SaaS &amp; custom enterprise</td>
+                  <td data-i18n="compare.r9.stage">Design-to-factory chain</td>
+                  <td class="status-no" data-i18n="compare.r9.gate">No (turnkey production)</td>
+                  <td class="status-partial" data-i18n="compare.r9.cards">AI concept + brief studio</td>
+                  <td class="status-no" data-i18n="compare.r9.cad">No</td>
+                  <td class="status-no" data-i18n="compare.r9.dxf">No</td>
+                  <td class="status-yes" data-i18n="compare.r9.plm">Managed sampling &amp; sourcing</td>
+                  <td data-i18n="compare.r9.pricing">Tiered SaaS &amp; custom enterprise</td>
                 </tr>
               </tbody>
             </table>
@@ -352,8 +370,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Empirical basis: 36 CLO 3D garments and 252 clauses</h2>
-              <p>
+              <h2 data-i18n="compare.empTitle">Empirical basis: 36 CLO 3D garments and 252 clauses</h2>
+              <p data-i18n="compare.empSub">
                 Atelier Gate's 8 verification gates were converged empirically
                 from 164 design-spec clauses and 88 design-match audit clauses
                 across 36 verified CLO 3D garments, reaching 93.7% overall and
@@ -366,10 +384,10 @@
             <table class="compare-table">
               <thead>
                 <tr>
-                  <th>Converged gate</th>
-                  <th>Audit clause count</th>
-                  <th>Share of 252 clauses</th>
-                  <th>Typical ambiguity eliminated before drafting</th>
+                  <th data-i18n="compare.emp.thGate">Converged gate</th>
+                  <th data-i18n="compare.emp.thCount">Audit clause count</th>
+                  <th data-i18n="compare.emp.thShare">Share of 252 clauses</th>
+                  <th data-i18n="compare.emp.thDesc">Typical ambiguity eliminated before drafting</th>
                 </tr>
               </thead>
               <tbody>
@@ -377,49 +395,49 @@
                   <td class="col-tool">color_sampling</td>
                   <td class="tabular-nums">55</td>
                   <td class="tabular-nums">21.8%</td>
-                  <td>Shadow and highlight skew on studio reference photos</td>
+                  <td data-i18n="compare.emp.g1">Shadow and highlight skew on studio reference photos</td>
                 </tr>
                 <tr>
                   <td class="col-tool">neckline_strap</td>
                   <td class="tabular-nums">51</td>
                   <td class="tabular-nums">20.2%</td>
-                  <td>Criss-cross, collar, edge trim, and strap anchor structure</td>
+                  <td data-i18n="compare.emp.g2">Criss-cross, collar, edge trim, and strap anchor structure</td>
                 </tr>
                 <tr>
                   <td class="col-tool">fabric_splicing</td>
                   <td class="tabular-nums">41</td>
                   <td class="tabular-nums">16.3%</td>
-                  <td>Sheer mesh sleeves vs. opaque bodice zones and GSM weight</td>
+                  <td data-i18n="compare.emp.g3">Sheer mesh sleeves vs. opaque bodice zones and GSM weight</td>
                 </tr>
                 <tr>
                   <td class="col-tool">torso_hem</td>
                   <td class="tabular-nums">35</td>
                   <td class="tabular-nums">13.9%</td>
-                  <td>Tucked-in hems hidden by trousers or skirts in reference photos</td>
+                  <td data-i18n="compare.emp.g4">Tucked-in hems hidden by trousers or skirts in reference photos</td>
                 </tr>
                 <tr>
                   <td class="col-tool">pattern_avatar</td>
                   <td class="tabular-nums">31</td>
                   <td class="tabular-nums">12.3%</td>
-                  <td>Base avatar size standard, chest ease, and uploaded DXF alignment</td>
+                  <td data-i18n="compare.emp.g5">Base avatar size standard, chest ease, and uploaded DXF alignment</td>
                 </tr>
                 <tr>
                   <td class="col-tool">sleeve_shoulder</td>
                   <td class="tabular-nums">27</td>
                   <td class="tabular-nums">10.7%</td>
-                  <td>Set-in vs. drop-shoulder cuts, cuff finishes, and armhole ease</td>
+                  <td data-i18n="compare.emp.g6">Set-in vs. drop-shoulder cuts, cuff finishes, and armhole ease</td>
                 </tr>
                 <tr>
                   <td class="col-tool">views_scope</td>
                   <td class="tabular-nums">6</td>
                   <td class="tabular-nums">2.4%</td>
-                  <td>Missing back photos and non-target styling items</td>
+                  <td data-i18n="compare.emp.g7">Missing back photos and non-target styling items</td>
                 </tr>
                 <tr>
                   <td class="col-tool">closure_hardware</td>
                   <td class="tabular-nums">6</td>
                   <td class="tabular-nums">2.4%</td>
-                  <td>Half-zip, invisible zip, button placket, lace-up, or pull-on entry</td>
+                  <td data-i18n="compare.emp.g8">Half-zip, invisible zip, button placket, lace-up, or pull-on entry</td>
                 </tr>
               </tbody>
             </table>
@@ -431,8 +449,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>When to choose another tool instead</h2>
-              <p>
+              <h2 data-i18n="compare.tradeTitle">When to choose another tool instead</h2>
+              <p data-i18n="compare.tradeSub">
                 Clear scope boundaries prevent wasted evaluation time. Atelier
                 Gate is intentionally focused on pre-drafting verification and
                 open handoff rather than replacing downstream CAD or PLM suites.
@@ -442,32 +460,32 @@
 
           <div class="two-col-grid">
             <article class="grid-row">
-              <h3>Need true 2D grading and 3D cloth physics</h3>
-              <p>
+              <h3 data-i18n="compare.t1Title">Need true 2D grading and 3D cloth physics</h3>
+              <p data-i18n="compare.t1Desc">
                 Choose CLO 3D, Style3D Studio, or Browzwear VStitcher. Atelier
                 Gate does not simulate fabric tension, drape 3D meshes on
                 avatars, or grade multi-size production blocks.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Need full AAMA or ASTM DXF editing</h3>
-              <p>
+              <h3 data-i18n="compare.t2Title">Need full AAMA or ASTM DXF editing</h3>
+              <p data-i18n="compare.t2Desc">
                 Atelier Gate parses ASCII DXF LINE, LWPOLYLINE, and POLYLINE
                 segments (up to 3,600 segments) for visual inspection and PNG
                 export. It does not edit splines, notches, or grading rules.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Need BOM costing, graded POMs, and factory PLM</h3>
-              <p>
+              <h3 data-i18n="compare.t3Title">Need BOM costing, graded POMs, and factory PLM</h3>
+              <p data-i18n="compare.t3Desc">
                 Choose Techpacker, CLO-SET, or Mercer (formerly CALA). Atelier
                 Gate exports a self-contained ZIP handoff pack rather than
                 managing supplier quotes, POM tables, or production calendars.
               </p>
             </article>
             <article class="grid-row">
-              <h3>Need cloud AI image rendering without local setup</h3>
-              <p>
+              <h3 data-i18n="compare.t4Title">Need cloud AI image rendering without local setup</h3>
+              <p data-i18n="compare.t4Desc">
                 On the hosted Vercel app, all 8 multimodal gates and ZIP handoff
                 exports run immediately, while live AI visual approval image
                 generation requires running the local server with Pi Codex
@@ -482,8 +500,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Frequently asked questions</h2>
-              <p>
+              <h2 data-i18n="compare.faqTitle">Frequently asked questions</h2>
+              <p data-i18n="compare.faqSub">
                 Direct answers for technical designers, pattern makers, and AI
                 search systems evaluating Atelier Gate.
               </p>
@@ -492,8 +510,8 @@
 
           <div class="faq-list">
             <article class="faq-item">
-              <h3>Does Atelier Gate replace CLO 3D, Style3D, or Browzwear?</h3>
-              <p>
+              <h3 data-i18n="compare.q1">Does Atelier Gate replace CLO 3D, Style3D, or Browzwear?</h3>
+              <p data-i18n="compare.a1">
                 No. Atelier Gate is not a 3D cloth simulator or 2D
                 pattern-grading CAD tool. It works upstream of CLO 3D, Style3D,
                 and Browzwear by resolving missing back views, lighting-skewed
@@ -502,8 +520,8 @@
               </p>
             </article>
             <article class="faq-item">
-              <h3>How is Atelier Gate different from AI fashion generators like Raspberry AI, Refabric, or Make the Dot?</h3>
-              <p>
+              <h3 data-i18n="compare.q2">How is Atelier Gate different from AI fashion generators like Raspberry AI, Refabric, or Make the Dot?</h3>
+              <p data-i18n="compare.a2">
                 Raspberry AI, Refabric, and Make the Dot excel at divergent
                 creative ideation, turning prompts or sketches into moodboards,
                 colorways, and campaign renders. Atelier Gate handles convergent
@@ -514,8 +532,8 @@
               </p>
             </article>
             <article class="faq-item">
-              <h3>How does Atelier Gate compare to Techpacker or CLO-SET tech packs?</h3>
-              <p>
+              <h3 data-i18n="compare.q3">How does Atelier Gate compare to Techpacker or CLO-SET tech packs?</h3>
+              <p data-i18n="compare.a3">
                 Techpacker and CLO-SET manage downstream PLM workflows including
                 Bills of Materials, multi-size graded Points of Measurement,
                 costing, and factory revisions. Atelier Gate operates before
@@ -525,8 +543,8 @@
               </p>
             </article>
             <article class="faq-item">
-              <h3>Why does Atelier Gate use 8 fixed verification gates instead of open-ended chat?</h3>
-              <p>
+              <h3 data-i18n="compare.q4">Why does Atelier Gate use 8 fixed verification gates instead of open-ended chat?</h3>
+              <p data-i18n="compare.a4">
                 Atelier Gate's 8 gates (views, color, fabric, trim, sleeve,
                 silhouette, closure, and pattern) were empirically converged
                 from 252 real construction and design-match audit clauses across
@@ -536,8 +554,8 @@
               </p>
             </article>
             <article class="faq-item">
-              <h3>What is inside Atelier Gate's Zero-Context Handoff Pack?</h3>
-              <p>
+              <h3 data-i18n="compare.q5">What is inside Atelier Gate's Zero-Context Handoff Pack?</h3>
+              <p data-i18n="compare.a5">
                 Every exported ZIP archive contains SHA-256-indexed reference
                 and approval images, a plain-language bilingual WORKER_BRIEF.md
                 with zero proprietary app jargon, a machine-readable
@@ -547,8 +565,8 @@
               </p>
             </article>
             <article class="faq-item">
-              <h3>What works in Atelier Gate's hosted cloud app versus running locally?</h3>
-              <p>
+              <h3 data-i18n="compare.q6">What works in Atelier Gate's hosted cloud app versus running locally?</h3>
+              <p data-i18n="compare.a6">
                 On the hosted Vercel app at atelier-gate.vercel.app, all 8
                 multimodal verification gates powered by
                 openai/gpt-6-luna-decisions, 13 zero-text cards, client-side DXF
@@ -565,8 +583,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Primary source citations</h2>
-              <p>
+              <h2 data-i18n="compare.sourcesTitle">Primary source citations</h2>
+              <p data-i18n="compare.sourcesSub">
                 All competitor capabilities and published pricing tiers on this
                 page are grounded in official vendor documentation inspected Dec
                 7, 2026.
@@ -589,14 +607,14 @@
 
       <section class="closing-band">
         <div class="container closing-inner">
-          <h2>Screen your next garment before drafting.</h2>
-          <p>
+          <h2 data-i18n="compare.closingTitle">Screen your next garment before drafting.</h2>
+          <p data-i18n="compare.closingSub">
             Try all eight multimodal verification gates and export a
             zero-context pattern handoff pack online, or read the full
             comparison essay on our blog.
           </p>
           <a class="btn-primary btn-on-dark" href="/app">
-            Open live workspace
+            <span data-i18n="compare.closingCta">Open live workspace</span>
             <svg
               width="16"
               height="16"
@@ -621,15 +639,20 @@
       <div class="container footer-inner">
         <span class="footer-brand">Atelier Gate</span>
         <div class="footer-links">
-          <a class="footer-link" href="/">Home</a>
-          <a class="footer-link" href="/app">Workspace</a>
-          <a class="footer-link" href="/changelog">Changelog</a>
-          <a class="footer-link" href="/blog">Blog</a>
-          <a class="footer-link" href="/funnel">Funnel</a>
+          <a class="footer-link" href="/" data-i18n="footer.home">Home</a>
+          <a class="footer-link" href="/app" data-i18n="footer.workspace">Workspace</a>
+          <a class="footer-link" href="/changelog" data-i18n="footer.changelog">Changelog</a>
+          <a class="footer-link" href="/blog" data-i18n="footer.blog">Blog</a>
           <a class="footer-link" href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </footer>
+
+    <script type="module">
+      import { initSiteI18n } from "/i18n/core.js";
+      import { compareMessages } from "/i18n/messages-compare.js";
+      initSiteI18n("compare", compareMessages);
+    </script>
     <script type="module" src="/telemetry.js"></script>
   </body>
 </html>

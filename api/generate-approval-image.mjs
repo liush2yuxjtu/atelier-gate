@@ -9,6 +9,7 @@ import {
   callCodexImageGeneration,
   readJsonBody,
   resolvePiCodexOAuth,
+  resolveRequestLocale,
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
@@ -39,6 +40,7 @@ export default async function handler(req, res) {
 
   try {
     const body = await readJsonBody(req);
+    const locale = resolveRequestLocale(req, body, "zh-CN");
     const garment = body.garment || {};
     projectId = garment.id;
     const rawPreset =
@@ -52,7 +54,9 @@ export default async function handler(req, res) {
     if (!codexAuth?.access) {
       return reply(503, {
         error:
-          "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON).",
+          locale === "en"
+            ? "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON)."
+            : "云端环境未配置 Pi Agent openai-codex OAuth 凭证（PI_CODEX_OAUTH_JSON）。",
       });
     }
     const revisionNote =
@@ -83,7 +87,7 @@ export default async function handler(req, res) {
     }
 
     const { group, storyCode, focusLabel, prompt, summary } =
-      buildApprovalPrompt(garment, presetId, revisionNote);
+      buildApprovalPrompt(garment, presetId, revisionNote, locale);
 
     let generated;
     try {
@@ -121,6 +125,7 @@ export default async function handler(req, res) {
 
     return reply(200, {
       id: safeId,
+      locale,
       group,
       presetId,
       storyCode,

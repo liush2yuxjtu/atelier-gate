@@ -1,3 +1,4 @@
+import type { Locale } from "../i18n/core.ts";
 import type {
   ApprovalArtifact,
   ApprovalGroup,
@@ -128,19 +129,21 @@ export function isApprovalBusy(state: VisualApprovalMachineState): boolean {
 
 export function getVisualApprovalStatusLabel(
   state: VisualApprovalMachineState,
+  locale: Locale = "zh-CN",
 ): string {
+  const isEn = locale === "en";
   switch (state.phase) {
     case "generating":
     case "regenerating":
-      return "生成中";
+      return isEn ? "Rendering" : "生成中";
     case "approved":
-      return "已人工签核";
+      return isEn ? "Approved" : "已人工签核";
     case "pending_review":
-      return "待人工签核";
+      return isEn ? "Pending Sign-Off" : "待人工签核";
     case "error":
-      return "生成异常";
+      return isEn ? "Render Error" : "生成异常";
     case "idle":
-      return "手动触发";
+      return isEn ? "Manual Trigger" : "手动触发";
   }
 }
 
@@ -152,14 +155,16 @@ export function computeVisualApprovalHint(
   garment: Pick<GarmentPackage, "frontImage" | "backImage" | "dxfPreview">,
   passedCount: number,
   approvalState: VisualApprovalMachineState,
+  locale: Locale = "zh-CN",
 ): ImageApprovalHint | null {
+  const isEn = locale === "en";
   if (!garment.frontImage && !garment.dxfPreview) {
     return null;
   }
   if (!garment.backImage) {
     return {
       kind: "missing_input",
-      label: "缺背图 · 手动补全",
+      label: isEn ? "No back photo · Generate manually" : "缺背图 · 手动补全",
       group: "missing_view",
       preset: "missing_back",
     };
@@ -167,7 +172,7 @@ export function computeVisualApprovalHint(
   if (passedCount === TOTAL_GATES && !approvalState.humanApproved) {
     return {
       kind: "ready_finalize",
-      label: "8/8 就绪 · 定稿签核",
+      label: isEn ? "8/8 Ready · Final sign-off" : "8/8 就绪 · 定稿签核",
       group: "final_handoff",
       preset: "final_signoff",
     };

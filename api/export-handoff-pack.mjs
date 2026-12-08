@@ -4,6 +4,7 @@ import {
   TMP_HANDOFFS_DIR,
   readJsonBody,
   resolveLocalImageBuffer,
+  resolveRequestLocale,
   setCors,
 } from "../server/core.mjs";
 import {
@@ -39,6 +40,8 @@ export default async function handler(req, res) {
 
   try {
     const body = await readJsonBody(req);
+    const locale = resolveRequestLocale(req, body, "zh-CN");
+    const isEn = locale === "en";
     const garment = body.garment || {};
     projectId = garment.id;
     const evaluation = body.evaluation || null;
@@ -73,13 +76,13 @@ export default async function handler(req, res) {
     await pushImage(
       body.frontImageDataUrl || garment.frontImage,
       "front_reference",
-      "正面参考图（Front Reference）",
+      isEn ? "Front Reference" : "正面参考图（Front Reference）",
       "01_reference_front",
     );
     await pushImage(
       body.backImageDataUrl || garment.backImage,
       "back_reference",
-      "背面参考图（Back Reference）",
+      isEn ? "Back Reference" : "背面参考图（Back Reference）",
       "02_reference_back",
     );
     if (body.dxfImageDataUrl || garment.technicalSvg) {
@@ -87,8 +90,12 @@ export default async function handler(req, res) {
         body.dxfImageDataUrl || garment.technicalSvg,
         "technical_flat",
         body.dxfImageDataUrl
-          ? `上传 DXF 2D 纸样渲染（${garment.dxfName || "pattern.dxf"}）`
-          : "款式线稿 / 2D 裁片参考（Technical Flat）",
+          ? isEn
+            ? `Uploaded DXF 2D Pattern (${garment.dxfName || "pattern.dxf"})`
+            : `上传 DXF 2D 纸样渲染（${garment.dxfName || "pattern.dxf"}）`
+          : isEn
+            ? "Technical Flat / 2D Pattern Reference"
+            : "款式线稿 / 2D 裁片参考（Technical Flat）",
         "03_technical_flat",
       );
     }
@@ -118,20 +125,32 @@ export default async function handler(req, res) {
     for (const art of galleryList) {
       if (!art?.imageUrl) continue;
       const tag = String(art.storyCode || "VISUAL").replace(/[^a-zA-Z0-9_-]/g, "");
-      const statusTag = art.status === "approved" ? "人工已签核" : "待签核预览";
+      const statusTag = isEn
+        ? art.status === "approved"
+          ? "Approved"
+          : "Pending Preview"
+        : art.status === "approved"
+          ? "人工已签核"
+          : "待签核预览";
       const added = await pushImage(
         art.imageUrl,
         art.status === "approved"
           ? "approved_key_part_visual"
           : "generated_visual_preview",
-        `${art.storyCode || ""} ${art.focusLabel || "关键部件效果图"}（${statusTag}）`.trim(),
+        isEn
+          ? `${art.storyCode || ""} ${art.focusLabel || "Key-Part Render"} (${statusTag})`.trim()
+          : `${art.storyCode || ""} ${art.focusLabel || "关键部件效果图"}（${statusTag}）`.trim(),
         `${String(artIdx).padStart(2, "0")}_visual_${tag}`,
       );
       if (added) artIdx++;
     }
 
     if (imageEntries.length === 0) {
-      return reply(400, { error: "No garment images available to package." });
+      return reply(400, {
+        error: isEn
+          ? "No garment images available to package."
+          : "暂无可打包的成衣参考图。",
+      });
     }
 
     const packHash = sha256Hex(
@@ -147,10 +166,12 @@ export default async function handler(req, res) {
       imageEntries,
       evaluation,
       createdAt,
+      locale,
     });
 
     const manifest = {
       schema: "ZeroContextGarmentHandoff/1.0",
+      locale,
       packId,
       createdAt: new Date(createdAt).toISOString(),
       garmentTitle: garment.title || "Untitled Garment",
@@ -165,7 +186,7 @@ export default async function handler(req, res) {
             visualSignals: evaluation.visualSignals || null,
           }
         : null,
-      plainLanguageSpecs: Object.fromEntries(buildZeroContextSpecs(garment)),
+      plainLanguageSpecs: Object.fromEntries(buildZeroContextSpecs(garment, locale)),
       images: imageEntries.map(({ buffer: _b, ...rest }) => rest),
     };
 
@@ -177,6 +198,7 @@ export default async function handler(req, res) {
       evaluation,
       zipDownloadHref: null,
       createdAt,
+      locale,
     });
     const liveGalleryHtml = buildOfflineGalleryHtml({
       packId,
@@ -186,6 +208,7 @@ export default async function handler(req, res) {
       evaluation,
       zipDownloadHref: `/api/handoff/${packId}/download.zip`,
       createdAt,
+      locale,
     });
 
     const zipEntries = [
@@ -214,6 +237,7 @@ export default async function handler(req, res) {
 
     return reply(200, {
       packId,
+      locale,
       garmentTitle: garment.title || "Untitled Garment",
       imageCount: imageEntries.length,
       zipUrl: `/api/handoff/${packId}/download.zip`,

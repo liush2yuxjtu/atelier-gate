@@ -11,6 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import {
   canPlacePinOnView,
   createInitialPinboardState,
@@ -43,15 +44,15 @@ interface SourcePinboardNodeProps {
   onExpandReview: () => void;
 }
 
-const GATE_LABELS: Array<{ key: GateKey; label: string }> = [
-  { key: "views", label: "正背视图" },
-  { key: "color", label: "基准取色" },
-  { key: "fabric", label: "面料拼料" },
-  { key: "trim", label: "领口边饰" },
-  { key: "sleeve", label: "袖型肩线" },
-  { key: "silhouette", label: "廓形下摆" },
-  { key: "closure", label: "穿脱开合" },
-  { key: "pattern", label: "基码纸样" },
+const GATE_LABELS: Array<{ key: GateKey; labelKey: MessageKey }> = [
+  { key: "views", labelKey: "gate.views" },
+  { key: "color", labelKey: "gate.color" },
+  { key: "fabric", labelKey: "gate.fabric" },
+  { key: "trim", labelKey: "gate.trim" },
+  { key: "sleeve", labelKey: "gate.sleeve" },
+  { key: "silhouette", labelKey: "gate.silhouette" },
+  { key: "closure", labelKey: "gate.closure" },
+  { key: "pattern", labelKey: "gate.pattern" },
 ];
 
 export function SourcePinboardNode({
@@ -69,6 +70,8 @@ export function SourcePinboardNode({
   onRunCheck,
   onExpandReview,
 }: SourcePinboardNodeProps) {
+  const { t, displayGarmentTitle, displayPinLabel } = useI18n();
+  const garmentTitle = displayGarmentTitle(garment);
   const [pinboard, dispatchPinboard] = useReducer(
     pinboardTransition,
     undefined,
@@ -99,17 +102,17 @@ export function SourcePinboardNode({
     const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
     const meta: Record<
       PinRole,
-      { label: string; gate: GateKey; preset: import("../../lib/types").FixedPresetKind }
+      { labelKey: MessageKey; gate: GateKey; preset: import("../../lib/types").FixedPresetKind }
     > = {
-      craft: { label: "重点工艺区", gate: "trim", preset: "landmark_pins" },
-      splice: { label: "异料拼接区", gate: "fabric", preset: "surface_splicing" },
-      exclude: { label: "排除搭配区", gate: "views", preset: "view_pair" },
-      color: { label: "基准取色点", gate: "color", preset: "color_sampling" },
+      craft: { labelKey: "pinboard.pinLabelCraft", gate: "trim", preset: "landmark_pins" },
+      splice: { labelKey: "pinboard.pinLabelSplice", gate: "fabric", preset: "surface_splicing" },
+      exclude: { labelKey: "pinboard.pinLabelExclude", gate: "views", preset: "view_pair" },
+      color: { labelKey: "pinboard.pinLabelColor", gate: "color", preset: "color_sampling" },
     };
     const spec = meta[pinMode.role];
     onAddPin({
       id: `pin-${Date.now()}`,
-      label: spec.label,
+      label: t(spec.labelKey),
       x: Math.max(8, Math.min(92, x)),
       y: Math.max(8, Math.min(92, y)),
       side: stageView,
@@ -144,7 +147,7 @@ export function SourcePinboardNode({
         {...dragHandleProps}
         className="flex cursor-grab items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3 active:cursor-grabbing"
       >
-        <h2 className="atelier-heading truncate">{garment.title}</h2>
+        <h2 className="atelier-heading truncate">{garmentTitle}</h2>
         <GripHorizontal
           className="size-4 shrink-0 text-[var(--ink-muted)]"
           aria-hidden="true"
@@ -164,13 +167,13 @@ export function SourcePinboardNode({
           >
             <SegmentedControlIndicator className="ui-segmented-indicator" />
             <SegmentedControlItem value="front" className="ui-segmented-item">
-              正面
+              {t("pinboard.tabFront")}
             </SegmentedControlItem>
             <SegmentedControlItem value="back" className="ui-segmented-item">
-              背面
+              {t("pinboard.tabBack")}
             </SegmentedControlItem>
             <SegmentedControlItem value="flat" className="ui-segmented-item">
-              线稿
+              {t("pinboard.tabFlat")}
             </SegmentedControlItem>
           </SegmentedControl>
 
@@ -178,11 +181,11 @@ export function SourcePinboardNode({
             <div className="flex items-center gap-1 rounded-full border border-white/70 bg-[var(--surface)]/88 p-0.5 shadow-sm backdrop-blur-md">
               {(
                 [
-                  ["craft", "标工艺"],
-                  ["splice", "标拼料"],
-                  ["exclude", "标排除"],
+                  ["craft", "pinboard.pinBtnCraft"],
+                  ["splice", "pinboard.pinBtnSplice"],
+                  ["exclude", "pinboard.pinBtnExclude"],
                 ] as const
-              ).map(([role, label]) => {
+              ).map(([role, labelKey]) => {
                 const active =
                   pinMode.phase === "placing" && pinMode.role === role;
                 return (
@@ -205,7 +208,7 @@ export function SourcePinboardNode({
                     {active ? (
                       <MapPinPlus className="size-3.5" aria-hidden="true" />
                     ) : null}
-                    <span>{label}</span>
+                    <span>{t(labelKey)}</span>
                   </button>
                 );
               })}
@@ -226,7 +229,7 @@ export function SourcePinboardNode({
                   viewBox={`${garment.dxfPreview.bounds.minX - 10} ${garment.dxfPreview.bounds.minY - 10} ${Math.max(20, garment.dxfPreview.bounds.maxX - garment.dxfPreview.bounds.minX + 20)} ${Math.max(20, garment.dxfPreview.bounds.maxY - garment.dxfPreview.bounds.minY + 20)}`}
                   className="h-full w-full"
                   preserveAspectRatio="xMidYMid meet"
-                  aria-label="已上传 DXF 纸样预览"
+                  aria-label={t("pinboard.dxfPreviewAria")}
                 >
                   <g transform="scale(1,-1)">
                     {garment.dxfPreview.segments.map((seg, idx) => (
@@ -248,7 +251,7 @@ export function SourcePinboardNode({
               <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] px-6 pt-16 pb-20">
                 <img
                   src={garment.technicalSvg}
-                  alt={`${garment.title} 线稿`}
+                  alt={t("pinboard.flatAlt", { title: garmentTitle })}
                   className="max-h-full max-w-full object-contain"
                   draggable={false}
                 />
@@ -259,7 +262,7 @@ export function SourcePinboardNode({
                   <FileUp className="size-5" aria-hidden="true" />
                 </div>
                 <span className="atelier-body font-medium text-[var(--ink)]">
-                  暂无 .dxf 纸样
+                  {t("pinboard.noDxf")}
                 </span>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90">
                   <input
@@ -273,7 +276,7 @@ export function SourcePinboardNode({
                     }}
                   />
                   <FileUp className="size-3.5" aria-hidden="true" />
-                  <span>上传 .dxf</span>
+                  <span>{t("pinboard.uploadDxf")}</span>
                 </label>
               </div>
             )
@@ -281,7 +284,7 @@ export function SourcePinboardNode({
             garment.backImage ? (
               <img
                 src={garment.backImage}
-                alt={`${garment.title} 背面`}
+                alt={t("pinboard.backAlt", { title: garmentTitle })}
                 className="h-full w-full object-cover object-top"
                 draggable={false}
               />
@@ -291,14 +294,14 @@ export function SourcePinboardNode({
                   <ImagePlus className="size-5" aria-hidden="true" />
                 </div>
                 <span className="atelier-body font-medium text-[var(--ink)]">
-                  暂无背面图
+                  {t("pinboard.noBack")}
                 </span>
               </div>
             )
           ) : garment.frontImage ? (
             <img
               src={garment.frontImage}
-              alt={garment.title}
+              alt={garmentTitle}
               className="h-full w-full object-cover object-top"
               draggable={false}
             />
@@ -308,7 +311,7 @@ export function SourcePinboardNode({
                 viewBox={`${garment.dxfPreview.bounds.minX - 10} ${garment.dxfPreview.bounds.minY - 10} ${Math.max(20, garment.dxfPreview.bounds.maxX - garment.dxfPreview.bounds.minX + 20)} ${Math.max(20, garment.dxfPreview.bounds.maxY - garment.dxfPreview.bounds.minY + 20)}`}
                 className="h-full w-full"
                 preserveAspectRatio="xMidYMid meet"
-                aria-label="新项目 DXF 纸样预览"
+                aria-label={t("pinboard.newDxfPreviewAria")}
               >
                 <g transform="scale(1,-1)">
                   {garment.dxfPreview.segments.map((seg, idx) => (
@@ -332,7 +335,7 @@ export function SourcePinboardNode({
                 <ImagePlus className="size-6" aria-hidden="true" />
               </div>
               <div className="atelier-body font-semibold text-[var(--ink)]">
-                拖入图片或 .dxf
+                {t("pinboard.dropPrompt")}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90">
@@ -347,7 +350,7 @@ export function SourcePinboardNode({
                     }}
                   />
                   <ImagePlus className="size-3.5" aria-hidden="true" />
-                  <span>上传正面图</span>
+                  <span>{t("pinboard.uploadFront")}</span>
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]">
                   <input
@@ -361,7 +364,7 @@ export function SourcePinboardNode({
                     }}
                   />
                   <FileUp className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-                  <span>上传 .dxf</span>
+                  <span>{t("pinboard.uploadDxf")}</span>
                 </label>
               </div>
             </div>
@@ -373,6 +376,7 @@ export function SourcePinboardNode({
               .filter((p) => p.side === stageView)
               .map((pin) => {
                 const pinPassed = gates[pin.gate] >= 0.72;
+                const pinLabel = displayPinLabel(garment.id, pin);
                 return (
                   <motion.button
                     key={pin.id}
@@ -386,7 +390,7 @@ export function SourcePinboardNode({
                     }}
                     style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
                     className="group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
-                    aria-label={`核验${pin.label}`}
+                    aria-label={t("pinboard.pinAria", { label: pinLabel })}
                   >
                     <span
                       className="flex size-6 items-center justify-center rounded-full border-2 border-white shadow-md"
@@ -401,7 +405,7 @@ export function SourcePinboardNode({
                       )}
                     </span>
                     <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)]/90 px-2.5 py-0.5 atelier-sm text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                      {pin.label}
+                      {pinLabel}
                     </span>
                   </motion.button>
                 );
@@ -410,7 +414,7 @@ export function SourcePinboardNode({
           {/* Crisp Floating Back View Inset */}
           <label
             className="absolute right-3 bottom-3 flex h-28 w-[84px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-white bg-[var(--surface)]/92 shadow-lg transition-transform duration-150 hover:scale-[1.03]"
-            title="上传或替换背面参考图"
+            title={t("pinboard.backInsetTitle")}
           >
             <input
               type="file"
@@ -425,14 +429,16 @@ export function SourcePinboardNode({
             {garment.backImage ? (
               <img
                 src={garment.backImage}
-                alt="背面参考图"
+                alt={t("pinboard.backInsetAlt")}
                 className="h-full w-full object-cover object-top"
                 draggable={false}
               />
             ) : (
               <div className="flex flex-col items-center gap-1 px-2 text-center text-[var(--accent)]">
                 <ImagePlus className="size-5" aria-hidden="true" />
-                <span className="atelier-sm font-semibold">补背图</span>
+                <span className="atelier-sm font-semibold">
+                  {t("pinboard.addBackShort")}
+                </span>
               </div>
             )}
           </label>
@@ -466,7 +472,10 @@ export function SourcePinboardNode({
                 {readinessPct}%
               </span>
               <span className="atelier-sm text-[var(--ink-muted)]">
-                {passedCount}/{GATE_LABELS.length} 项通过
+                {t("pinboard.passedFraction", {
+                  passed: passedCount,
+                  total: GATE_LABELS.length,
+                })}
               </span>
             </div>
           </div>
@@ -477,12 +486,15 @@ export function SourcePinboardNode({
       <div className="flex flex-col gap-2.5 px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           {isEvaluating ? (
-            <Shimmer>评审中...</Shimmer>
+            <Shimmer>{t("pinboard.evaluating")}</Shimmer>
           ) : (
             <span className="min-w-0 truncate atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
               {evaluation
-                ? `${evaluation.visionAttachedCount ?? 0} 张实图 · ${evaluation.latencyMs} ms`
-                : "待核验"}
+                ? t("pinboard.evalMeta", {
+                    count: evaluation.visionAttachedCount ?? 0,
+                    ms: evaluation.latencyMs,
+                  })
+                : t("pinboard.pendingEval")}
             </span>
           )}
           <div className="flex shrink-0 items-center gap-1.5">
@@ -492,7 +504,7 @@ export function SourcePinboardNode({
               className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
             >
               <Maximize2 className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-              <span>展开评审</span>
+              <span>{t("pinboard.expandReview")}</span>
             </button>
             <button
               type="button"
@@ -501,7 +513,7 @@ export function SourcePinboardNode({
               className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[var(--ink)] px-3 py-1 atelier-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              <span>复核</span>
+              <span>{t("pinboard.recheck")}</span>
             </button>
           </div>
         </div>
@@ -535,7 +547,7 @@ export function SourcePinboardNode({
                     }}
                   />
                   <span className="truncate atelier-sm font-medium text-[var(--ink)]">
-                    {item.label}
+                    {t(item.labelKey)}
                   </span>
                 </span>
                 <span
@@ -550,44 +562,47 @@ export function SourcePinboardNode({
         </div>
 
         {evaluation ? (
-          <DecisionTrace title="模型判定分布" meta={evaluation.model}>
+          <DecisionTrace title={t("pinboard.traceTitle")} meta={evaluation.model}>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 atelier-sm text-[var(--ink-muted)] tabular-nums">
               <div className="flex justify-between gap-2">
-                <span>推荐</span>
+                <span>{t("pinboard.traceNext")}</span>
                 <span className="truncate font-medium text-[var(--ink)]">
-                  {evaluation.nextElement} ({Math.round(evaluation.nextElementConfidence * 100)}%)
+                  {t(`card.${evaluation.nextElement}` as MessageKey)} (
+                  {Math.round(evaluation.nextElementConfidence * 100)}%)
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span>就绪</span>
+                <span>{t("pinboard.traceReady")}</span>
                 <span className="font-medium text-[var(--ink)]">
                   {Math.round(evaluation.overallReady * 100)}%
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span>清晰度</span>
+                <span>{t("pinboard.traceClarity")}</span>
                 <span className="font-medium text-[var(--ink)]">
                   {evaluation.clarityScore.toFixed(2)}
                 </span>
               </div>
               {typeof evaluation.visionAttachedCount === "number" ? (
                 <div className="flex justify-between gap-2">
-                  <span>实图</span>
+                  <span>{t("pinboard.traceImages")}</span>
                   <span className="font-medium text-[var(--ink)]">
-                    {evaluation.visionAttachedCount} 张实图
+                    {t("pinboard.traceImageCount", {
+                      count: evaluation.visionAttachedCount,
+                    })}
                   </span>
                 </div>
               ) : null}
               {evaluation.visualSignals ? (
                 <>
                   <div className="flex justify-between gap-2">
-                    <span>遮挡</span>
+                    <span>{t("pinboard.traceOcclusion")}</span>
                     <span className="font-medium text-[var(--ink)]">
                       {Math.round(evaluation.visualSignals.hemOccluded * 100)}%
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span>透视</span>
+                    <span>{t("pinboard.traceSheer")}</span>
                     <span className="font-medium text-[var(--ink)]">
                       {Math.round(evaluation.visualSignals.sheerSplicing * 100)}%
                     </span>
@@ -596,7 +611,7 @@ export function SourcePinboardNode({
               ) : null}
               {typeof evaluation.costUsd === "number" && evaluation.costUsd > 0 ? (
                 <div className="flex justify-between gap-2">
-                  <span>费用</span>
+                  <span>{t("pinboard.traceCost")}</span>
                   <span className="font-medium text-[var(--ink)]">
                     ${evaluation.costUsd.toFixed(5)}
                   </span>

@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   canvasPointerTransition,
   createInitialCanvasPointerState,
@@ -51,6 +52,7 @@ export function InfiniteCanvas({
   onFitView,
   renderNode,
 }: InfiniteCanvasProps) {
+  const { t } = useI18n();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [pointerMachine, dispatchPointer] = useReducer(
     canvasPointerTransition,
@@ -362,7 +364,7 @@ export function InfiniteCanvas({
               height="92"
               viewBox={`${minimapBounds.minX} ${minimapBounds.minY} ${minimapBounds.width} ${minimapBounds.height}`}
               className="block rounded-xl bg-[var(--bg-canvas)]"
-              aria-label="画布缩略图"
+              aria-label={t("canvas.minimapAria")}
             >
               {nodes.map((n) => {
                 const passed =
@@ -408,7 +410,7 @@ export function InfiniteCanvas({
             onClick={() =>
               onCameraChange({ ...camera, scale: Math.max(0.38, camera.scale * 0.86) })
             }
-            aria-label="缩小画布"
+            aria-label={t("canvas.zoomOutAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Minus className="size-3.5" />
@@ -421,7 +423,7 @@ export function InfiniteCanvas({
             onClick={() =>
               onCameraChange({ ...camera, scale: Math.min(1.65, camera.scale * 1.15) })
             }
-            aria-label="放大画布"
+            aria-label={t("canvas.zoomInAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Plus className="size-3.5" />
@@ -430,7 +432,7 @@ export function InfiniteCanvas({
           <button
             type="button"
             onClick={onFitView}
-            aria-label="适配全览"
+            aria-label={t("canvas.fitViewAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Maximize2 className="size-3.5" />

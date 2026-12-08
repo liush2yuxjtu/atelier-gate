@@ -31,16 +31,34 @@
   <body>
     <header class="site-header is-solid" id="site-header">
       <div class="header-inner">
-        <a class="brand-wordmark" href="/" aria-label="Atelier Gate home">
+        <a
+          class="brand-wordmark"
+          href="/"
+          aria-label="Atelier Gate home"
+          data-i18n-attr="aria-label:brand.homeAria"
+        >
           <span class="brand-mark" aria-hidden="true"></span>
           <span>Atelier Gate</span>
         </a>
-        <nav class="site-nav" aria-label="Primary navigation">
-          <a href="/changelog" aria-current="page">Changelog</a>
-          <a href="/compare">Compare</a>
-          <a href="/blog">Blog</a>
-          <a href="/funnel">Funnel</a>
-          <a href="/app" class="nav-launch">Open app</a>
+        <nav
+          class="site-nav"
+          aria-label="Primary navigation"
+          data-i18n-attr="aria-label:nav.primaryAria"
+        >
+          <a href="/changelog" aria-current="page" data-i18n="nav.changelog">Changelog</a>
+          <a href="/compare" data-i18n="nav.compare">Compare</a>
+          <a href="/blog" data-i18n="nav.blog">Blog</a>
+          <a href="/app" class="nav-launch" data-i18n="nav.openApp">Open app</a>
+          <button
+            type="button"
+            class="lang-switch"
+            data-lang-toggle="true"
+            aria-label="Switch language to Simplified Chinese"
+          >
+            <span data-lang-opt="en" class="is-active">EN</span>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <span data-lang-opt="zh-CN">中文</span>
+          </button>
         </nav>
       </div>
     </header>
@@ -48,8 +66,8 @@
     <main>
       <section class="page-masthead">
         <div class="container">
-          <h1>Release changelog</h1>
-          <p class="page-masthead-sub">
+          <h1 data-i18n="changelog.title">Release changelog</h1>
+          <p class="page-masthead-sub" data-i18n="changelog.sub">
             Every milestone from v1 to v7 recorded in live Playwright sessions
             with verified end-to-end telemetry and downloadable MP4 demos.
           </p>
@@ -60,8 +78,8 @@
         <div class="container">
           <div class="section-head">
             <div>
-              <h2>Recorded version history</h2>
-              <p>
+              <h2 data-i18n="changelog.historyTitle">Recorded version history</h2>
+              <p data-i18n="changelog.historySub">
                 Filter by release era or play each 1440×900 demo directly in the
                 browser.
               </p>
@@ -70,6 +88,7 @@
               class="segmented-rail"
               role="tablist"
               aria-label="Filter changelog releases"
+              data-i18n-attr="aria-label:changelog.filterAria"
               id="changelog-filter"
             >
               <button
@@ -78,6 +97,7 @@
                 class="seg-item"
                 aria-selected="true"
                 data-filter="all"
+                data-i18n="changelog.filterAll"
               >
                 All versions
               </button>
@@ -87,6 +107,7 @@
                 class="seg-item"
                 aria-selected="false"
                 data-filter="latest"
+                data-i18n="changelog.filterLatest"
               >
                 v7 latest
               </button>
@@ -96,6 +117,7 @@
                 class="seg-item"
                 aria-selected="false"
                 data-filter="mid"
+                data-i18n="changelog.filterMid"
               >
                 v4 to v6
               </button>
@@ -105,6 +127,7 @@
                 class="seg-item"
                 aria-selected="false"
                 data-filter="early"
+                data-i18n="changelog.filterEarly"
               >
                 v1 to v3
               </button>
@@ -117,13 +140,13 @@
 
       <section class="closing-band">
         <div class="container closing-inner">
-          <h2>Test the latest v7 build live.</h2>
-          <p>
+          <h2 data-i18n="changelog.closingTitle">Test the latest v7 build live.</h2>
+          <p data-i18n="changelog.closingSub">
             Launch the hosted workspace to try all eight visual gates, DXF
             uploads, and zero-context ZIP handoff export.
           </p>
           <a class="btn-primary btn-on-dark" href="/app">
-            Open live workspace
+            <span data-i18n="changelog.closingCta">Open live workspace</span>
             <svg
               width="16"
               height="16"
@@ -148,17 +171,16 @@
       <div class="container footer-inner">
         <span class="footer-brand">Atelier Gate</span>
         <div class="footer-links">
-          <a class="footer-link" href="/">Home</a>
-          <a class="footer-link" href="/app">Workspace</a>
-          <a class="footer-link" href="/compare">Compare</a>
-          <a class="footer-link" href="/blog">Blog</a>
-          <a class="footer-link" href="/funnel">Funnel</a>
+          <a class="footer-link" href="/" data-i18n="footer.home">Home</a>
+          <a class="footer-link" href="/app" data-i18n="footer.workspace">Workspace</a>
+          <a class="footer-link" href="/compare" data-i18n="footer.compare">Compare</a>
+          <a class="footer-link" href="/blog" data-i18n="footer.blog">Blog</a>
           <a class="footer-link" href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </footer>
 
-    <script src="/changelog.js" defer></script>
+    <script type="module" src="/changelog.js"></script>
     <script type="module" src="/telemetry.js"></script>
   </body>
 </html>

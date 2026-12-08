@@ -776,12 +776,38 @@ export async function resolvePiCodexOAuth({ forceRefresh = false } = {}) {
   return oauthRefreshFlight;
 }
 
+export function normalizeServerLocale(input, fallback = "zh-CN") {
+  if (!input || typeof input !== "string") return fallback;
+  const parts = input
+    .split(",")
+    .map((part) => part.split(";")[0]?.trim().toLowerCase().replace(/_/g, "-"))
+    .filter(Boolean);
+  for (const tag of parts) {
+    if (tag === "zh" || tag.startsWith("zh-")) return "zh-CN";
+    if (tag === "en" || tag.startsWith("en-")) return "en";
+  }
+  return fallback;
+}
+
+export function resolveRequestLocale(req, body, fallback = "zh-CN") {
+  if (typeof body?.locale === "string" && body.locale.trim()) {
+    return normalizeServerLocale(body.locale, fallback);
+  }
+  const acceptLang =
+    req?.headers?.["accept-language"] || req?.headers?.["Accept-Language"];
+  if (typeof acceptLang === "string" && acceptLang.trim()) {
+    return normalizeServerLocale(acceptLang, fallback);
+  }
+  return fallback;
+}
+
 export const APPROVAL_PRESETS = {
   // A: Missing view & de-occlusion (US-01..US-04)
   missing_back: {
     group: "missing_view",
     storyCode: "US-01",
     label: "补齐同款背面图",
+    labelEn: "Generate Matching Back View",
     framing:
       "Clean studio BACK-VIEW photograph of the exact same garment shown in the reference front photo. Keep identical garment category, color, fabric texture, silhouette, hem length, sleeve cut, and hem finish while clearly revealing the back neckline depth, shoulder anchoring, and back closure construction.",
   },
@@ -789,6 +815,7 @@ export const APPROVAL_PRESETS = {
     group: "missing_view",
     storyCode: "US-02",
     label: "无遮挡标准正视图",
+    labelEn: "Unoccluded Standard Front View",
     framing:
       "Clean front-facing studio approval photograph with hair neatly tied up behind the head and arms relaxed slightly away from the torso so the entire neckline curve, shoulder straps, armholes, waist shaping, and side seams are 100% unobstructed.",
   },
@@ -796,6 +823,7 @@ export const APPROVAL_PRESETS = {
     group: "missing_view",
     storyCode: "US-03",
     label: "斜拍转正面平视定版",
+    labelEn: "Straighten Angled Front Pose",
     framing:
       "Straight-on, eye-level front symmetrical studio photograph transforming the angled reference pose into a neutral balanced front stance so left-right symmetry, hem balance, and garment proportions are unmistakably clear.",
   },
@@ -803,6 +831,7 @@ export const APPROVAL_PRESETS = {
     group: "missing_view",
     storyCode: "US-04",
     label: "线稿渲染真实面料图",
+    labelEn: "Render Sketch into Real Fabric",
     framing:
       "Photorealistic couture studio photograph translating the garment silhouette and construction seams into real tactile fabric on a neutral fashion model with natural gravity drape and realistic seam shading.",
   },
@@ -812,6 +841,7 @@ export const APPROVAL_PRESETS = {
     group: "composite_edit",
     storyCode: "US-05",
     label: "换料与廓形总览",
+    labelEn: "Fabric & Silhouette Overview",
     framing:
       "Full-length front studio approval photograph combining the updated fabric handfeel, specular sheen, drape gravity, lining opacity, and overall silhouette fit while preserving the garment's core identity.",
   },
@@ -819,6 +849,7 @@ export const APPROVAL_PRESETS = {
     group: "composite_edit",
     storyCode: "US-06",
     label: "袖长与袖口比例",
+    labelEn: "Sleeve Length & Cuff Proportion",
     framing:
       "Three-quarter studio approval view with arms softly lowered to clearly show the updated sleeve length, armhole ease, forearm fit, and clean cuff finish without bunching.",
   },
@@ -826,6 +857,7 @@ export const APPROVAL_PRESETS = {
     group: "composite_edit",
     storyCode: "US-07",
     label: "裙长与开衩重心",
+    labelEn: "Length & Slit Balance",
     framing:
       "Full-length studio standing photograph emphasizing the updated garment length, hem flare, and leg slit height and placement in natural movement balance.",
   },
@@ -833,6 +865,7 @@ export const APPROVAL_PRESETS = {
     group: "composite_edit",
     storyCode: "US-08",
     label: "改领与肩带支撑",
+    labelEn: "Neckline & Strap Support",
     framing:
       "Waist-up front studio approval photograph emphasizing the updated neckline geometry, upper bodice support line, and shoulder strap or off-shoulder/halter anchor placement.",
   },
@@ -842,6 +875,7 @@ export const APPROVAL_PRESETS = {
     group: "part_macro",
     storyCode: "US-09",
     label: "腰侧抽褶结饰特写",
+    labelEn: "Side-Waist Ruching & Knot Macro",
     framing:
       "Crisp mid-torso studio close-up magnifying the waist ruching folds, side-knot gather drape, elastic shirring or accordion pleat rhythm, and fabric recovery tension.",
   },
@@ -849,6 +883,7 @@ export const APPROVAL_PRESETS = {
     group: "part_macro",
     storyCode: "US-10",
     label: "鱼骨与胸杯省道特写",
+    labelEn: "Corset Boning & Cup Darts Macro",
     framing:
       "Crisp bodice studio close-up magnifying structured corset boning seam channels, princess bust darts, cup contour shaping, and smooth waist cinching without horizontal drag.",
   },
@@ -856,6 +891,7 @@ export const APPROVAL_PRESETS = {
     group: "part_macro",
     storyCode: "US-11",
     label: "蕾丝花边与网纱透度特写",
+    labelEn: "Lace Trim & Sheer Opacity Macro",
     framing:
       "Crisp upper-bodice studio close-up magnifying scalloped lace edge trim placement, sheer mesh overlay transparency, and clean inner lining edge alignment.",
   },
@@ -863,6 +899,7 @@ export const APPROVAL_PRESETS = {
     group: "part_macro",
     storyCode: "US-12",
     label: "后背绑带与拉链特写",
+    labelEn: "Back Closure & Lacing Macro",
     framing:
       "Crisp back-torso studio close-up magnifying the center-back closure construction: invisible zipper seam flatness, corset eyelet ribbon lacing rhythm, tie-back knot anchoring, or seamless pull-on back.",
   },
@@ -872,6 +909,7 @@ export const APPROVAL_PRESETS = {
     group: "final_handoff",
     storyCode: "US-17",
     label: "定稿总图人工签核",
+    labelEn: "Final Full-Garment Sign-Off",
     framing:
       "Definitive full-length couture studio approval photograph synthesizing every confirmed garment attribute into one crisp final sign-off reference ready for 2D pattern drafting.",
   },
@@ -879,6 +917,7 @@ export const APPROVAL_PRESETS = {
     group: "final_handoff",
     storyCode: "US-18",
     label: "3D仿真纯白靶标图",
+    labelEn: "3D Simulation Pure-White Target",
     framing:
       "Ultra-clean pure-white seamless studio backdrop, neutral standing A-pose, hair neatly tied away, zero props and zero cast shadows, engineered as a golden target reference for Style3D 3D garment comparison.",
   },
@@ -886,6 +925,7 @@ export const APPROVAL_PRESETS = {
     group: "final_handoff",
     storyCode: "US-19",
     label: "按选定基码体型试穿",
+    labelEn: "Base-Size Fit Check",
     framing:
       "Full-length front studio fit-check photograph accurately reflecting the selected base avatar size proportions, waist ease, hip balance, and overall garment drape on that specific size.",
   },
@@ -893,6 +933,7 @@ export const APPROVAL_PRESETS = {
     group: "final_handoff",
     storyCode: "US-20",
     label: "外部审稿定版图",
+    labelEn: "External Review Sheet Render",
     framing:
       "Editorial gallery-grade full-length studio approval photograph with crisp fabric texture and clear construction lines suitable for buyer or client visual sign-off.",
   },
@@ -1010,9 +1051,12 @@ const QUALITATIVE_MAP = {
   },
 };
 
-export function buildApprovalPrompt(garment, presetId, revisionNote) {
+export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "zh-CN") {
+  const resolvedLocale = normalizeServerLocale(locale, "zh-CN");
+  const isEn = resolvedLocale === "en";
   const preset =
     APPROVAL_PRESETS[presetId] || APPROVAL_PRESETS.final_signoff;
+  const localizedLabel = isEn ? preset.labelEn || preset.label : preset.label;
   const backdrop =
     presetId === "style3d_target"
       ? "Lighting and backdrop: pure seamless white studio backdrop (#ffffff), flat neutral shadowless lighting, hair neatly pinned up, zero props. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks."
@@ -1090,26 +1134,42 @@ export function buildApprovalPrompt(garment, presetId, revisionNote) {
       : null,
     backdrop,
   ].filter(Boolean);
+  const scopeSummary = isEn
+    ? scopeTarget === "top_only"
+      ? "Top only"
+      : scopeTarget === "dress_only"
+        ? "Dress only"
+        : scopeTarget === "full_set"
+          ? "Full set"
+          : scopeTarget === "bottom_only"
+            ? "Bottom only"
+            : null
+    : scopeTarget === "top_only"
+      ? "仅上衣"
+      : scopeTarget === "dress_only"
+        ? "连衣裙"
+        : scopeTarget === "full_set"
+          ? "整套"
+          : scopeTarget === "bottom_only"
+            ? "仅下装"
+            : null;
+
   return {
     group: preset.group,
     storyCode: preset.storyCode,
-    focusLabel: preset.label,
+    focusLabel: localizedLabel,
     prompt: parts.join(" "),
     summary: [
-      `${preset.storyCode} ${preset.label}`,
-      scopeTarget === "top_only"
-        ? "仅上衣"
-        : scopeTarget === "dress_only"
-          ? "连衣裙"
-          : scopeTarget === "full_set"
-            ? "整套"
-            : scopeTarget === "bottom_only"
-              ? "仅下装"
-              : null,
+      `${preset.storyCode} ${localizedLabel}`,
+      scopeSummary,
       silhouetteReady && garment.silhouette ? garment.silhouette : null,
       fabricReady && garment.fabric ? garment.fabric : null,
       closureReady && garment.closure ? garment.closure : null,
-      revisionNote?.trim() ? `修订：${revisionNote.trim()}` : null,
+      revisionNote?.trim()
+        ? isEn
+          ? `Revision: ${revisionNote.trim()}`
+          : `修订：${revisionNote.trim()}`
+        : null,
     ]
       .filter(Boolean)
       .join(" · "),
