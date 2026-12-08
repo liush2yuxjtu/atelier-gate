@@ -1,0 +1,29 @@
+---
+name: verify-site
+description: Verify the built Atelier Gate marketing site and /app React workbench (site/**, src/**, dist/, vercel.json, vite.config.ts, scripts/assemble-site.mjs) by serving dist/ over loopback HTTP with Vercel cleanUrls/rewrites and driving real HTTP + headless Chromium checks.
+---
+
+# Verify: `site/` & `src/` (Marketing Site & `/app` Workbench SPA)
+
+Run all commands from `deploy/app/` with Node 22+ and `pnpm`. After any edit under `site/`, `src/`, `index.html`, `vite.config.ts`, `vercel.json`, or `scripts/assemble-site.mjs`, run `pnpm build` first so `dist/` reflects the candidate build.
+
+## Runnable checks by change area
+
+| Area changed | Command | What it proves |
+|---|---|---|
+| `site/**`, `src/**`, `index.html`, `vite.config.ts`, `vercel.json`, `scripts/assemble-site.mjs`, `public/samples/**` | `pnpm build && node site/.agents/skills/verify/scripts/site_app_live.mjs` | Assembles unified `dist/`, serves it over an ephemeral `127.0.0.1:0` HTTP server honoring `vercel.json` `cleanUrls` and `/app/*` rewrites, verifies `GET /`, `/changelog`, `/compare`, `/blog`, `/app`, `/app/deep-link-probe`, `/llms.txt`, `/robots.txt`, `/sitemap.xml`, `/telemetry.js`, `/styles.css`, built `/app/assets/*` bundles, `/samples/04/front.jpg` valid image magic bytes, zero Google Fonts CDN links, `GET /funnel` `404`, traversal guard, and runs a headless Chromium Playwright pass verifying zero `pageerror`, language toggle switching, React `#root` render on `/app?dev=1`, and `?dev=1` developer-claim persistence (`localStorage["ag_dev_claim"] === "1"` + `ag_dev=1` cookie + URL strip) |
+| Bilingual copy, HTML i18n keys & CJK leakage | `node scripts/verify-i18n.mjs` | Verifies EN/zh-CN key parity across React workbench + static marketing site + server handoff strings + built `dist/` pages |
+
+## Probes (`🔍`) to include
+
+- `GET /funnel` and `GET /funnel/index.html` → must return `404` (public `/funnel` stays excluded from `dist/`).
+- `GET /../package.json` → must return `403` or `404` (path traversal blocked).
+- `POST /` → must return `405`.
+- Headless Chromium on `http://127.0.0.1:<port>/app?dev=1` → zero uncaught `pageerror`, `#root` renders non-empty UI, `?dev=1` is stripped from `window.location.search`, `localStorage["ag_dev_claim"] === "1"`, and `document.cookie` contains `ag_dev=1`.
+- Headless Chromium on `http://127.0.0.1:<port>/` → clicking `[data-lang-toggle="true"]` flips `<html lang>` between `en` and `zh-CN` without `pageerror`.
+
+## Evidence & boundaries
+
+- Local `dist/` loopback + headless Chromium verification proves routing, bundle loading, DOM rendering, i18n toggle, and `?dev=1` developer-claim persistence — for layout/visual sign-off on UI polish changes, capture matched BEFORE/AFTER PNGs and build D2 via `node .verify/before-after.mjs`.
+- Pass `--no-browser` only when running in an environment without Playwright Chromium (and note browser checks as unverified in the report).
+- Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.

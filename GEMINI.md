@@ -29,3 +29,8 @@ Follow these rules whenever visiting, testing, or auditing traffic for `atelier-
 ## Telemetry Verification
 - Run `node --test scripts/verify-telemetry.mjs` after any telemetry change.
 - Keep `supabase/migrations/001_telemetry.sql` byte-for-byte identical to `TELEMETRY_SCHEMA_SQL` in `server/telemetry.mjs`.
+
+## Runtime Verification (`$verify`)
+- **Run `$verify` against the real surface**: Do not substitute typechecks or isolated unit tests for runtime observation. Follow `.agents/skills/verify/SKILL.md` and the touched module's `<module>/.agents/skills/verify/SKILL.md` + `scripts/` (`api/`, `site/`, `tla/`).
+- **Update verify skills on new runtime behavior**: Whenever you add a feature or change runtime behavior, run `$verify` end-to-end and update the relevant `verify/SKILL.md` and `<touched-dir>/.agents/skills/verify/scripts/` verifier script if needed so the new behavior has runtime verification coverage.
+- **D2 visual/text comparison**: Generate matched BEFORE/AFTER HTML reviews via `node .verify/before-after.mjs <manifest.json> <output.html>`.

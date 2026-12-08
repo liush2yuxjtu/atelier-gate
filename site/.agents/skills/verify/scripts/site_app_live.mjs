@@ -1,0 +1,348 @@
+#!/usr/bin/env node
+/**
+ * Live loopback runtime verifier for Atelier Gate built marketing site + /app SPA (deploy/app/dist/).
+ *
+ * Serves dist/ on an ephemeral 127.0.0.1:0 loopback port honoring vercel.json cleanUrls
+ * and /app/* SPA rewrites, verifies HTTP routes, assets, security/funnel boundaries, and
+ * executes a headless Chromium Playwright smoke check (unless --no-browser is passed).
+ */
+
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const APP_ROOT = resolve(__dirname, "../../../../..");
+const DIST_DIR = join(APP_ROOT, "dist");
+const NO_BROWSER = process.argv.includes("--no-browser");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".mp4": "video/mp4",
+  ".woff2": "font/woff2",
+};
+
+function check(name, cond, detail = "") {
+  if (!cond) {
+    throw new Error(`FAIL [${name}] ${detail}`.trim());
+  }
+  console.log(`PASS [${name}] ${detail}`.trim());
+}
+
+function resolveSafeFile(baseDir, relPath) {
+  if (relPath.includes("\0")) return null;
+  const cleaned = relPath.replace(/^\/+/, "");
+  const root = resolve(baseDir);
+  const target = resolve(root, cleaned);
+  if (target !== root && !target.startsWith(root + sep)) return null;
+  return target;
+}
+
+async function isFile(filePath) {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function createDistServer() {
+  return http.createServer(async (req, res) => {
+    const method = req.method || "GET";
+    if (method !== "GET" && method !== "HEAD") {
+      res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Method Not Allowed");
+      return;
+    }
+
+    const rawPath = (req.url || "/").split("?")[0];
+    if (rawPath.includes("..") || rawPath.toLowerCase().includes("%2e%2e")) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+
+    let pathname;
+    try {
+      pathname = decodeURIComponent(rawPath);
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
+
+    // Replicate vercel.json rewrites + cleanUrls on dist/.
+    let candidate = null;
+    if (pathname === "/app" || pathname === "/app/") {
+      candidate = resolveSafeFile(DIST_DIR, "app/index.html");
+    } else if (
+      pathname.startsWith("/app/") &&
+      !pathname.startsWith("/app/assets/") &&
+      !pathname.startsWith("/app/samples/")
+    ) {
+      candidate = resolveSafeFile(DIST_DIR, "app/index.html");
+    } else {
+      const direct = resolveSafeFile(DIST_DIR, pathname === "/" ? "index.html" : pathname);
+      if (direct && (await isFile(direct))) {
+        candidate = direct;
+      } else {
+        const cleanHtml = resolveSafeFile(DIST_DIR, `${pathname.replace(/\/+$/, "")}.html`);
+        const dirIndex = resolveSafeFile(DIST_DIR, `${pathname.replace(/\/+$/, "")}/index.html`);
+        if (cleanHtml && (await isFile(cleanHtml))) {
+          candidate = cleanHtml;
+        } else if (dirIndex && (await isFile(dirIndex))) {
+          candidate = dirIndex;
+        }
+      }
+    }
+
+    if (!candidate || !(await isFile(candidate))) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
+
+    const data = await readFile(candidate);
+    const mime = MIME_TYPES[extname(candidate).toLowerCase()] || "application/octet-stream";
+    res.writeHead(200, {
+      "Content-Type": mime,
+      "Content-Length": String(data.length),
+      "Cache-Control": "no-cache",
+    });
+    if (method === "HEAD") res.end();
+    else res.end(data);
+  });
+}
+
+function sendHttp({ port, method = "GET", path }) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const req = http.request(
+      { host: "127.0.0.1", port, method, path, timeout: 10_000 },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const raw = Buffer.concat(chunks);
+          resolvePromise({
+            status: res.statusCode,
+            headers: res.headers,
+            raw,
+            text: raw.toString("utf8"),
+          });
+        });
+      },
+    );
+    req.on("error", rejectPromise);
+    req.on("timeout", () => req.destroy(new Error(`Timeout on ${method} ${path}`)));
+    req.end();
+  });
+}
+
+async function runBrowserCheck(port) {
+  const pyCode = `
+import json, sys
+from playwright.sync_api import sync_playwright
+
+port = int(sys.argv[1])
+base = f"http://127.0.0.1:{port}"
+errors = []
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
+
+    # 1. Marketing home + language toggle
+    resp = page.goto(f"{base}/", wait_until="domcontentloaded", timeout=20000)
+    assert resp and resp.status == 200, f"home status={resp.status if resp else None}"
+    initial_lang = page.locator("html").get_attribute("lang") or ""
+    toggle = page.locator('[data-lang-toggle="true"]').first
+    toggle.wait_for(state="visible", timeout=10000)
+    toggle.click()
+    page.wait_for_timeout(200)
+    toggled_lang = page.locator("html").get_attribute("lang") or ""
+    assert toggled_lang != initial_lang, f"lang did not toggle: {initial_lang} -> {toggled_lang}"
+
+    # 2. /app?dev=1 React SPA mount + dev claim persistence & URL strip
+    resp_app = page.goto(f"{base}/app?dev=1", wait_until="networkidle", timeout=25000)
+    assert resp_app and resp_app.status == 200, f"app status={resp_app.status if resp_app else None}"
+    page.wait_for_function("() => (document.getElementById('root')?.innerText || '').trim().length > 20", timeout=15000)
+    page.wait_for_function("() => !window.location.search.includes('dev=1')", timeout=10000)
+    dev_claim = page.evaluate("() => window.localStorage.getItem('ag_dev_claim')")
+    cookies = page.evaluate("() => document.cookie")
+    root_len = page.evaluate("() => (document.getElementById('root')?.innerText || '').trim().length")
+    assert dev_claim == "1", f"expected ag_dev_claim=1, got {dev_claim!r}"
+    assert "ag_dev=1" in cookies, f"expected ag_dev=1 cookie, got {cookies!r}"
+    assert not errors, f"uncaught pageerrors: {errors}"
+
+    print(json.dumps({
+        "initialLang": initial_lang,
+        "toggledLang": toggled_lang,
+        "appRootTextLen": root_len,
+        "devClaim": dev_claim,
+        "hasDevCookie": "ag_dev=1" in cookies,
+        "pageErrors": len(errors),
+    }))
+    browser.close()
+`;
+
+  const proc = await new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn("python3", ["-c", pyCode, String(port)], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      rejectPromise(new Error("Headless Chromium check timed out after 60s"));
+    }, 60_000);
+    child.stdout.on("data", (d) => {
+      stdout += d.toString("utf8");
+    });
+    child.stderr.on("data", (d) => {
+      stderr += d.toString("utf8");
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      rejectPromise(err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolvePromise({ status: code, stdout, stderr });
+    });
+  });
+  if (proc.status !== 0) {
+    throw new Error(
+      `Headless Chromium check failed (rc=${proc.status}):\n${proc.stdout || ""}\n${proc.stderr || ""}`.trim(),
+    );
+  }
+  const summary = JSON.parse(proc.stdout.trim().split("\n").pop() || "{}");
+  check(
+    "chromium_dom_locale_dev_claim",
+    summary.devClaim === "1" && summary.hasDevCookie === true && summary.pageErrors === 0 && summary.appRootTextLen > 20,
+    `lang=${summary.initialLang}->${summary.toggledLang} rootTextLen=${summary.appRootTextLen} pageErrors=${summary.pageErrors}`,
+  );
+}
+
+// Ensure dist/ exists before starting server
+if (!(await isFile(join(DIST_DIR, "index.html"))) || !(await isFile(join(DIST_DIR, "app/index.html")))) {
+  throw new Error(`Missing built dist/ in ${DIST_DIR}. Run 'pnpm build' in deploy/app first.`);
+}
+
+const server = createDistServer();
+try {
+  await new Promise((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  check("dist_loopback_server_bound", port > 0, `http://127.0.0.1:${port}`);
+
+  // 1. Marketing pages
+  for (const route of ["/", "/changelog", "/compare", "/blog"]) {
+    const res = await sendHttp({ port, path: route });
+    check(
+      `route_${route === "/" ? "home" : route.slice(1)}_200`,
+      res.status === 200 &&
+        res.text.includes('data-lang-toggle="true"') &&
+        !res.text.includes("fonts.googleapis.com") &&
+        !res.text.includes("fonts.gstatic.com"),
+      `status=${res.status} bytes=${res.raw.length}`,
+    );
+  }
+
+  // 2. /app and deep-link SPA rewrite + referenced JS/CSS bundles
+  const appRes = await sendHttp({ port, path: "/app" });
+  check(
+    "route_app_200",
+    appRes.status === 200 && appRes.text.includes('<div id="root"></div>'),
+    `status=${appRes.status} bytes=${appRes.raw.length}`,
+  );
+
+  const deepRes = await sendHttp({ port, path: "/app/deep-link-probe" });
+  check(
+    "route_app_deeplink_rewrite_200",
+    deepRes.status === 200 && deepRes.text === appRes.text,
+    `status=${deepRes.status}`,
+  );
+
+  const assetRefs = Array.from(appRes.text.matchAll(/(?:src|href)="(\/app\/assets\/[^"]+)"/g), (m) => m[1]);
+  check("app_bundle_refs_present", assetRefs.length >= 2, `assets=${assetRefs.length}`);
+  for (const assetPath of assetRefs) {
+    const assetRes = await sendHttp({ port, path: assetPath });
+    check(
+      `app_asset_${assetPath.split("/").pop()}`,
+      assetRes.status === 200 && assetRes.raw.length > 0,
+      `status=${assetRes.status} bytes=${assetRes.raw.length}`,
+    );
+  }
+
+  // 3. Static metadata, telemetry script, styles, and sample media
+  for (const staticPath of ["/telemetry.js", "/styles.css", "/llms.txt", "/robots.txt", "/sitemap.xml"]) {
+    const res = await sendHttp({ port, path: staticPath });
+    check(
+      `static_${staticPath.slice(1)}`,
+      res.status === 200 && res.raw.length > 0,
+      `status=${res.status} bytes=${res.raw.length}`,
+    );
+  }
+
+  const sampleRes = await sendHttp({ port, path: "/samples/04/front.jpg" });
+  const b = sampleRes.raw;
+  const isJpeg = b.length > 12 && b[0] === 0xff && b[1] === 0xd8;
+  const isPng = b.length > 12 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const isWebp =
+    b.length > 12 &&
+    b.toString("ascii", 0, 4) === "RIFF" &&
+    b.toString("ascii", 8, 12) === "WEBP";
+  const imageFmt = isJpeg ? "jpeg" : isPng ? "png" : isWebp ? "webp" : "unknown";
+  check(
+    "sample_fixture_image",
+    sampleRes.status === 200 && (isJpeg || isPng || isWebp),
+    `format=${imageFmt} bytes=${b.length}`,
+  );
+
+  // 4. Adversarial probes: /funnel must be 404, traversal blocked, POST -> 405
+  const funnelRes = await sendHttp({ port, path: "/funnel" });
+  check("probe_public_funnel_404", funnelRes.status === 404, `status=${funnelRes.status}`);
+
+  const funnelIndexRes = await sendHttp({ port, path: "/funnel/index.html" });
+  check("probe_public_funnel_index_404", funnelIndexRes.status === 404, `status=${funnelIndexRes.status}`);
+
+  const traversalRes = await sendHttp({ port, path: "/../package.json" });
+  check(
+    "probe_path_traversal_blocked",
+    traversalRes.status === 403 || traversalRes.status === 404,
+    `status=${traversalRes.status}`,
+  );
+
+  const postRes = await sendHttp({ port, method: "POST", path: "/" });
+  check("probe_post_method_405", postRes.status === 405, `status=${postRes.status}`);
+
+  // 5. Real headless Chromium verification
+  if (NO_BROWSER) {
+    console.log("SKIP [chromium_dom_locale_dev_claim] --no-browser flag set");
+  } else {
+    await runBrowserCheck(port);
+  }
+
+  console.log("ALL_SITE_APP_LIVE_CHECKS_PASSED");
+} finally {
+  await new Promise((resolveClose) => server.close(() => resolveClose()));
+}
