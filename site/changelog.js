@@ -2,8 +2,19 @@ import { initSiteI18n, onLocaleChange, t } from "/i18n/core.js";
 
 const RELEASES = [
   {
-    id: "v7",
+    id: "v8",
     group: "latest",
+    duration: "28.4s",
+    size: "8.1 MB",
+    resolution: "1440×900",
+    video: "/videos/atelier-gate-v8-image-spec-set.mp4",
+    poster: "/posters/v8.jpg",
+    filename: "atelier-gate-v8-image-spec-set.mp4",
+    changeCount: 5,
+  },
+  {
+    id: "v7",
+    group: "mid",
     duration: "74.0s",
     size: "7.8 MB",
     resolution: "1440×900",

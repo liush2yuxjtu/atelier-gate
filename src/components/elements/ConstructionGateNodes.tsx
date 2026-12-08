@@ -665,7 +665,7 @@ export function ReadySealNode({
   onOpenGallery: () => void;
   onOpenImageApproval: () => void;
 }) {
-  const { t, displayGarmentTitle, displayColorName } = useI18n();
+  const { locale, t, displayGarmentTitle, displayColorName } = useI18n();
   const garmentTitle = displayGarmentTitle(garment);
   const silhouetteLabel = garment.silhouette
     ? t(`silhouette.${garment.silhouette}` as MessageKey)
@@ -674,26 +674,46 @@ export function ReadySealNode({
     ? t(`fabric.${garment.fabric}.name` as MessageKey)
     : t("readySeal.tbd");
   const approvedVisual =
-    garment.humanApproved && garment.approvalArtifact?.status === "approved"
-      ? garment.approvalArtifact
-      : null;
+    garment.humanApproved &&
+    ((garment.approvalGallery ?? []).some((a) => a.status === "approved") ||
+      garment.approvalArtifact?.status === "approved");
 
   const dxfThumbUrl = useMemo(
     () => (garment.dxfPreview ? renderDxfToPngDataUrl(garment.dxfPreview) : null),
     [garment.dxfPreview],
   );
 
-  const packThumbs: Array<{ src: string; label: string }> = [];
+  const packThumbs: Array<{
+    src: string;
+    label: string;
+    role: "reference" | "zoom_in" | "different_angle";
+  }> = [];
   if (garment.frontImage) {
-    packThumbs.push({ src: garment.frontImage, label: t("readySeal.thumbFront") });
+    packThumbs.push({
+      src: garment.frontImage,
+      label: t("readySeal.thumbFront"),
+      role: "reference",
+    });
   }
   if (garment.backImage) {
-    packThumbs.push({ src: garment.backImage, label: t("readySeal.thumbBack") });
+    packThumbs.push({
+      src: garment.backImage,
+      label: t("readySeal.thumbBack"),
+      role: "reference",
+    });
   }
   if (dxfThumbUrl) {
-    packThumbs.push({ src: dxfThumbUrl, label: t("readySeal.thumbDxf") });
+    packThumbs.push({
+      src: dxfThumbUrl,
+      label: t("readySeal.thumbDxf"),
+      role: "reference",
+    });
   } else if (garment.technicalSvg) {
-    packThumbs.push({ src: garment.technicalSvg, label: t("readySeal.thumbFlat") });
+    packThumbs.push({
+      src: garment.technicalSvg,
+      label: t("readySeal.thumbFlat"),
+      role: "reference",
+    });
   }
   const visualsByPreset = new Map<string, NonNullable<GarmentPackage["approvalArtifact"]>>();
   for (const a of garment.approvalGallery ?? []) {
@@ -717,12 +737,23 @@ export function ReadySealNode({
   }
   for (const v of visualsByPreset.values()) {
     if (v.imageUrl && !packThumbs.some((tItem) => tItem.src === v.imageUrl)) {
+      const role: "zoom_in" | "different_angle" =
+        v.specRole ?? (v.group === "part_macro" ? "zoom_in" : "different_angle");
+      const caption =
+        locale === "en"
+          ? v.optionTitleEn || v.storyCode || t("readySeal.thumbApproval")
+          : v.optionTitle || v.storyCode || t("readySeal.thumbApproval");
       packThumbs.push({
         src: v.imageUrl,
-        label: v.storyCode || t("readySeal.thumbApproval"),
+        label: caption,
+        role,
       });
     }
   }
+
+  const refCount = packThumbs.filter((i) => i.role === "reference").length;
+  const zoomCount = packThumbs.filter((i) => i.role === "zoom_in").length;
+  const angleCount = packThumbs.filter((i) => i.role === "different_angle").length;
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
@@ -752,24 +783,64 @@ export function ReadySealNode({
           </span>
         </div>
 
-        {/* BIG 2-Column Editorial Handoff Image Grid */}
-        <div className="grid grid-cols-2 gap-2.5">
-          {packThumbs.slice(0, 4).map((thumb, idx) => (
-            <div
-              key={`${thumb.src}-${idx}`}
-              className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]"
-            >
-              <img
-                src={thumb.src}
-                alt={thumb.label}
-                className="h-full w-full object-cover object-top"
-                draggable={false}
-              />
-              <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-[var(--surface)]/90 px-2.5 py-0.5 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
-                {thumb.label}
-              </span>
-            </div>
-          ))}
+        {/* Design Spec Image Set Breakdown Pill (No JSON) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 atelier-sm">
+          <span className="font-semibold text-[var(--ink)] tabular-nums">
+            {t("readySeal.setBreakdown", {
+              ref: refCount,
+              zoom: zoomCount,
+              angle: angleCount,
+            })}
+          </span>
+          <span className="rounded-full bg-[var(--pass)] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            {t("readySeal.noJsonBadge")}
+          </span>
+        </div>
+
+        {/* BIG Design Spec Image Set Grid (Reference + Zoom-In + Different Angle — all plates visible) */}
+        <div
+          className={
+            packThumbs.length > 4
+              ? "grid grid-cols-3 gap-2"
+              : "grid grid-cols-2 gap-2.5"
+          }
+        >
+          {packThumbs.map((thumb, idx) => {
+            const badgeText =
+              thumb.role === "zoom_in"
+                ? t("readySeal.roleZoom")
+                : thumb.role === "different_angle"
+                  ? t("readySeal.roleAngle")
+                  : t("readySeal.roleRef");
+            const badgeBg =
+              thumb.role === "zoom_in"
+                ? "var(--accent)"
+                : thumb.role === "different_angle"
+                  ? "var(--pass)"
+                  : "var(--ink)";
+            return (
+              <div
+                key={`${thumb.src}-${idx}`}
+                className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]"
+              >
+                <img
+                  src={thumb.src}
+                  alt={thumb.label}
+                  className="h-full w-full object-cover object-top"
+                  draggable={false}
+                />
+                <span
+                  className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                  style={{ backgroundColor: badgeBg }}
+                >
+                  {badgeText}
+                </span>
+                <span className="pointer-events-none absolute right-2 bottom-2 left-2 truncate rounded-full bg-[var(--surface)]/92 px-2.5 py-0.5 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
+                  {thumb.label}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         {/* Minimal Spec Strip */}
@@ -871,7 +942,7 @@ export function ReadySealNode({
               <div className="flex items-center justify-between gap-2">
                 <span>{t("readySeal.contents")}</span>
                 <span className="font-medium text-[var(--ink)]">
-                  images/ · gallery.html · WORKER_BRIEF.md
+                  {t("readySeal.contentsImageSet")}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">

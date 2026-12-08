@@ -5,6 +5,7 @@ import {
   APPROVAL_PRESETS,
   LEGACY_FOCUS_TO_PRESET,
   TMP_GENERATED_DIR,
+  buildApprovalCandidateDirectives,
   buildApprovalPrompt,
   callCodexImageGeneration,
   readJsonBody,
@@ -61,6 +62,8 @@ export default async function handler(req, res) {
     }
     const revisionNote =
       typeof body.revisionNote === "string" ? body.revisionNote.trim() : "";
+    const candidateCount =
+      Number(body.candidateCount) === 2 ? 2 : 1;
 
     const referenceDataUrls = [];
     if (
@@ -71,7 +74,8 @@ export default async function handler(req, res) {
     } else {
       const frontDataUrl = await resolveSampleImageDataUrl(garment.frontImage);
       const backDataUrl = await resolveSampleImageDataUrl(garment.backImage);
-      const isBackMacro = presetId === "back_closure_macro";
+      const isBackMacro =
+        presetId === "back_closure_macro" || presetId === "back_neck_hairup_zoom";
       if (isBackMacro && backDataUrl) {
         referenceDataUrls.push(backDataUrl);
         if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
@@ -79,70 +83,106 @@ export default async function handler(req, res) {
         if (frontDataUrl) referenceDataUrls.push(frontDataUrl);
         if (
           backDataUrl &&
-          (presetId === "final_signoff" || presetId === "style3d_target")
+          (presetId === "final_signoff" ||
+            presetId === "style3d_target" ||
+            presetId === "untucked_hem_angle")
         ) {
           referenceDataUrls.push(backDataUrl);
         }
       }
     }
 
-    const { group, storyCode, focusLabel, prompt, summary } =
-      buildApprovalPrompt(garment, presetId, revisionNote, locale);
-
-    let generated;
-    try {
-      generated = await callCodexImageGeneration({
-        codexAuth,
-        prompt,
-        referenceDataUrls,
-      });
-    } catch (firstErr) {
-      if (firstErr?.statusCode === 401 && codexAuth.refresh) {
-        codexAuth = await resolvePiCodexOAuth({ forceRefresh: true });
-        if (!codexAuth?.access) throw firstErr;
-        generated = await callCodexImageGeneration({
+    const runOneGeneration = async (prompt) => {
+      try {
+        return await callCodexImageGeneration({
           codexAuth,
           prompt,
           referenceDataUrls,
         });
-      } else {
+      } catch (firstErr) {
+        if (firstErr?.statusCode === 401 && codexAuth.refresh) {
+          codexAuth = await resolvePiCodexOAuth({ forceRefresh: true });
+          if (!codexAuth?.access) throw firstErr;
+          return await callCodexImageGeneration({
+            codexAuth,
+            prompt,
+            referenceDataUrls,
+          });
+        }
         throw firstErr;
       }
-    }
+    };
 
-    const sha256 = createHash("sha256").update(generated.buffer).digest("hex");
-    const shortHash = sha256.slice(0, 10);
-    const createdAt = Date.now();
-    const safeId = `${createdAt}-${presetId}-${shortHash}`;
-    const filename = `${safeId}${generated.ext}`;
+    const customDirectives = Array.isArray(body.variantDirectives)
+      ? body.variantDirectives.slice(0, 2)
+      : null;
+    const directives =
+      candidateCount === 2
+        ? customDirectives && customDirectives.length === 2
+          ? customDirectives
+          : buildApprovalCandidateDirectives(presetId)
+        : [null];
 
     await mkdir(TMP_GENERATED_DIR, { recursive: true }).catch(() => {});
-    await writeFile(join(TMP_GENERATED_DIR, filename), generated.buffer).catch(
-      () => {},
+
+    const candidates = await Promise.all(
+      directives.map(async (variant, idx) => {
+        const mergedNote = variant?.directive
+          ? revisionNote
+            ? `${variant.directive} Additional designer note: ${revisionNote}`
+            : variant.directive
+          : revisionNote;
+        const { group, specRole, storyCode, focusLabel, prompt, summary } =
+          buildApprovalPrompt(garment, presetId, mergedNote, locale);
+        const generated = await runOneGeneration(prompt);
+        const sha256 = createHash("sha256")
+          .update(generated.buffer)
+          .digest("hex");
+        const shortHash = sha256.slice(0, 10);
+        const createdAt = Date.now() + idx;
+        const suffix = variant?.variantLabel
+          ? `-${String(variant.variantLabel).toLowerCase()}`
+          : "";
+        const safeId = `${createdAt}-${presetId}${suffix}-${shortHash}`;
+        const filename = `${safeId}${generated.ext}`;
+
+        await writeFile(join(TMP_GENERATED_DIR, filename), generated.buffer).catch(
+          () => {},
+        );
+
+        const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
+        return {
+          id: safeId,
+          locale,
+          group,
+          specRole,
+          presetId,
+          storyCode,
+          focusLabel,
+          variantLabel: variant?.variantLabel || undefined,
+          optionTitle: variant?.optionTitle || undefined,
+          optionTitleEn: variant?.optionTitleEn || undefined,
+          imageUrl: dataUrl,
+          mime: generated.mime,
+          bytes: generated.buffer.length,
+          model: generated.model,
+          authSource: "pi-openai-codex-oauth",
+          size: generated.size,
+          sha256,
+          latencyMs: generated.latencyMs,
+          revisedPrompt: generated.revisedPrompt,
+          promptSummary: summary,
+          status: "pending",
+          revisionNote,
+          createdAt,
+        };
+      }),
     );
 
-    const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
-
+    const primary = candidates[0];
     return reply(200, {
-      id: safeId,
-      locale,
-      group,
-      presetId,
-      storyCode,
-      focusLabel,
-      imageUrl: dataUrl,
-      mime: generated.mime,
-      bytes: generated.buffer.length,
-      model: generated.model,
-      authSource: "pi-openai-codex-oauth",
-      size: generated.size,
-      sha256,
-      latencyMs: generated.latencyMs,
-      revisedPrompt: generated.revisedPrompt,
-      promptSummary: summary,
-      status: "pending",
-      revisionNote,
-      createdAt,
+      ...primary,
+      candidates,
     });
   } catch (error) {
     return reply(500, {

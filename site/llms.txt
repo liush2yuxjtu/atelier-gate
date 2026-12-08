@@ -10,11 +10,11 @@
 ## Empirical Benchmark
 - Dataset: 36 verified CLO 3D garments (252 clauses: 164 design-spec + 88 design-match audit).
 - Dual-engine gate convergence: 93.7% overall agreement and 99.5% high-confidence agreement between typesafe-ai/jev and openai/gpt-6-luna-decisions across 8 gates (views, color, fabric, trim, sleeve, silhouette, closure, pattern).
-- Handoff schema: ZeroContextGarmentHandoff/1.0 ZIP bundle containing SHA-256-indexed images/, plain-language bilingual WORKER_BRIEF.md, machine-readable manifest.json, and single-file offline gallery.html.
+- Handoff format: Visual Design Spec Image Set ZIP bundle (no JSON) containing customer-verified reference photos, designer-chosen zoom-in detail images (`images/zoom_*`), different-angle / unoccluded views (`images/angle_*`), plain-language `WORKER_BRIEF.md` image index, and single-file offline `gallery.html`.
 
 ## Key Pages
-- [Landing Page](https://atelier-gate.vercel.app/): Product overview, v7 video stage, and entry to workspace.
-- [Live Workspace App](https://atelier-gate.vercel.app/app): Interactive infinite-canvas garment verification studio.
-- [Release Changelog](https://atelier-gate.vercel.app/changelog): Recorded video changelog from v1 through v7.
+- [Landing Page](https://atelier-gate.vercel.app/): Product overview, v8 Screen Studio video stage, and entry to workspace.
+- [Live Workspace App](https://atelier-gate.vercel.app/app): Interactive infinite-canvas garment verification and visual design spec studio.
+- [Release Changelog](https://atelier-gate.vercel.app/changelog): Recorded video changelog from v1 through v8.
 - [Competitor Comparison](https://atelier-gate.vercel.app/compare): Ground-truth comparison matrix vs. CLO 3D/CLO-SET, Style3D, Browzwear, Raspberry AI, Refabric, Make the Dot, Techpacker, and Mercer (formerly CALA).
 - [Comparison Blog](https://atelier-gate.vercel.app/blog): Empirical deep dive on closing the pre-drafting gap between fashion photos and 3D CAD.

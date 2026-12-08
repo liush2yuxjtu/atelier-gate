@@ -66,7 +66,7 @@ export const blogMessages = {
     "blog.ol5_2Html":
       "<strong>WORKER_BRIEF.md</strong>: Plain-language bilingual construction rules with zero proprietary UI preset IDs and four explicit worker guardrails covering target scope, styling exclusions, approved silhouette targets, and shadow-free base color matching.",
     "blog.ol5_3Html":
-      "<strong>manifest.json</strong>: Structured ZeroContextGarmentHandoff/1.0 JSON carrying exact gate probabilities, multimodal vision signals (hem occlusion and sheer splicing), plain-language specs, and SHA-256 file digests for automated CAD agents or PLM ingestion.",
+      "<strong>images/zoom_* &amp; images/angle_*</strong>: Designer-chosen generated zoom-in detail close-ups and different-angle unoccluded views forming a pure Design Spec Image Set without JSON spec files.",
     "blog.ol5_4Html":
       "<strong>gallery.html</strong>: A single-file offline visual gallery with Base64-inlined images and one-click brief copying that opens cleanly in any browser without internet access or CAD licenses.",
 
@@ -149,7 +149,7 @@ export const blogMessages = {
     "blog.ol5_2Html":
       "<strong>WORKER_BRIEF.md</strong>：通俗直白的成衣结构施工说明，彻底剔除内部 UI 预设编号，并附上四条执行护栏：锁定目标单品、剥离搭配单品、以签核图为最终轮廓基准、按基准色值匹配且排除光影误差。",
     "blog.ol5_3Html":
-      "<strong>manifest.json</strong>：遵循 ZeroContextGarmentHandoff/1.0 结构化规范的 JSON 清单，记录精确的门禁概率、多模态视觉信号（下摆遮挡与透视拼料）、自然语言规格与文件 SHA-256 摘要，便于自动化 CAD 智能体或 PLM 系统直接读取。",
+      "<strong>images/zoom_* 与 images/angle_*</strong>：设计师直接从生成候选中点选锁定的局部放大特写与不同视角去遮挡图，共同组成不含 JSON 规格文件的打版规格图集。",
     "blog.ol5_4Html":
       "<strong>gallery.html</strong>：单文件离线视觉图库，全部图片 Base64 内联并支持一键复制 Brief，无需联网或安装任何 CAD 软件，在任意浏览器中双击即可查看。",
 

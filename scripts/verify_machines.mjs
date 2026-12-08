@@ -98,10 +98,12 @@ function makeReceipt(id = "pack-1") {
   return {
     packId: id,
     garmentTitle: "Test Garment",
-    imageCount: 2,
+    handoffFormat: "design_spec_image_set",
+    imageCount: 4,
+    zoomInCount: 1,
+    differentAngleCount: 1,
     zipUrl: `/api/handoff/${id}/download.zip`,
     galleryUrl: `/api/handoff/${id}/gallery`,
-    manifestUrl: `/api/handoff/${id}/manifest.json`,
     zipBytes: 1024,
     files: [],
     createdAt: Date.now(),
@@ -203,6 +205,71 @@ function testVisualApprovalMachine() {
   s = visualApprovalTransition(s, { type: "APPROVE", approvedAt: 200 });
   assert.equal(s.gallery.length, 1);
   assert.equal(s.gallery[0].id, "v2");
+  assertVisualApprovalInvariants(s);
+
+  // Dual-candidate generation & visual selection (Option A vs Option B)
+  const candA = {
+    ...makeArtifact("zoom-a", "collar_shoulder_zoom"),
+    group: "part_macro",
+    specRole: "zoom_in",
+    variantLabel: "A",
+  };
+  const candB = {
+    ...makeArtifact("zoom-b", "collar_shoulder_zoom"),
+    group: "part_macro",
+    specRole: "zoom_in",
+    variantLabel: "B",
+  };
+  s = visualApprovalTransition(s, {
+    type: "START_GENERATE",
+    preset: "collar_shoulder_zoom",
+    note: "",
+  });
+  s = visualApprovalTransition(s, {
+    type: "GENERATE_SUCCEED",
+    seq: s.genSeq,
+    artifact: candA,
+    candidates: [candA, candB],
+  });
+  assert.equal(s.phase, "pending_review");
+  assert.equal(s.candidates.length, 2);
+  assert.equal(s.selectedCandidateId, "zoom-a");
+  assertVisualApprovalInvariants(s);
+
+  s = visualApprovalTransition(s, {
+    type: "SELECT_CANDIDATE",
+    candidateId: "zoom-b",
+  });
+  assert.equal(s.selectedCandidateId, "zoom-b");
+  assert.equal(s.artifact?.id, "zoom-b");
+  assertVisualApprovalInvariants(s);
+
+  s = visualApprovalTransition(s, { type: "APPROVE", approvedAt: 300 });
+  assert.equal(s.phase, "approved");
+  assert.equal(s.gallery.length, 2);
+  assert.equal(s.gallery[1].id, "zoom-b");
+  assertVisualApprovalInvariants(s);
+
+  // Switching to Option A after approving Option B transitions back to pending_review until locked
+  s = visualApprovalTransition(s, {
+    type: "SELECT_CANDIDATE",
+    candidateId: "zoom-a",
+  });
+  assert.equal(s.phase, "pending_review");
+  assert.equal(s.humanApproved, false);
+  assert.equal(s.selectedCandidateId, "zoom-a");
+  assertVisualApprovalInvariants(s);
+
+  // Loading pre-generated candidates with lockedId restores approved selection
+  s = visualApprovalTransition(s, {
+    type: "LOAD_CANDIDATES",
+    group: "part_macro",
+    preset: "collar_shoulder_zoom",
+    candidates: [candA, candB],
+    lockedId: "zoom-b",
+  });
+  assert.equal(s.phase, "approved");
+  assert.equal(s.selectedCandidateId, "zoom-b");
   assertVisualApprovalInvariants(s);
 }
 

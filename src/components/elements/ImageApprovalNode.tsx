@@ -26,12 +26,15 @@ import type {
   ApprovalGroup,
   ApprovalPresetId,
   GarmentPackage,
+  SpecBlindSpot,
+  SpecImageRole,
 } from "../../lib/types";
 import { DecisionTrace, Shimmer } from "../ai-elements";
 
 export interface ApprovalPresetOption {
   id: ApprovalPresetId;
   group: ApprovalGroup;
+  specRole: SpecImageRole;
   code: string;
   labelKey: MessageKey;
 }
@@ -40,33 +43,36 @@ export const APPROVAL_GROUP_OPTIONS: Array<{
   id: ApprovalGroup;
   labelKey: MessageKey;
 }> = [
+  { id: "part_macro", labelKey: "approval.group.part_macro" },
   { id: "missing_view", labelKey: "approval.group.missing_view" },
   { id: "composite_edit", labelKey: "approval.group.composite_edit" },
-  { id: "part_macro", labelKey: "approval.group.part_macro" },
   { id: "final_handoff", labelKey: "approval.group.final_handoff" },
 ];
 
 export const APPROVAL_PRESET_OPTIONS: ApprovalPresetOption[] = [
-  // A: Missing view & de-occlusion (US-01..US-04)
-  { id: "missing_back", group: "missing_view", code: "US-01", labelKey: "approval.preset.missing_back" },
-  { id: "unoccluded_front", group: "missing_view", code: "US-02", labelKey: "approval.preset.unoccluded_front" },
-  { id: "front_straighten", group: "missing_view", code: "US-03", labelKey: "approval.preset.front_straighten" },
-  { id: "sketch_to_real", group: "missing_view", code: "US-04", labelKey: "approval.preset.sketch_to_real" },
+  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-12)
+  { id: "collar_shoulder_zoom", group: "part_macro", specRole: "zoom_in", code: "ZS-01", labelKey: "approval.preset.collar_shoulder_zoom" },
+  { id: "back_neck_hairup_zoom", group: "part_macro", specRole: "zoom_in", code: "ZS-02", labelKey: "approval.preset.back_neck_hairup_zoom" },
+  { id: "ruching_knot_macro", group: "part_macro", specRole: "zoom_in", code: "US-09", labelKey: "approval.preset.ruching_knot_macro" },
+  { id: "corset_boning_macro", group: "part_macro", specRole: "zoom_in", code: "US-10", labelKey: "approval.preset.corset_boning_macro" },
+  { id: "lace_sheer_macro", group: "part_macro", specRole: "zoom_in", code: "US-11", labelKey: "approval.preset.lace_sheer_macro" },
+  { id: "back_closure_macro", group: "part_macro", specRole: "zoom_in", code: "US-12", labelKey: "approval.preset.back_closure_macro" },
+  // A: Different angles, missing view & de-occlusion (VA-01 + US-01..US-04)
+  { id: "untucked_hem_angle", group: "missing_view", specRole: "different_angle", code: "VA-01", labelKey: "approval.preset.untucked_hem_angle" },
+  { id: "missing_back", group: "missing_view", specRole: "different_angle", code: "US-01", labelKey: "approval.preset.missing_back" },
+  { id: "unoccluded_front", group: "missing_view", specRole: "different_angle", code: "US-02", labelKey: "approval.preset.unoccluded_front" },
+  { id: "front_straighten", group: "missing_view", specRole: "different_angle", code: "US-03", labelKey: "approval.preset.front_straighten" },
+  { id: "sketch_to_real", group: "missing_view", specRole: "different_angle", code: "US-04", labelKey: "approval.preset.sketch_to_real" },
   // B: Cross-edit composite preview (US-05..US-08)
-  { id: "fabric_silhouette", group: "composite_edit", code: "US-05", labelKey: "approval.preset.fabric_silhouette" },
-  { id: "sleeve_proportion", group: "composite_edit", code: "US-06", labelKey: "approval.preset.sleeve_proportion" },
-  { id: "length_slit", group: "composite_edit", code: "US-07", labelKey: "approval.preset.length_slit" },
-  { id: "neckline_strap_edit", group: "composite_edit", code: "US-08", labelKey: "approval.preset.neckline_strap_edit" },
-  // C: High-craft key-part macro approval (US-09..US-12)
-  { id: "ruching_knot_macro", group: "part_macro", code: "US-09", labelKey: "approval.preset.ruching_knot_macro" },
-  { id: "corset_boning_macro", group: "part_macro", code: "US-10", labelKey: "approval.preset.corset_boning_macro" },
-  { id: "lace_sheer_macro", group: "part_macro", code: "US-11", labelKey: "approval.preset.lace_sheer_macro" },
-  { id: "back_closure_macro", group: "part_macro", code: "US-12", labelKey: "approval.preset.back_closure_macro" },
+  { id: "fabric_silhouette", group: "composite_edit", specRole: "different_angle", code: "US-05", labelKey: "approval.preset.fabric_silhouette" },
+  { id: "sleeve_proportion", group: "composite_edit", specRole: "different_angle", code: "US-06", labelKey: "approval.preset.sleeve_proportion" },
+  { id: "length_slit", group: "composite_edit", specRole: "different_angle", code: "US-07", labelKey: "approval.preset.length_slit" },
+  { id: "neckline_strap_edit", group: "composite_edit", specRole: "zoom_in", code: "US-08", labelKey: "approval.preset.neckline_strap_edit" },
   // E: Final sign-off & 2D/3D handoff (US-17..US-20)
-  { id: "final_signoff", group: "final_handoff", code: "US-17", labelKey: "approval.preset.final_signoff" },
-  { id: "style3d_target", group: "final_handoff", code: "US-18", labelKey: "approval.preset.style3d_target" },
-  { id: "size_base_fit", group: "final_handoff", code: "US-19", labelKey: "approval.preset.size_base_fit" },
-  { id: "external_review_sheet", group: "final_handoff", code: "US-20", labelKey: "approval.preset.external_review_sheet" },
+  { id: "final_signoff", group: "final_handoff", specRole: "different_angle", code: "US-17", labelKey: "approval.preset.final_signoff" },
+  { id: "style3d_target", group: "final_handoff", specRole: "different_angle", code: "US-18", labelKey: "approval.preset.style3d_target" },
+  { id: "size_base_fit", group: "final_handoff", specRole: "different_angle", code: "US-19", labelKey: "approval.preset.size_base_fit" },
+  { id: "external_review_sheet", group: "final_handoff", specRole: "different_angle", code: "US-20", labelKey: "approval.preset.external_review_sheet" },
 ];
 
 interface ImageApprovalNodeProps {
@@ -76,8 +82,14 @@ interface ImageApprovalNodeProps {
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
   onSelectGroup: (group: ApprovalGroup, firstPreset: ApprovalPresetId) => void;
   onSelectPreset: (preset: ApprovalPresetId) => void;
+  onSelectBlindSpot: (spot: SpecBlindSpot) => void;
+  onSelectCandidate: (candidateId: string) => void;
   onSetViewMode: (viewMode: ApprovalViewMode) => void;
-  onGenerate: (presetId: ApprovalPresetId, revisionNote: string) => void;
+  onGenerate: (
+    presetId: ApprovalPresetId,
+    revisionNote: string,
+    candidateCount?: 1 | 2,
+  ) => void;
   onApprove: () => void;
   onRejectAndRegenerate: (revisionNote: string) => void;
   onOpenReadySeal: () => void;
@@ -91,6 +103,8 @@ export function ImageApprovalNode({
   dragHandleProps,
   onSelectGroup,
   onSelectPreset,
+  onSelectBlindSpot,
+  onSelectCandidate,
   onSetViewMode,
   onGenerate,
   onApprove,
@@ -102,6 +116,8 @@ export function ImageApprovalNode({
   const {
     phase,
     artifact,
+    candidates,
+    selectedCandidateId,
     group: activeGroup,
     preset: activePreset,
     draftNote: initialNote,
@@ -110,6 +126,17 @@ export function ImageApprovalNode({
   } = approvalState;
   const isGenerating = isApprovalBusy(approvalState);
   const [revisionNote, setRevisionNote] = useState(initialNote);
+
+  const blindSpots = garment.specBlindSpots ?? [];
+  const lockedGallery = (garment.approvalGallery ?? []).filter(
+    (item) => item.status === "approved" && Boolean(item.imageUrl),
+  );
+  const lockedZoomCount = lockedGallery.filter(
+    (item) =>
+      (item.specRole ?? (item.group === "part_macro" ? "zoom_in" : "different_angle")) ===
+      "zoom_in",
+  ).length;
+  const lockedAngleCount = lockedGallery.length - lockedZoomCount;
 
   const groupPresets = APPROVAL_PRESET_OPTIONS.filter(
     (p) => p.group === activeGroup,
@@ -121,6 +148,7 @@ export function ImageApprovalNode({
 
   const isApproved = phase === "approved";
   const isMissingBackFlow = (artifact?.presetId ?? activePreset) === "missing_back";
+  const hasCandidateChoice = candidates.length >= 2 && !isGenerating;
 
   const statusText = getVisualApprovalStatusLabel(approvalState, locale);
 
@@ -132,7 +160,9 @@ export function ImageApprovalNode({
         : "var(--accent)";
 
   const referenceImage =
-    activePreset === "back_closure_macro" && garment.backImage
+    (activePreset === "back_closure_macro" ||
+      activePreset === "back_neck_hairup_zoom") &&
+    garment.backImage
       ? garment.backImage
       : garment.frontImage;
 
@@ -234,58 +264,185 @@ export function ImageApprovalNode({
           </div>
         ) : null}
 
-        {/* ABCE 4-Group Selector */}
-        <SegmentedControl
-          value={activeGroup}
-          onValueChange={(value) => {
-            const nextGroup = value as ApprovalGroup;
-            const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
-              (p) => p.group === nextGroup,
-            );
-            onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {APPROVAL_GROUP_OPTIONS.map((grp) => (
-            <SegmentedControlItem
-              key={grp.id}
-              value={grp.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(grp.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+        {/* Visual Blind-Spot Spec Switcher (Generated Image Choice · No JSON) */}
+        {blindSpots.length > 0 ? (
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5">
+            <div className="atelier-sm font-semibold text-[var(--ink)]">
+              {t("approval.blindSpotsHeading")}
+            </div>
+            <div className="grid grid-cols-1 gap-1.5">
+              {blindSpots.map((spot) => {
+                const isActiveSpot = activePreset === spot.presetId;
+                const locked = lockedGallery.find(
+                  (item) => item.presetId === spot.presetId,
+                );
+                const spotTitle = locale === "en" ? spot.titleEn : spot.titleZh;
+                const roleLabel =
+                  spot.specRole === "zoom_in"
+                    ? t("approval.role.zoom_in")
+                    : t("approval.role.different_angle");
+                return (
+                  <button
+                    key={spot.id}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => onSelectBlindSpot(spot)}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                    style={{
+                      borderColor: isActiveSpot
+                        ? "var(--ink)"
+                        : locked
+                          ? "var(--pass)"
+                          : "var(--border)",
+                      backgroundColor: isActiveSpot
+                        ? "var(--surface)"
+                        : "var(--bg-canvas)",
+                      color: "var(--ink)",
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        style={{
+                          backgroundColor:
+                            spot.specRole === "zoom_in"
+                              ? "var(--accent)"
+                              : "var(--pass)",
+                        }}
+                      >
+                        {roleLabel}
+                      </span>
+                      <span className="truncate font-medium">{spotTitle}</span>
+                    </div>
+                    {locked ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--pass)]">
+                        <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
+                        <span>
+                          {locked.variantLabel
+                            ? t("approval.optionBadge", { label: locked.variantLabel })
+                            : t("approval.lockedBadge")}
+                        </span>
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
-        {/* 4 User-Story Presets inside active ABCE group */}
-        <div className="grid grid-cols-2 gap-1.5">
-          {groupPresets.map((opt) => {
-            const selected = activePreset === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={isGenerating}
-                onClick={() => onSelectPreset(opt.id)}
-                className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
-                style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected
-                    ? "var(--surface-subtle)"
-                    : "var(--surface)",
-                  color: "var(--ink)",
-                  fontWeight: selected ? 600 : 400,
+        {/* ABCE 4-Group & Preset Selector (compact disclosure when blind spots are active) */}
+        {blindSpots.length > 0 ? (
+          <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
+            <summary className="cursor-pointer select-none atelier-sm font-medium text-[var(--ink-muted)]">
+              {t("approval.morePresetsToggle")} · {currentPresetMeta.code}
+            </summary>
+            <div className="mt-2.5 flex flex-col gap-2 pb-1">
+              <SegmentedControl
+                value={activeGroup}
+                onValueChange={(value) => {
+                  const nextGroup = value as ApprovalGroup;
+                  const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
+                    (p) => p.group === nextGroup,
+                  );
+                  onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
                 }}
+                className="ui-segmented w-full justify-between"
               >
-                <span className="truncate">{t(opt.labelKey)}</span>
-                <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
-                  {opt.code}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                <SegmentedControlIndicator className="ui-segmented-indicator" />
+                {APPROVAL_GROUP_OPTIONS.map((grp) => (
+                  <SegmentedControlItem
+                    key={grp.id}
+                    value={grp.id}
+                    className="ui-segmented-item flex-1 text-center"
+                  >
+                    {t(grp.labelKey)}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+              <div className="grid grid-cols-2 gap-1.5">
+                {groupPresets.map((opt) => {
+                  const selected = activePreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() => onSelectPreset(opt.id)}
+                      className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                      style={{
+                        borderColor: selected ? "var(--ink)" : "var(--border)",
+                        backgroundColor: selected
+                          ? "var(--surface-subtle)"
+                          : "var(--surface)",
+                        color: "var(--ink)",
+                        fontWeight: selected ? 600 : 400,
+                      }}
+                    >
+                      <span className="truncate">{t(opt.labelKey)}</span>
+                      <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
+                        {opt.code}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </details>
+        ) : (
+          <>
+            <SegmentedControl
+              value={activeGroup}
+              onValueChange={(value) => {
+                const nextGroup = value as ApprovalGroup;
+                const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
+                  (p) => p.group === nextGroup,
+                );
+                onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
+              }}
+              className="ui-segmented w-full justify-between"
+            >
+              <SegmentedControlIndicator className="ui-segmented-indicator" />
+              {APPROVAL_GROUP_OPTIONS.map((grp) => (
+                <SegmentedControlItem
+                  key={grp.id}
+                  value={grp.id}
+                  className="ui-segmented-item flex-1 text-center"
+                >
+                  {t(grp.labelKey)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {groupPresets.map((opt) => {
+                const selected = activePreset === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => onSelectPreset(opt.id)}
+                    className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                    style={{
+                      borderColor: selected ? "var(--ink)" : "var(--border)",
+                      backgroundColor: selected
+                        ? "var(--surface-subtle)"
+                        : "var(--surface)",
+                      color: "var(--ink)",
+                      fontWeight: selected ? 600 : 400,
+                    }}
+                  >
+                    <span className="truncate">{t(opt.labelKey)}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
+                      {opt.code}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {/* Visual Approval Stage */}
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
@@ -368,6 +525,93 @@ export function ImageApprovalNode({
               <p className="m-0 atelier-sm text-[var(--ink-muted)]">
                 {currentPresetMeta.code} · {currentPresetLabel}
               </p>
+            </div>
+          ) : hasCandidateChoice ? (
+            <div className="flex flex-col gap-2.5 p-2.5">
+              <p className="m-0 px-0.5 atelier-sm text-[var(--ink-muted)]">
+                {t("approval.chooseCandidateHint")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {candidates.slice(0, 2).map((cand, idx) => {
+                  const isPicked = selectedCandidateId === cand.id;
+                  const isLockedCand =
+                    lockedGallery.some((item) => item.id === cand.id) ||
+                    (isApproved && artifact?.id === cand.id);
+                  const optLabel = cand.variantLabel || (idx === 0 ? "A" : "B");
+                  const optTitle =
+                    locale === "en"
+                      ? cand.optionTitleEn || cand.focusLabel
+                      : cand.optionTitle || cand.focusLabel;
+                  const candRole =
+                    cand.specRole === "zoom_in"
+                      ? t("approval.role.zoom_in")
+                      : t("approval.role.different_angle");
+                  return (
+                    <button
+                      key={cand.id}
+                      type="button"
+                      data-candidate-id={cand.id}
+                      data-candidate-selected={isPicked ? "true" : "false"}
+                      onClick={() => onSelectCandidate(cand.id)}
+                      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border-2 bg-[var(--surface)] text-left transition-all duration-150"
+                      style={{
+                        borderColor: isLockedCand
+                          ? "var(--pass)"
+                          : isPicked
+                            ? "var(--ink)"
+                            : "var(--border)",
+                      }}
+                    >
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-canvas)]">
+                        <img
+                          src={cand.imageUrl}
+                          alt={optTitle}
+                          className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
+                          draggable={false}
+                        />
+                        <span
+                          className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                          style={{
+                            backgroundColor: isLockedCand
+                              ? "var(--pass)"
+                              : isPicked
+                                ? "var(--ink)"
+                                : "rgba(17,18,20,0.72)",
+                          }}
+                        >
+                          {t("approval.optionBadge", { label: optLabel })}
+                        </span>
+                        <span
+                          className="pointer-events-none absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                          style={{
+                            backgroundColor:
+                              cand.specRole === "zoom_in"
+                                ? "var(--accent)"
+                                : "var(--pass)",
+                          }}
+                        >
+                          {candRole}
+                        </span>
+                        {isPicked ? (
+                          <span
+                            className="pointer-events-none absolute right-2 bottom-2 flex size-6 items-center justify-center rounded-full text-white shadow-sm"
+                            style={{
+                              backgroundColor: isLockedCand
+                                ? "var(--pass)"
+                                : "var(--ink)",
+                            }}
+                          >
+                            <Check className="size-3.5" strokeWidth={2.8} aria-hidden="true" />
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="border-t border-[var(--border)] px-2.5 py-2 atelier-sm font-medium text-[var(--ink)]">
+                        <span className="line-clamp-2 leading-snug">{optTitle}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : artifact ? (
             viewMode === "compare" ? (
@@ -453,21 +697,33 @@ export function ImageApprovalNode({
           </p>
         ) : null}
 
-        {/* Manual Trigger & Human Approval Action Controls */}
+        {/* Manual Trigger & Human Visual-Choice Action Controls */}
         {!artifact ? (
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={() => onGenerate(activePreset, revisionNote)}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
-          >
-            <Sparkles className="size-4" aria-hidden="true" />
-            <span>
-              {isGenerating
-                ? t("approval.btnGenerating")
-                : t("approval.btnManualGenerate", { label: currentPresetLabel })}
-            </span>
-          </button>
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => onGenerate(activePreset, revisionNote, 2)}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+            >
+              <Sparkles className="size-4" aria-hidden="true" />
+              <span>
+                {isGenerating
+                  ? t("approval.btnGenerating")
+                  : t("approval.btnGeneratePair", { label: currentPresetLabel })}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={() => onGenerate(activePreset, revisionNote, 1)}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-1.5 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-60"
+            >
+              <span>
+                {t("approval.btnGenerateSingle")} · {currentPresetLabel}
+              </span>
+            </button>
+          </div>
         ) : isApproved ? (
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
@@ -486,7 +742,7 @@ export function ImageApprovalNode({
                 className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--pass)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
               >
                 <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
-                <span>{t("approval.btnSignoffExport")}</span>
+                <span>{t("approval.specSetOpenHandoff")}</span>
               </button>
             </div>
             <button
@@ -499,7 +755,7 @@ export function ImageApprovalNode({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-[1fr_1.35fr] gap-2">
+          <div className="grid grid-cols-[1fr_1.45fr] gap-2">
             <button
               type="button"
               disabled={isGenerating}
@@ -521,11 +777,44 @@ export function ImageApprovalNode({
                   ? garment.backImage
                     ? t("approval.btnApproveReplaceBack")
                     : t("approval.btnApproveBack")
-                  : t("approval.btnApproveDraft")}
+                  : hasCandidateChoice
+                    ? t("approval.btnLockChosen")
+                    : t("approval.btnApproveDraft")}
               </span>
             </button>
           </div>
         )}
+
+        {/* Live Design Spec Image Set Strip */}
+        {lockedGallery.length > 0 ? (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--pass-soft)] px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex -space-x-1.5">
+                {lockedGallery.slice(0, 4).map((item) => (
+                  <img
+                    key={item.id}
+                    src={item.imageUrl}
+                    alt={item.focusLabel}
+                    className="size-8 rounded-lg border-2 border-[var(--surface)] object-cover object-top"
+                  />
+                ))}
+              </div>
+              <span className="truncate atelier-sm font-semibold text-[var(--ink)]">
+                {t("approval.specSetSummary", {
+                  zoom: lockedZoomCount,
+                  angle: lockedAngleCount,
+                })}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenReadySeal}
+              className="shrink-0 cursor-pointer rounded-full bg-[var(--pass)] px-3 py-1 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              {t("approval.btnSignoffExport")}
+            </button>
+          </div>
+        ) : null}
 
         {/* Provenance & OAuth Receipt Trace */}
         {artifact ? (

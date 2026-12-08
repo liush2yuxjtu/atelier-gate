@@ -27,11 +27,6 @@ export default async function handler(req, res) {
       );
       return res.status(200).send(buf);
     }
-    if (asset === "manifest.json") {
-      const buf = await readFile(join(packDir, "manifest.json"));
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      return res.status(200).send(buf);
-    }
     if (asset === "gallery") {
       const buf = await readFile(join(packDir, "gallery.html"));
       res.setHeader("Content-Type", "text/html; charset=utf-8");

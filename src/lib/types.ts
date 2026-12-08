@@ -21,6 +21,8 @@ export type ElementKind =
   | "image_approval"
   | "ready_seal";
 
+export type SpecImageRole = "zoom_in" | "different_angle";
+
 export type ApprovalGroup =
   | "missing_view"
   | "composite_edit"
@@ -28,17 +30,20 @@ export type ApprovalGroup =
   | "final_handoff";
 
 export type ApprovalPresetId =
-  // A: Missing view & de-occlusion (US-01..US-04)
+  // A: Missing view, different angle & de-occlusion (US-01..US-04 + VA-01)
   | "missing_back"
   | "unoccluded_front"
   | "front_straighten"
   | "sketch_to_real"
+  | "untucked_hem_angle"
   // B: Cross-edit composite preview (US-05..US-08)
   | "fabric_silhouette"
   | "sleeve_proportion"
   | "length_slit"
   | "neckline_strap_edit"
-  // C: High-craft key-part macro approval (US-09..US-12)
+  // C: High-craft key-part zoom-in macro approval (US-09..US-12 + ZS-01..ZS-02)
+  | "collar_shoulder_zoom"
+  | "back_neck_hairup_zoom"
   | "ruching_knot_macro"
   | "corset_boning_macro"
   | "lace_sheer_macro"
@@ -55,6 +60,11 @@ export interface ApprovalArtifact {
   presetId: ApprovalPresetId;
   storyCode: string;
   focusLabel: string;
+  specRole?: SpecImageRole;
+  variantLabel?: string;
+  optionTitle?: string;
+  optionTitleEn?: string;
+  blindSpotId?: string;
   imageUrl: string;
   model: string;
   authSource: string;
@@ -67,6 +77,19 @@ export interface ApprovalArtifact {
   revisionNote: string;
   createdAt: number;
   approvedAt?: number;
+}
+
+export interface SpecBlindSpot {
+  id: string;
+  pinId: string;
+  presetId: ApprovalPresetId;
+  group: ApprovalGroup;
+  specRole: SpecImageRole;
+  titleZh: string;
+  titleEn: string;
+  whyZh: string;
+  whyEn: string;
+  candidates: ApprovalArtifact[];
 }
 
 // 8 Empirically Converged Fixed Verification Gates (JEV + Luna 99.5% agreement on 36 CLO3D garments)
@@ -285,15 +308,17 @@ export interface GarmentPackage {
   avatarStandard?: AvatarStandardChoice;
   garmentLengthCm?: number;
   chestEaseCm?: number;
-  // Visual image-generation human approval state
+  // Visual image-generation human approval state & Design Spec Image Set blind spots
   humanApproved?: boolean;
   approvalArtifact?: ApprovalArtifact | null;
   approvalGallery?: ApprovalArtifact[];
+  specBlindSpots?: SpecBlindSpot[];
 }
 
 export interface HandoffPackFileEntry {
   path: string;
   role: string;
+  specRole?: SpecImageRole | "reference";
   label: string;
   bytes: number;
   sha256: string;
@@ -303,9 +328,12 @@ export interface HandoffPackReceipt {
   packId: string;
   garmentTitle: string;
   imageCount: number;
+  zoomInCount?: number;
+  differentAngleCount?: number;
+  handoffFormat?: "design_spec_image_set";
   zipUrl: string;
   galleryUrl: string;
-  manifestUrl: string;
+  manifestUrl?: string;
   zipBytes: number;
   files: HandoffPackFileEntry[];
   createdAt: number;

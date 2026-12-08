@@ -75,6 +75,7 @@ import type {
   GateKey,
   HandoffPackReceipt,
   ProviderId,
+  SpecBlindSpot,
 } from "./lib/types";
 
 interface PresetCatalogEntry {
@@ -134,13 +135,13 @@ const ELEMENT_LAYOUT: Record<
   image_approval: {
     x: 1020,
     y: 0,
-    width: 480,
+    width: 520,
     labelKey: "card.image_approval",
   },
   ready_seal: {
-    x: 1540,
+    x: 1590,
     y: 0,
-    width: 440,
+    width: 490,
     labelKey: "card.ready_seal",
   },
 } as Record<
@@ -485,6 +486,7 @@ export function App() {
           dxfPreview: undefined,
           approvalArtifact: undefined,
           approvalGallery: undefined,
+          specBlindSpots: undefined,
         };
 
         const response = await fetch("/api/evaluate", {
@@ -924,9 +926,34 @@ export function App() {
     ],
   );
 
+  const loadBlindSpotCandidates = useCallback(
+    (spot: SpecBlindSpot, galleryOverride?: ApprovalArtifact[]) => {
+      const gallery = galleryOverride ?? garment.approvalGallery ?? [];
+      const locked = gallery.find(
+        (item) => item.presetId === spot.presetId && item.status === "approved",
+      );
+      dispatchApproval({
+        type: "LOAD_CANDIDATES",
+        group: spot.group,
+        preset: spot.presetId,
+        candidates: spot.candidates,
+        lockedId: locked?.id ?? null,
+      });
+      spawnOrFocusElement("image_approval", provider, true);
+    },
+    [garment.approvalGallery, provider, spawnOrFocusElement],
+  );
+
   const openImageApproval = useCallback(
     (group?: ApprovalGroup, preset?: ApprovalPresetId, draftNote?: string) => {
       trackWorkspace("approval_card_opened", presetId, { approvalPreset: preset });
+      const matchingSpot = (garment.specBlindSpots ?? []).find(
+        (s) => (preset && s.presetId === preset) || (!preset && true),
+      );
+      if (matchingSpot && matchingSpot.candidates.length > 0) {
+        loadBlindSpotCandidates(matchingSpot);
+        return;
+      }
       dispatchApproval({
         type: "CONFIGURE",
         group,
@@ -935,7 +962,7 @@ export function App() {
       });
       spawnOrFocusElement("image_approval", provider, true);
     },
-    [presetId, provider, spawnOrFocusElement],
+    [garment.specBlindSpots, loadBlindSpotCandidates, presetId, provider, spawnOrFocusElement],
   );
 
   const runApprovalGeneration = useCallback(
@@ -943,6 +970,7 @@ export function App() {
       targetPreset: ApprovalPresetId,
       revisionNote: string,
       isRejectRegen: boolean,
+      candidateCount: 1 | 2 = 2,
     ) => {
       const current = approvalMachineRef.current;
       if (isApprovalBusy(current)) return;
@@ -980,7 +1008,9 @@ export function App() {
 
       try {
         const refUrl =
-          targetPreset === "back_closure_macro" && garment.backImage
+          (targetPreset === "back_closure_macro" ||
+            targetPreset === "back_neck_hairup_zoom") &&
+          garment.backImage
             ? garment.backImage
             : garment.frontImage;
         const referenceImageDataUrl = await blobUrlToDataUrl(refUrl);
@@ -994,12 +1024,14 @@ export function App() {
           },
           body: JSON.stringify({
             locale,
+            candidateCount,
             garment: {
               ...garment,
               title: displayGarmentTitle(garment),
               dxfPreview: undefined,
               approvalArtifact: undefined,
               approvalGallery: undefined,
+              specBlindSpots: undefined,
             },
             presetId: targetPreset,
             revisionNote,
@@ -1008,10 +1040,18 @@ export function App() {
         });
 
         const rawText = await response.text();
-        let data: (ApprovalArtifact & { error?: string }) | null = null;
+        let data:
+          | (ApprovalArtifact & {
+              candidates?: ApprovalArtifact[];
+              error?: string;
+            })
+          | null = null;
         try {
           data = rawText
-            ? (JSON.parse(rawText) as ApprovalArtifact & { error?: string })
+            ? (JSON.parse(rawText) as ApprovalArtifact & {
+                candidates?: ApprovalArtifact[];
+                error?: string;
+              })
             : null;
         } catch {
           data = null;
@@ -1024,11 +1064,19 @@ export function App() {
         }
         if (seq !== approvalSeqRef.current) return;
 
-        dispatchApproval({ type: "GENERATE_SUCCEED", seq, artifact: data });
+        const returnedCandidates =
+          Array.isArray(data.candidates) && data.candidates.length > 0
+            ? data.candidates
+            : [data];
+        dispatchApproval({
+          type: "GENERATE_SUCCEED",
+          seq,
+          artifact: returnedCandidates[0],
+          candidates: returnedCandidates,
+        });
         setGarment((prev) => ({
           ...prev,
-          humanApproved: false,
-          approvalArtifact: { ...data, status: "pending" },
+          approvalArtifact: { ...returnedCandidates[0], status: "pending" },
         }));
         setStatusNotice({
           key: "status.generatedPending",
@@ -1055,8 +1103,12 @@ export function App() {
   );
 
   const handleGenerateApprovalImage = useCallback(
-    async (targetPreset: ApprovalPresetId, revisionNote: string) => {
-      await runApprovalGeneration(targetPreset, revisionNote, false);
+    async (
+      targetPreset: ApprovalPresetId,
+      revisionNote: string,
+      candidateCount: 1 | 2 = 2,
+    ) => {
+      await runApprovalGeneration(targetPreset, revisionNote, false, candidateCount);
     },
     [runApprovalGeneration],
   );
@@ -1122,8 +1174,23 @@ export function App() {
     };
     setGarment(updated);
     syncCustomProject(updated);
-    setStatusNotice({ key: "status.approvedVisual" });
-    spawnOrFocusElement("ready_seal", provider, true);
+    const roleLabel =
+      (approvedArtifact.specRole ??
+        (approvedArtifact.group === "part_macro" ? "zoom_in" : "different_angle")) ===
+      "zoom_in"
+        ? t("approval.role.zoom_in")
+        : t("approval.role.different_angle");
+    setStatusNotice({
+      key: "status.lockedIntoSpecSet",
+      params: { role: roleLabel, count: nextGallery.length },
+    });
+    const blindSpots = garment.specBlindSpots ?? [];
+    const remainingBlindSpot = blindSpots.find(
+      (s) => !nextGallery.some((g) => g.presetId === s.presetId && g.status === "approved"),
+    );
+    if (!remainingBlindSpot) {
+      spawnOrFocusElement("ready_seal", provider, true);
+    }
   }, [
     garment,
     invalidateHandoffMachine,
@@ -1136,8 +1203,10 @@ export function App() {
 
   const handleRejectAndRegenerate = useCallback(
     (revisionNote: string) => {
-      const targetPreset = approvalMachineRef.current.preset;
-      void runApprovalGeneration(targetPreset, revisionNote, true);
+      const current = approvalMachineRef.current;
+      const targetPreset = current.preset;
+      const count: 1 | 2 = current.candidates.length >= 2 ? 2 : 1;
+      void runApprovalGeneration(targetPreset, revisionNote, true, count);
     },
     [runApprovalGeneration],
   );
@@ -1309,6 +1378,7 @@ export function App() {
                     }))
                   : garment.pins,
                 dxfPreview: undefined,
+                specBlindSpots: undefined,
               },
               evaluation,
               frontImageDataUrl: frontImageDataUrl || undefined,
@@ -1468,14 +1538,19 @@ export function App() {
 
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const firstSpot = garment.specBlindSpots?.[0];
+              if (firstSpot) {
+                loadBlindSpotCandidates(firstSpot);
+                return;
+              }
               openImageApproval(
                 imageHint?.group ??
-                  (garment.backImage ? "final_handoff" : "missing_view"),
+                  (garment.backImage ? "part_macro" : "missing_view"),
                 imageHint?.preset ??
-                  (garment.backImage ? "final_signoff" : "missing_back"),
-              )
-            }
+                  (garment.backImage ? "collar_shoulder_zoom" : "missing_back"),
+              );
+            }}
             aria-label={t("header.aiImageAria")}
             title={t("header.aiImageTitle")}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
@@ -1698,9 +1773,18 @@ export function App() {
                   onSelectGate={(gate) =>
                     spawnOrFocusElement(GATE_TO_ELEMENT[gate], provider, true)
                   }
-                  onSelectPreset={(preset) =>
-                    spawnOrFocusElement(preset, provider, true)
-                  }
+                  onSelectPreset={(preset) => {
+                    const spot = (garment.specBlindSpots ?? []).find((s) =>
+                      garment.pins.some(
+                        (p) => p.id === s.pinId && p.preset === preset,
+                      ),
+                    );
+                    if (spot) {
+                      loadBlindSpotCandidates(spot);
+                      return;
+                    }
+                    spawnOrFocusElement(preset, provider, true);
+                  }}
                   onAddPin={(pin) => {
                     trackWorkspace("photo_pin_added", garment.id, undefined, { gateKey: pin.gate, cardKind: pin.preset });
                     const updated: GarmentPackage = {
@@ -1867,14 +1951,25 @@ export function App() {
                       firstPreset,
                     })
                   }
-                  onSelectPreset={(preset) =>
-                    dispatchApproval({ type: "SELECT_PRESET", preset })
+                  onSelectPreset={(preset) => {
+                    const spot = (garment.specBlindSpots ?? []).find(
+                      (s) => s.presetId === preset,
+                    );
+                    if (spot) {
+                      loadBlindSpotCandidates(spot);
+                      return;
+                    }
+                    dispatchApproval({ type: "SELECT_PRESET", preset });
+                  }}
+                  onSelectBlindSpot={(spot) => loadBlindSpotCandidates(spot)}
+                  onSelectCandidate={(candidateId) =>
+                    dispatchApproval({ type: "SELECT_CANDIDATE", candidateId })
                   }
                   onSetViewMode={(viewMode) =>
                     dispatchApproval({ type: "SET_VIEW_MODE", viewMode })
                   }
-                  onGenerate={(preset, note) =>
-                    void handleGenerateApprovalImage(preset, note)
+                  onGenerate={(preset, note, candidateCount) =>
+                    void handleGenerateApprovalImage(preset, note, candidateCount)
                   }
                   onApprove={handleApproveVisual}
                   onRejectAndRegenerate={handleRejectAndRegenerate}

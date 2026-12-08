@@ -156,14 +156,14 @@ export const compareMessages = {
     "compare.q3":
       "How does Atelier Gate compare to Techpacker or CLO-SET tech packs?",
     "compare.a3":
-      "Techpacker and CLO-SET manage downstream PLM workflows including Bills of Materials, multi-size graded Points of Measurement, costing, and factory revisions. Atelier Gate operates before drafting, verifying raw reference photos into a zero-context visual brief and manifest.json so technical designers and 3D modelers stop guessing.",
+      "Techpacker and CLO-SET manage downstream PLM workflows including Bills of Materials, multi-size graded Points of Measurement, costing, and factory revisions. Atelier Gate operates before drafting, verifying raw reference photos into a pure visual Design Spec Image Set so technical designers and 3D modelers stop guessing.",
     "compare.q4":
       "Why does Atelier Gate use 8 fixed verification gates instead of open-ended chat?",
     "compare.a4":
       "Atelier Gate's 8 gates (views, color, fabric, trim, sleeve, silhouette, closure, and pattern) were empirically converged from 252 real construction and design-match audit clauses across 36 CLO 3D garments, achieving 93.7% overall and 99.5% high-confidence dual-engine agreement so hidden defects like concealed hems and shadow-skewed colors never slip through.",
     "compare.q5": "What is inside Atelier Gate's Zero-Context Handoff Pack?",
     "compare.a5":
-      "Every exported ZIP archive contains SHA-256-indexed reference and approval images, a plain-language bilingual WORKER_BRIEF.md with zero proprietary app jargon, a machine-readable manifest.json following the ZeroContextGarmentHandoff/1.0 schema, and a self-contained offline gallery.html viewable without installing any CAD software.",
+      "Every exported ZIP archive contains a pure Design Spec Image Set with customer-verified reference photos, designer-chosen zoom-in detail images, different-angle unoccluded views, a plain-language WORKER_BRIEF.md image index, and a self-contained offline gallery.html with zero JSON spec files.",
     "compare.q6":
       "What works in Atelier Gate's hosted cloud app versus running locally?",
     "compare.a6":
@@ -336,14 +336,14 @@ export const compareMessages = {
     "compare.q3":
       "Atelier Gate 与 Techpacker 或 CLO-SET 工艺单相比定位有何不同？",
     "compare.a3":
-      "Techpacker 与 CLO-SET 管理下游 PLM 流程，包括 BOM 物料清单、多码放码 POM、核价与工厂改版。Atelier Gate 运行在制版之前，将原始参考图核验为零上下文视觉说明与 manifest.json，让工艺师和 3D 建模师不再靠猜。",
+      "Techpacker 与 CLO-SET 管理下游 PLM 流程，包括 BOM 物料清单、多码放码 POM、核价与工厂改版。Atelier Gate 运行在制版之前，将原始参考图核验为纯视觉打版规格图集，让工艺师和 3D 建模师不再靠猜。",
     "compare.q4":
       "为什么 Atelier Gate 采用 8 道固定核验门禁，而不是开放式聊天？",
     "compare.a4":
       "这 8 道门禁（视角、基准色、面料、领口边饰、袖型、廓形下摆、开合与纸样）是从 36 件 CLO 3D 成衣的 252 条真实结构与匹配审计条款中实证收敛出的，双引擎总体一致率 93.7%、高置信一致率 99.5%，确保隐藏下摆与阴影偏色等缺陷无处遁形。",
     "compare.q5": "零上下文交付包（Zero-Context Handoff Pack）里包含什么？",
     "compare.a5":
-      "每个导出的 ZIP 压缩包都包含带 SHA-256 校验索引的参考图与签核图、不含任何内部术语的通俗版 WORKER_BRIEF.md、遵循 ZeroContextGarmentHandoff/1.0 规范的机器可读 manifest.json，以及无需安装任何 CAD 软件即可离线打开的 gallery.html。",
+      "每个导出的 ZIP 压缩包均交付纯视觉打版规格图集，包含客户验证参考原图、设计师选定的局部放大特写与不同视角图、通俗图集索引 WORKER_BRIEF.md，以及无需安装任何 CAD 软件即可离线打开的 gallery.html（不含任何 JSON 规格文件）。",
     "compare.q6": "云端托管版与本地运行版在功能上有何差异？",
     "compare.a6":
       "在 atelier-gate.vercel.app 托管版上，由 openai/gpt-6-luna-decisions 驱动的全部 8 道多模态核验门禁、13 张免打字卡片、前端 DXF 预览与零上下文交付包导出均可开箱即用；实时 AI 视觉签核生图需在本地通过 node server/index.mjs 搭配 Pi Codex OAuth 凭证运行。",

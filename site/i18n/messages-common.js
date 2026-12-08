@@ -25,9 +25,9 @@ export const commonMessages = {
     "home.heroTitle": "Verify garments before drafting.",
     "home.heroSub": "Eight visual gates. Zero typing. Ready to draft.",
     "home.openWorkspace": "Open live workspace",
-    "home.trySample": "Try live sample (DXF + photos)",
-    "home.previewBadge": "Auto-playing muted v7 workbench preview",
-    "home.previewOpenSample": "Open this garment in canvas →",
+    "home.trySample": "Try MYZ0571 visual spec set",
+    "home.previewBadge": "Auto-playing muted v8 Screen Studio demo",
+    "home.previewOpenSample": "Open MYZ0571 in canvas →",
     "home.fromPhotoTitle": "From photo to pattern.",
     "home.frontAlt": "Garment front reference photo",
     "home.frontCaption": "Front photo",
@@ -45,27 +45,42 @@ export const commonMessages = {
     "home.closingCta": "Launch Atelier Gate",
 
     // Changelog page (/changelog)
-    "meta.changelog.title": "Changelog · Atelier Gate Releases v1 through v7",
+    "meta.changelog.title": "Changelog · Atelier Gate Releases v1 through v8",
     "meta.changelog.description":
-      "Complete version-by-version video changelog for Atelier Gate from v1 infinite canvas routing to v7 zero-text visual workbench.",
+      "Complete version-by-version video changelog for Atelier Gate from v1 infinite canvas routing to v8 visual design spec image sets.",
     "changelog.title": "Release changelog",
     "changelog.sub":
-      "Every milestone from v1 to v7 recorded in live Playwright sessions with verified end-to-end telemetry and downloadable MP4 demos.",
+      "Every milestone from v1 to v8 recorded in live Playwright sessions with verified end-to-end f(t) telemetry and downloadable MP4 demos.",
     "changelog.historyTitle": "Recorded version history",
     "changelog.historySub":
       "Filter by release era or play each 1440×900 demo directly in the browser.",
     "changelog.filterAria": "Filter changelog releases",
     "changelog.filterAll": "All versions",
-    "changelog.filterLatest": "v7 latest",
-    "changelog.filterMid": "v4 to v6",
+    "changelog.filterLatest": "v8 latest",
+    "changelog.filterMid": "v4 to v7",
     "changelog.filterEarly": "v1 to v3",
     "changelog.downloadMp4": "Download MP4",
-    "changelog.closingTitle": "Test the latest v7 build live.",
+    "changelog.closingTitle": "Test the latest v8 build live.",
     "changelog.closingSub":
-      "Launch the hosted workspace to try all eight visual gates, DXF uploads, and zero-context ZIP handoff export.",
+      "Launch the hosted workspace to choose generated zoom-in and different-angle images and export a zero-JSON Design Spec Image Set.",
     "changelog.closingCta": "Open live workspace",
 
-    // Changelog release entries v1..v7
+    // Changelog release entries v1..v8
+    "changelog.v8.timestamp": "Dec 8, 2026 · 12:30",
+    "changelog.v8.title": "Visual Design Spec Image Set (No JSON)",
+    "changelog.v8.summary":
+      "Replaces JSON spec locking with side-by-side generated A/B visual choices, handing off customer-verified photos plus chosen zoom-in details and different-angle views.",
+    "changelog.v8.c1":
+      "Added MYZ0571H3BXY sample preset with three real blind spots and six studio-grade generated A/B candidate images.",
+    "changelog.v8.c2":
+      "Upgraded VisualApprovalMachine and VisualApprovalMachine.tla (495 distinct states verified by TLC) for dual-candidate visual selection.",
+    "changelog.v8.c3":
+      "Added parallel A/B candidate generation to /api/generate-approval-image tagged explicitly as zoom_in or different_angle.",
+    "changelog.v8.c4":
+      "Removed manifest.json from exported ZIP archives and ReadySeal receipts so handoffs deliver a pure Design Spec Image Set.",
+    "changelog.v8.c5":
+      "Grouped offline gallery.html plates into Chosen Zoom-In Details, Chosen Different Angles, and Customer-Verified Reference Views.",
+
     "changelog.v7.timestamp": "Dec 7, 2026 · 15:58",
     "changelog.v7.title": "Zero-text visual workbench",
     "changelog.v7.summary":
@@ -187,9 +202,9 @@ export const commonMessages = {
     "home.heroTitle": "制版之前，先过视觉门禁。",
     "home.heroSub": "八道视觉门禁 · 全程免打字 · 即刻可制版。",
     "home.openWorkspace": "进入在线工作台",
-    "home.trySample": "一键试玩样例（含 2D 纸样）",
-    "home.previewBadge": "v7 工作台实机演示 · 自动静音预览",
-    "home.previewOpenSample": "在画布中打开同款样例 →",
+    "home.trySample": "体验 MYZ0571 视觉定稿图集",
+    "home.previewBadge": "v8 视觉定稿图集实机演示 · 自动静音预览",
+    "home.previewOpenSample": "在画布中打开 MYZ0571 样例 →",
     "home.fromPhotoTitle": "从参考图到 2D 纸样。",
     "home.frontAlt": "成衣正面参考照片",
     "home.frontCaption": "正面参考图",
@@ -206,27 +221,42 @@ export const commonMessages = {
     "home.closingCta": "启动 Atelier Gate",
 
     // Changelog page (/changelog)
-    "meta.changelog.title": "更新日志 · Atelier Gate v1 至 v7 版本演进",
+    "meta.changelog.title": "更新日志 · Atelier Gate v1 至 v8 版本演进",
     "meta.changelog.description":
-      "Atelier Gate 从 v1 无限画布路由到 v7 零打字视觉工作台的完整视频更新日志。",
+      "Atelier Gate 从 v1 无限画布路由到 v8 视觉生图定稿与纯图集交付的完整视频更新日志。",
     "changelog.title": "版本更新日志",
     "changelog.sub":
-      "从 v1 到 v7 的每个里程碑均由 Playwright 实机录制，附端到端验证记录与可下载 MP4 演示。",
+      "从 v1 到 v8 的每个里程碑均由 Playwright 实机录制，附端到端 f(t) 验证记录与可下载 MP4 演示。",
     "changelog.historyTitle": "录屏版本演进史",
     "changelog.historySub":
       "按版本阶段筛选，或直接在浏览器中播放 1440×900 实机录屏。",
     "changelog.filterAria": "筛选更新日志版本",
     "changelog.filterAll": "全部版本",
-    "changelog.filterLatest": "v7 最新",
-    "changelog.filterMid": "v4 至 v6",
+    "changelog.filterLatest": "v8 最新",
+    "changelog.filterMid": "v4 至 v7",
     "changelog.filterEarly": "v1 至 v3",
     "changelog.downloadMp4": "下载 MP4",
-    "changelog.closingTitle": "在线体验最新 v7 版本。",
+    "changelog.closingTitle": "在线体验最新 v8 版本。",
     "changelog.closingSub":
-      "打开在线工作台，实测 8 道视觉门禁、DXF 纸样上传与零上下文 ZIP 交付包导出。",
+      "打开在线工作台，直接从局部特写与不同视角生成图中点选定稿，导出无 JSON 的打版规格图集。",
     "changelog.closingCta": "进入在线工作台",
 
-    // Changelog release entries v1..v7
+    // Changelog release entries v1..v8
+    "changelog.v8.timestamp": "2026 年 12 月 8 日 · 12:30",
+    "changelog.v8.title": "视觉生图定稿与纯图集交付（无 JSON）",
+    "changelog.v8.summary":
+      "以 A/B 候选生成图并排点选取代 JSON 参数定稿，交付由客户验证原图、局部放大特写与不同视角图组成的打版规格图集。",
+    "changelog.v8.c1":
+      "新增 MYZ0571H3BXY 内置样例，配备 3 个真实打版盲区与 6 张真实生成的 A/B 对比候选图。",
+    "changelog.v8.c2":
+      "升级 VisualApprovalMachine 与 VisualApprovalMachine.tla（TLC 验证 495 个不同状态），原生支持多候选图切换与锁定。",
+    "changelog.v8.c3":
+      "/api/generate-approval-image 支持双方案并行生成，显式标注局部放大特写（zoom_in）与不同视角（different_angle）。",
+    "changelog.v8.c4":
+      "移除交付压缩包与回执中的 manifest.json，实现纯视觉打版规格图集交付。",
+    "changelog.v8.c5":
+      "离线画廊 gallery.html 改为按局部放大特写、不同视角图与原始参考图三组结构化呈现。",
+
     "changelog.v7.timestamp": "2026 年 12 月 7 日 · 15:58",
     "changelog.v7.title": "全程免打字视觉工作台",
     "changelog.v7.summary":

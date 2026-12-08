@@ -802,9 +802,10 @@ export function resolveRequestLocale(req, body, fallback = "zh-CN") {
 }
 
 export const APPROVAL_PRESETS = {
-  // A: Missing view & de-occlusion (US-01..US-04)
+  // A: Different angles, missing views & de-occlusion (US-01..US-04 + VA-01)
   missing_back: {
     group: "missing_view",
+    specRole: "different_angle",
     storyCode: "US-01",
     label: "补齐同款背面图",
     labelEn: "Generate Matching Back View",
@@ -813,6 +814,7 @@ export const APPROVAL_PRESETS = {
   },
   unoccluded_front: {
     group: "missing_view",
+    specRole: "different_angle",
     storyCode: "US-02",
     label: "无遮挡标准正视图",
     labelEn: "Unoccluded Standard Front View",
@@ -821,6 +823,7 @@ export const APPROVAL_PRESETS = {
   },
   front_straighten: {
     group: "missing_view",
+    specRole: "different_angle",
     storyCode: "US-03",
     label: "斜拍转正面平视定版",
     labelEn: "Straighten Angled Front Pose",
@@ -829,16 +832,27 @@ export const APPROVAL_PRESETS = {
   },
   sketch_to_real: {
     group: "missing_view",
+    specRole: "different_angle",
     storyCode: "US-04",
     label: "线稿渲染真实面料图",
     labelEn: "Render Sketch into Real Fabric",
     framing:
       "Photorealistic couture studio photograph translating the garment silhouette and construction seams into real tactile fabric on a neutral fashion model with natural gravity drape and realistic seam shading.",
   },
+  untucked_hem_angle: {
+    group: "missing_view",
+    specRole: "different_angle",
+    storyCode: "VA-01",
+    label: "去遮挡 3/4 侧前下摆视角",
+    labelEn: "Untucked 3/4 Hem Angle",
+    framing:
+      "Clean three-quarter (3/4) front-side standing studio photograph from chin to mid-thigh, removing all trousers or skirts that hide the hem so the top is worn completely untucked over minimal neutral fitted studio leggings, making the exact hem length, side seam profile, and waist ease 100% unobstructed.",
+  },
 
-  // B: Local edit & cross-part composite preview (US-05..US-08)
+  // B: Local edit & different-angle composite preview (US-05..US-08)
   fabric_silhouette: {
     group: "composite_edit",
+    specRole: "different_angle",
     storyCode: "US-05",
     label: "换料与廓形总览",
     labelEn: "Fabric & Silhouette Overview",
@@ -847,6 +861,7 @@ export const APPROVAL_PRESETS = {
   },
   sleeve_proportion: {
     group: "composite_edit",
+    specRole: "different_angle",
     storyCode: "US-06",
     label: "袖长与袖口比例",
     labelEn: "Sleeve Length & Cuff Proportion",
@@ -855,6 +870,7 @@ export const APPROVAL_PRESETS = {
   },
   length_slit: {
     group: "composite_edit",
+    specRole: "different_angle",
     storyCode: "US-07",
     label: "裙长与开衩重心",
     labelEn: "Length & Slit Balance",
@@ -863,6 +879,7 @@ export const APPROVAL_PRESETS = {
   },
   neckline_strap_edit: {
     group: "composite_edit",
+    specRole: "zoom_in",
     storyCode: "US-08",
     label: "改领与肩带支撑",
     labelEn: "Neckline & Strap Support",
@@ -870,9 +887,28 @@ export const APPROVAL_PRESETS = {
       "Waist-up front studio approval photograph emphasizing the updated neckline geometry, upper bodice support line, and shoulder strap or off-shoulder/halter anchor placement.",
   },
 
-  // C: High-craft key-part macro approval (US-09..US-12)
+  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-12)
+  collar_shoulder_zoom: {
+    group: "part_macro",
+    specRole: "zoom_in",
+    storyCode: "ZS-01",
+    label: "高领与开肩细节特写",
+    labelEn: "Collar & Cutout Zoom-In",
+    framing:
+      "Crisp macro zoom-in close-up cropped from chin to mid-chest showing the collar fold layers, neckline finish, fabric texture, and cold-shoulder or shoulder seam cutout edges with zero hair or jewelry obstruction.",
+  },
+  back_neck_hairup_zoom: {
+    group: "part_macro",
+    specRole: "zoom_in",
+    storyCode: "ZS-02",
+    label: "盘发后领穿脱特写",
+    labelEn: "Hair-Up Back-Neck Zoom-In",
+    framing:
+      "Crisp upper-back and neck macro close-up from behind with hair neatly tied up in a high bun completely off the neck so 100% of the back collar seam, closure entry, and upper-back cutouts are unobstructed.",
+  },
   ruching_knot_macro: {
     group: "part_macro",
+    specRole: "zoom_in",
     storyCode: "US-09",
     label: "腰侧抽褶结饰特写",
     labelEn: "Side-Waist Ruching & Knot Macro",
@@ -881,6 +917,7 @@ export const APPROVAL_PRESETS = {
   },
   corset_boning_macro: {
     group: "part_macro",
+    specRole: "zoom_in",
     storyCode: "US-10",
     label: "鱼骨与胸杯省道特写",
     labelEn: "Corset Boning & Cup Darts Macro",
@@ -889,6 +926,7 @@ export const APPROVAL_PRESETS = {
   },
   lace_sheer_macro: {
     group: "part_macro",
+    specRole: "zoom_in",
     storyCode: "US-11",
     label: "蕾丝花边与网纱透度特写",
     labelEn: "Lace Trim & Sheer Opacity Macro",
@@ -897,6 +935,7 @@ export const APPROVAL_PRESETS = {
   },
   back_closure_macro: {
     group: "part_macro",
+    specRole: "zoom_in",
     storyCode: "US-12",
     label: "后背绑带与拉链特写",
     labelEn: "Back Closure & Lacing Macro",
@@ -907,6 +946,7 @@ export const APPROVAL_PRESETS = {
   // E: Final sign-off & 2D/3D handoff (US-17..US-20)
   final_signoff: {
     group: "final_handoff",
+    specRole: "different_angle",
     storyCode: "US-17",
     label: "定稿总图人工签核",
     labelEn: "Final Full-Garment Sign-Off",
@@ -915,6 +955,7 @@ export const APPROVAL_PRESETS = {
   },
   style3d_target: {
     group: "final_handoff",
+    specRole: "different_angle",
     storyCode: "US-18",
     label: "3D仿真纯白靶标图",
     labelEn: "3D Simulation Pure-White Target",
@@ -923,6 +964,7 @@ export const APPROVAL_PRESETS = {
   },
   size_base_fit: {
     group: "final_handoff",
+    specRole: "different_angle",
     storyCode: "US-19",
     label: "按选定基码体型试穿",
     labelEn: "Base-Size Fit Check",
@@ -931,6 +973,7 @@ export const APPROVAL_PRESETS = {
   },
   external_review_sheet: {
     group: "final_handoff",
+    specRole: "different_angle",
     storyCode: "US-20",
     label: "外部审稿定版图",
     labelEn: "External Review Sheet Render",
@@ -938,6 +981,97 @@ export const APPROVAL_PRESETS = {
       "Editorial gallery-grade full-length studio approval photograph with crisp fabric texture and clear construction lines suitable for buyer or client visual sign-off.",
   },
 };
+
+export function buildApprovalCandidateDirectives(presetId) {
+  switch (presetId) {
+    case "collar_shoulder_zoom":
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "双层折回软褶高领 · 暗包边开肩",
+          optionTitleEn: "Double-Layer Folded Turtleneck · Clean Faced Cutout",
+          directive:
+            "OPTION A: Plush DOUBLE-LAYER folded turtleneck collar with soft horizontal knit folds and visible folded top rim; smooth concealed turned-edge finish along cutout openings with zero visible topstitching.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "单层贴颈平顺薄领 · 细滚条开肩",
+          optionTitleEn: "Single-Layer Flat Mock Neck · Bound Cutout Edge",
+          directive:
+            "OPTION B: Crisp SINGLE-LAYER flat smooth mock-neck stand collar with no bulky fold; distinct narrow self-fabric bound trim band tracing the diagonal shoulder cutout edges.",
+        },
+      ];
+    case "untucked_hem_angle":
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "盖过裤腰常规下摆（3/4 侧前）",
+          optionTitleEn: "Hip-Covering Regular Hem (3/4 Side-Front)",
+          directive:
+            "OPTION A: Untucked regular hip-covering top length extending cleanly below the waist over the upper hip with a straight twin-needle hem.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "齐腰短款净边下摆（3/4 侧前）",
+          optionTitleEn: "Cropped Waist-Level Hem (3/4 Side-Front)",
+          directive:
+            "OPTION B: Untucked cropped waist-length hem stopping crisply right at the natural waistline above the hip with a clean level hem.",
+        },
+      ];
+    case "back_neck_hairup_zoom":
+    case "back_closure_macro":
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "盘发无开口 · 高弹直接套头",
+          optionTitleEn: "Hair-Up Seamless Pull-On Stretch Back",
+          directive:
+            "OPTION A: Completely smooth seamless high-stretch pull-on back neckline with zero center-back slit, zero zipper, and zero buttons.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "盘发后领开衩 · 细绳暗扣",
+          optionTitleEn: "Hair-Up Back Keyhole Slit & Loop Buttons",
+          directive:
+            "OPTION B: Crisp small vertical center-back keyhole slit below the back collar fastened at the top edge with delicate self-fabric loop and matte dyed-to-match buttons.",
+        },
+      ];
+    case "missing_back":
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "方案 A · 简洁净面套穿后背",
+          optionTitleEn: "Option A · Clean Seamless Pull-On Back",
+          directive:
+            "OPTION A: Clean uninterrupted back bodice matching the front neckline depth, seamless high-stretch pull-on construction.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "方案 B · 后中隐拉 / 精工收省后背",
+          optionTitleEn: "Option B · Center-Back Invisible Zip & Shaped Seams",
+          directive:
+            "OPTION B: Clean center-back seam with concealed dyed-to-match invisible zipper and subtle tailored waist shaping.",
+        },
+      ];
+    default:
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "方案 A · 柔顺贴合净边做法",
+          optionTitleEn: "Option A · Soft Clean-Faced Construction",
+          directive:
+            "OPTION A: Soft fluid drape with clean concealed faced edges and minimal visible stitching.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "方案 B · 挺括清晰结构做法",
+          optionTitleEn: "Option B · Crisp Structured Construction",
+          directive:
+            "OPTION B: Slightly crisper structured contour with clearly defined edge binding and seam lines.",
+        },
+      ];
+  }
+}
 
 export const LEGACY_FOCUS_TO_PRESET = {
   full_garment: "final_signoff",
@@ -1156,6 +1290,7 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
 
   return {
     group: preset.group,
+    specRole: preset.specRole || (preset.group === "part_macro" ? "zoom_in" : "different_angle"),
     storyCode: preset.storyCode,
     focusLabel: localizedLabel,
     prompt: parts.join(" "),

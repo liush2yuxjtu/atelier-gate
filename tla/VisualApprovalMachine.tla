@@ -9,6 +9,8 @@ VARIABLES
   activeSeq,      \* 0 (none) | 1..MaxSeq
   inflight,       \* subset of 1..MaxSeq
   artifactStatus, \* "none" | "pending" | "approved" | "rejected"
+  candidateCount, \* 0..2 number of generated candidates in tray
+  selectedIdx,    \* 0 (none) | 1..2 active candidate index
   humanApproved,  \* BOOLEAN
   viewMode,       \* "generated" | "compare"
   hasInput,       \* BOOLEAN (front photo or DXF present)
@@ -16,7 +18,7 @@ VARIABLES
   allGatesPassed, \* BOOLEAN (8/8)
   hasError        \* BOOLEAN
 
-vars == <<phase, genSeq, activeSeq, inflight, artifactStatus, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
+vars == <<phase, genSeq, activeSeq, inflight, artifactStatus, candidateCount, selectedIdx, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
 
 Phases == {"idle", "generating", "pending_review", "approved", "regenerating", "error"}
 ArtifactStatuses == {"none", "pending", "approved", "rejected"}
@@ -37,6 +39,8 @@ TypeOK ==
   /\ activeSeq \in 0..MaxSeq
   /\ inflight \subseteq (1..MaxSeq)
   /\ artifactStatus \in ArtifactStatuses
+  /\ candidateCount \in 0..2
+  /\ selectedIdx \in 0..2
   /\ humanApproved \in BOOLEAN
   /\ viewMode \in ViewModes
   /\ hasInput \in BOOLEAN
@@ -46,12 +50,13 @@ TypeOK ==
 
 ApprovalConsistencyInv ==
   /\ (phase = "approved") <=> (humanApproved /\ artifactStatus = "approved")
+  /\ (phase \in {"pending_review", "approved"}) => (candidateCount >= 1 /\ selectedIdx >= 1 /\ selectedIdx <= candidateCount)
   /\ IsBusy <=> (activeSeq > 0 /\ activeSeq = genSeq)
   /\ IsBusy => (~humanApproved /\ ~hasError)
   /\ (phase = "pending_review") => (artifactStatus = "pending" /\ ~humanApproved /\ activeSeq = 0)
   /\ (phase = "regenerating") => (artifactStatus = "rejected" /\ ~humanApproved)
   /\ (phase = "error") => (hasError /\ ~humanApproved /\ activeSeq = 0)
-  /\ (phase = "idle") => (~humanApproved /\ activeSeq = 0 /\ ~hasError /\ artifactStatus = "none")
+  /\ (phase = "idle") => (~humanApproved /\ activeSeq = 0 /\ ~hasError /\ artifactStatus = "none" /\ candidateCount = 0 /\ selectedIdx = 0)
   /\ \A s \in inflight : s <= genSeq
 
 StrictTwoConditionHintInv ==
@@ -66,6 +71,8 @@ Init ==
   /\ activeSeq = 0
   /\ inflight = {}
   /\ artifactStatus = "none"
+  /\ candidateCount = 0
+  /\ selectedIdx = 0
   /\ humanApproved = FALSE
   /\ viewMode = "generated"
   /\ hasInput = TRUE
@@ -83,7 +90,7 @@ StartGenerate ==
         /\ inflight' = inflight \cup {nextSeq}
         /\ humanApproved' = FALSE
         /\ hasError' = FALSE
-        /\ UNCHANGED <<artifactStatus, viewMode, hasInput, hasBackImage, allGatesPassed>>
+        /\ UNCHANGED <<artifactStatus, candidateCount, selectedIdx, viewMode, hasInput, hasBackImage, allGatesPassed>>
 
 RejectAndRegenerate ==
   /\ ~IsBusy
@@ -97,20 +104,23 @@ RejectAndRegenerate ==
         /\ artifactStatus' = "rejected"
         /\ humanApproved' = FALSE
         /\ hasError' = FALSE
-        /\ UNCHANGED <<viewMode, hasInput, hasBackImage, allGatesPassed>>
+        /\ UNCHANGED <<candidateCount, selectedIdx, viewMode, hasInput, hasBackImage, allGatesPassed>>
 
-GenerateSucceed(s) ==
+GenerateSucceed(s, count) ==
   /\ s \in inflight
+  /\ count \in 1..2
   /\ inflight' = inflight \ {s}
   /\ IF IsBusy /\ s = activeSeq
      THEN /\ phase' = "pending_review"
           /\ activeSeq' = 0
           /\ artifactStatus' = "pending"
+          /\ candidateCount' = count
+          /\ selectedIdx' = 1
           /\ humanApproved' = FALSE
           /\ viewMode' = "generated"
           /\ hasError' = FALSE
           /\ UNCHANGED <<genSeq, hasInput, hasBackImage, allGatesPassed>>
-     ELSE UNCHANGED <<phase, genSeq, activeSeq, artifactStatus, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
+     ELSE UNCHANGED <<phase, genSeq, activeSeq, artifactStatus, candidateCount, selectedIdx, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
 
 GenerateFail(s) ==
   /\ s \in inflight
@@ -120,29 +130,44 @@ GenerateFail(s) ==
           /\ activeSeq' = 0
           /\ humanApproved' = FALSE
           /\ hasError' = TRUE
-          /\ UNCHANGED <<genSeq, artifactStatus, viewMode, hasInput, hasBackImage, allGatesPassed>>
-     ELSE UNCHANGED <<phase, genSeq, activeSeq, artifactStatus, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
+          /\ UNCHANGED <<genSeq, artifactStatus, candidateCount, selectedIdx, viewMode, hasInput, hasBackImage, allGatesPassed>>
+     ELSE UNCHANGED <<phase, genSeq, activeSeq, artifactStatus, candidateCount, selectedIdx, humanApproved, viewMode, hasInput, hasBackImage, allGatesPassed, hasError>>
+
+SelectCandidate(idx) ==
+  /\ ~IsBusy
+  /\ phase \in {"pending_review", "approved"}
+  /\ idx \in 1..candidateCount
+  /\ IF phase = "approved" /\ idx = selectedIdx
+     THEN UNCHANGED vars
+     ELSE /\ phase' = "pending_review"
+          /\ artifactStatus' = "pending"
+          /\ selectedIdx' = idx
+          /\ humanApproved' = FALSE
+          /\ hasError' = FALSE
+          /\ UNCHANGED <<genSeq, activeSeq, inflight, candidateCount, viewMode, hasInput, hasBackImage, allGatesPassed>>
 
 Approve ==
   /\ phase = "pending_review"
   /\ artifactStatus = "pending"
+  /\ candidateCount >= 1
+  /\ selectedIdx \in 1..candidateCount
   /\ phase' = "approved"
   /\ artifactStatus' = "approved"
   /\ humanApproved' = TRUE
   /\ hasError' = FALSE
   /\ hasBackImage' = TRUE
-  /\ UNCHANGED <<genSeq, activeSeq, inflight, viewMode, hasInput, allGatesPassed>>
+  /\ UNCHANGED <<genSeq, activeSeq, inflight, candidateCount, selectedIdx, viewMode, hasInput, allGatesPassed>>
 
 ToggleViewMode ==
   /\ ~IsBusy
   /\ artifactStatus # "none"
   /\ viewMode' = IF viewMode = "generated" THEN "compare" ELSE "generated"
-  /\ UNCHANGED <<phase, genSeq, activeSeq, inflight, artifactStatus, humanApproved, hasInput, hasBackImage, allGatesPassed, hasError>>
+  /\ UNCHANGED <<phase, genSeq, activeSeq, inflight, artifactStatus, candidateCount, selectedIdx, humanApproved, hasInput, hasBackImage, allGatesPassed, hasError>>
 
 GatesBecomeReady ==
   /\ hasInput /\ hasBackImage /\ ~allGatesPassed
   /\ allGatesPassed' = TRUE
-  /\ UNCHANGED <<phase, genSeq, activeSeq, inflight, artifactStatus, humanApproved, viewMode, hasInput, hasBackImage, hasError>>
+  /\ UNCHANGED <<phase, genSeq, activeSeq, inflight, artifactStatus, candidateCount, selectedIdx, humanApproved, viewMode, hasInput, hasBackImage, hasError>>
 
 ResetProject(nextInput, nextBack) ==
   /\ genSeq < MaxSeq
@@ -152,6 +177,8 @@ ResetProject(nextInput, nextBack) ==
   /\ genSeq' = genSeq + 1
   /\ activeSeq' = 0
   /\ artifactStatus' = "none"
+  /\ candidateCount' = 0
+  /\ selectedIdx' = 0
   /\ humanApproved' = FALSE
   /\ viewMode' = "generated"
   /\ hasInput' = nextInput
@@ -168,8 +195,9 @@ IdleStutter ==
 Next ==
   \/ StartGenerate
   \/ RejectAndRegenerate
-  \/ \E s \in inflight : GenerateSucceed(s)
+  \/ \E s \in inflight, c \in 1..2 : GenerateSucceed(s, c)
   \/ \E s \in inflight : GenerateFail(s)
+  \/ \E idx \in 1..2 : SelectCandidate(idx)
   \/ Approve
   \/ ToggleViewMode
   \/ GatesBecomeReady

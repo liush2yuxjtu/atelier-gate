@@ -33,6 +33,8 @@ export interface VisualApprovalMachineState {
   genSeq: number;
   activeSeq: number | null;
   artifact: ApprovalArtifact | null;
+  candidates: ApprovalArtifact[];
+  selectedCandidateId: string | null;
   humanApproved: boolean;
   gallery: ApprovalArtifact[];
   error: string | null;
@@ -48,8 +50,21 @@ export type VisualApprovalMachineEvent =
   | { type: "SELECT_GROUP"; group: ApprovalGroup; firstPreset: ApprovalPresetId }
   | { type: "SELECT_PRESET"; preset: ApprovalPresetId }
   | { type: "SET_VIEW_MODE"; viewMode: ApprovalViewMode }
+  | {
+      type: "LOAD_CANDIDATES";
+      group: ApprovalGroup;
+      preset: ApprovalPresetId;
+      candidates: ApprovalArtifact[];
+      lockedId?: string | null;
+    }
+  | { type: "SELECT_CANDIDATE"; candidateId: string }
   | { type: "START_GENERATE"; preset: ApprovalPresetId; note: string }
-  | { type: "GENERATE_SUCCEED"; seq: number; artifact: ApprovalArtifact }
+  | {
+      type: "GENERATE_SUCCEED";
+      seq: number;
+      artifact: ApprovalArtifact;
+      candidates?: ApprovalArtifact[];
+    }
   | { type: "GENERATE_FAIL"; seq: number; error: string }
   | { type: "APPROVE"; approvedAt: number }
   | { type: "REJECT_AND_REGENERATE"; preset: ApprovalPresetId; note: string }
@@ -63,6 +78,7 @@ export const VISUAL_APPROVAL_TRANSITIONS: Record<
     CONFIGURE: "idle",
     SELECT_GROUP: "idle",
     SELECT_PRESET: "idle",
+    LOAD_CANDIDATES: "pending_review",
     START_GENERATE: "generating",
     RESET: "idle",
   },
@@ -76,6 +92,8 @@ export const VISUAL_APPROVAL_TRANSITIONS: Record<
     SELECT_GROUP: "pending_review",
     SELECT_PRESET: "pending_review",
     SET_VIEW_MODE: "pending_review",
+    LOAD_CANDIDATES: "pending_review",
+    SELECT_CANDIDATE: "pending_review",
     START_GENERATE: "generating",
     APPROVE: "approved",
     REJECT_AND_REGENERATE: "regenerating",
@@ -86,6 +104,8 @@ export const VISUAL_APPROVAL_TRANSITIONS: Record<
     SELECT_GROUP: "approved",
     SELECT_PRESET: "approved",
     SET_VIEW_MODE: "approved",
+    LOAD_CANDIDATES: "pending_review",
+    SELECT_CANDIDATE: "pending_review",
     START_GENERATE: "generating",
     REJECT_AND_REGENERATE: "regenerating",
     RESET: "idle",
@@ -99,6 +119,7 @@ export const VISUAL_APPROVAL_TRANSITIONS: Record<
     CONFIGURE: "error",
     SELECT_GROUP: "error",
     SELECT_PRESET: "error",
+    LOAD_CANDIDATES: "pending_review",
     START_GENERATE: "generating",
     REJECT_AND_REGENERATE: "regenerating",
     RESET: "idle",
@@ -117,6 +138,8 @@ export function createInitialVisualApprovalState(
     genSeq: 0,
     activeSeq: null,
     artifact: null,
+    candidates: [],
+    selectedCandidateId: null,
     humanApproved: false,
     gallery: [],
     error: null,
@@ -219,6 +242,79 @@ export function visualApprovalTransition(
         viewMode: event.viewMode,
       };
     }
+    case "LOAD_CANDIDATES": {
+      if (isApprovalBusy(state)) return state;
+      if (event.candidates.length === 0) {
+        return {
+          ...state,
+          group: event.group,
+          preset: event.preset,
+          error: null,
+        };
+      }
+      const lockedMatch = event.lockedId
+        ? event.candidates.find((c) => c.id === event.lockedId) ?? null
+        : null;
+      if (lockedMatch) {
+        const normalizedCandidates: ApprovalArtifact[] = event.candidates.map((c) => ({
+          ...c,
+          status: c.id === lockedMatch.id ? "approved" : "pending",
+        }));
+        const approvedArt = normalizedCandidates.find((c) => c.id === lockedMatch.id)!;
+        return {
+          ...state,
+          phase: "approved",
+          group: event.group,
+          preset: event.preset,
+          artifact: approvedArt,
+          candidates: normalizedCandidates,
+          selectedCandidateId: approvedArt.id,
+          humanApproved: true,
+          viewMode: "generated",
+          error: null,
+        };
+      }
+      const normalizedCandidates: ApprovalArtifact[] = event.candidates.map((c) => ({
+        ...c,
+        status: "pending",
+      }));
+      const first = normalizedCandidates[0];
+      return {
+        ...state,
+        phase: "pending_review",
+        group: event.group,
+        preset: event.preset,
+        artifact: first,
+        candidates: normalizedCandidates,
+        selectedCandidateId: first.id,
+        humanApproved: false,
+        viewMode: "generated",
+        error: null,
+      };
+    }
+    case "SELECT_CANDIDATE": {
+      if (isApprovalBusy(state) || state.candidates.length === 0) return state;
+      const picked = state.candidates.find((c) => c.id === event.candidateId);
+      if (!picked) return state;
+      const alreadyLockedSame =
+        state.phase === "approved" &&
+        state.artifact?.id === picked.id &&
+        state.artifact.status === "approved";
+      if (alreadyLockedSame) return state;
+      const nextArtifact: ApprovalArtifact = { ...picked, status: "pending" };
+      const nextCandidates: ApprovalArtifact[] = state.candidates.map((c) =>
+        c.id === picked.id ? nextArtifact : { ...c, status: "pending" },
+      );
+      return {
+        ...state,
+        phase: "pending_review",
+        artifact: nextArtifact,
+        candidates: nextCandidates,
+        selectedCandidateId: picked.id,
+        humanApproved: false,
+        error: null,
+      };
+    }
     case "START_GENERATE": {
       if (isApprovalBusy(state)) return state;
       const nextSeq = state.genSeq + 1;
@@ -247,6 +343,11 @@ export function visualApprovalTransition(
         genSeq: nextSeq,
         activeSeq: nextSeq,
         artifact: rejectedArtifact,
+        candidates: rejectedArtifact
+          ? state.candidates.map((c) =>
+              c.id === rejectedArtifact.id ? rejectedArtifact : c,
+            )
+          : state.candidates,
         humanApproved: false,
         error: null,
       };
@@ -255,15 +356,22 @@ export function visualApprovalTransition(
       if (!isApprovalBusy(state) || event.seq !== state.activeSeq) {
         return state;
       }
-      const pendingArtifact: ApprovalArtifact = {
-        ...event.artifact,
+      const rawList =
+        Array.isArray(event.candidates) && event.candidates.length > 0
+          ? event.candidates
+          : [event.artifact];
+      const pendingCandidates: ApprovalArtifact[] = rawList.map((item) => ({
+        ...item,
         status: "pending",
-      };
+      }));
+      const primary = pendingCandidates[0];
       return {
         ...state,
         phase: "pending_review",
         activeSeq: null,
-        artifact: pendingArtifact,
+        artifact: primary,
+        candidates: pendingCandidates,
+        selectedCandidateId: primary.id,
         humanApproved: false,
         viewMode: "generated",
         error: null,
@@ -290,6 +398,14 @@ export function visualApprovalTransition(
         status: "approved",
         approvedAt: event.approvedAt,
       };
+      const nextCandidates: ApprovalArtifact[] =
+        state.candidates.length > 0
+          ? state.candidates.map((c) =>
+              c.id === approvedArtifact.id
+                ? approvedArtifact
+                : { ...c, status: "pending" },
+            )
+          : [approvedArtifact];
       const nextGallery = [
         ...state.gallery.filter(
           (a) =>
@@ -302,6 +418,8 @@ export function visualApprovalTransition(
         ...state,
         phase: "approved",
         artifact: approvedArtifact,
+        candidates: nextCandidates,
+        selectedCandidateId: approvedArtifact.id,
         humanApproved: true,
         gallery: nextGallery,
         error: null,
@@ -317,6 +435,8 @@ export function visualApprovalTransition(
         genSeq: state.genSeq + 1,
         activeSeq: null,
         artifact: null,
+        candidates: [],
+        selectedCandidateId: null,
         humanApproved: false,
         gallery: [],
         error: null,
@@ -352,9 +472,14 @@ export function assertVisualApprovalInvariants(
   }
 
   if (state.phase === "approved") {
-    if (!state.humanApproved || !state.artifact || state.artifact.status !== "approved") {
+    if (
+      !state.humanApproved ||
+      !state.artifact ||
+      state.artifact.status !== "approved" ||
+      state.selectedCandidateId !== state.artifact.id
+    ) {
       throw new Error(
-        "VisualApprovalMachine invariant violated: approved phase requires humanApproved && artifact.status === 'approved'",
+        "VisualApprovalMachine invariant violated: approved phase requires humanApproved && artifact.status === 'approved' && matching selectedCandidateId",
       );
     }
   } else if (state.humanApproved) {
@@ -364,9 +489,13 @@ export function assertVisualApprovalInvariants(
   }
 
   if (state.phase === "pending_review") {
-    if (!state.artifact || state.artifact.status !== "pending") {
+    if (
+      !state.artifact ||
+      state.artifact.status !== "pending" ||
+      state.selectedCandidateId !== state.artifact.id
+    ) {
       throw new Error(
-        "VisualApprovalMachine invariant violated: pending_review requires artifact.status === 'pending'",
+        "VisualApprovalMachine invariant violated: pending_review requires artifact.status === 'pending' && matching selectedCandidateId",
       );
     }
   }

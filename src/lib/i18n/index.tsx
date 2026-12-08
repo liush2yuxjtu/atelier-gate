@@ -90,6 +90,7 @@ const KNOWN_PIN_ROLE_KEYS: Record<string, MessageKey> = {
 
 const BUILTIN_SAMPLE_IDS = new Set([
   "draped-maxi",
+  "clo-myz0571",
   "ivory-corset",
   "clo-fuz0473",
   "clo-sya0942",

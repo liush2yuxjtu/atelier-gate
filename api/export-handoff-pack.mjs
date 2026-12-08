@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  APPROVAL_PRESETS,
   TMP_HANDOFFS_DIR,
   readJsonBody,
   resolveLocalImageBuffer,
@@ -10,7 +11,6 @@ import {
 import {
   buildOfflineGalleryHtml,
   buildWorkerBriefMarkdown,
-  buildZeroContextSpecs,
   buildZipBuffer,
   sha256Hex,
 } from "../server/handoff.mjs";
@@ -54,7 +54,7 @@ export default async function handler(req, res) {
     const imageEntries = [];
     const seenHashes = new Set();
 
-    const pushImage = async (source, role, label, baseFilename) => {
+    const pushImage = async (source, role, label, baseFilename, specRole = "reference") => {
       const resolved = await resolveLocalImageBuffer(source);
       if (!resolved) return false;
       const hash = sha256Hex(resolved.buffer);
@@ -64,6 +64,7 @@ export default async function handler(req, res) {
       imageEntries.push({
         path,
         role,
+        specRole,
         label,
         mime: resolved.mime,
         bytes: resolved.buffer.length,
@@ -76,14 +77,16 @@ export default async function handler(req, res) {
     await pushImage(
       body.frontImageDataUrl || garment.frontImage,
       "front_reference",
-      isEn ? "Front Reference" : "正面参考图（Front Reference）",
+      isEn ? "Front Reference (Customer-Verified)" : "正面设计图（客户已验证）",
       "01_reference_front",
+      "reference",
     );
     await pushImage(
       body.backImageDataUrl || garment.backImage,
       "back_reference",
-      isEn ? "Back Reference" : "背面参考图（Back Reference）",
+      isEn ? "Back Reference (Customer-Verified)" : "背面设计图（客户已验证）",
       "02_reference_back",
+      "reference",
     );
     if (body.dxfImageDataUrl || garment.technicalSvg) {
       await pushImage(
@@ -97,6 +100,7 @@ export default async function handler(req, res) {
             ? "Technical Flat / 2D Pattern Reference"
             : "款式线稿 / 2D 裁片参考（Technical Flat）",
         "03_technical_flat",
+        "reference",
       );
     }
 
@@ -121,28 +125,51 @@ export default async function handler(req, res) {
     }
     const galleryList = Array.from(galleryByPreset.values());
 
-    let artIdx = 4;
+    let zoomIdx = 1;
+    let angleIdx = 1;
     for (const art of galleryList) {
       if (!art?.imageUrl) continue;
-      const tag = String(art.storyCode || "VISUAL").replace(/[^a-zA-Z0-9_-]/g, "");
+      const presetMeta = art.presetId ? APPROVAL_PRESETS[art.presetId] : null;
+      const specRole =
+        art.specRole ||
+        presetMeta?.specRole ||
+        (art.group === "part_macro" ? "zoom_in" : "different_angle");
+      const tag = String(art.storyCode || "SPEC").replace(/[^a-zA-Z0-9_-]/g, "");
+      const variantSuffix = art.variantLabel
+        ? `_${String(art.variantLabel).replace(/[^a-zA-Z0-9_-]/g, "")}`
+        : "";
+      const rolePrefix = isEn
+        ? specRole === "zoom_in"
+          ? "Zoom-In Detail"
+          : "Different Angle"
+        : specRole === "zoom_in"
+          ? "局部放大特写"
+          : "不同视角 / 去遮挡";
+      const optionTitle = isEn
+        ? art.optionTitleEn || art.focusLabel || presetMeta?.labelEn || "Selected Render"
+        : art.optionTitle || art.focusLabel || presetMeta?.label || "选定效果图";
       const statusTag = isEn
         ? art.status === "approved"
-          ? "Approved"
-          : "Pending Preview"
+          ? "Chosen by Designer"
+          : "Candidate Preview"
         : art.status === "approved"
-          ? "人工已签核"
-          : "待签核预览";
+          ? "设计师已选定"
+          : "待选候选图";
+      const baseFilename =
+        specRole === "zoom_in"
+          ? `zoom_${String(zoomIdx).padStart(2, "0")}_${tag}${variantSuffix}`
+          : `angle_${String(angleIdx).padStart(2, "0")}_${tag}${variantSuffix}`;
       const added = await pushImage(
         art.imageUrl,
-        art.status === "approved"
-          ? "approved_key_part_visual"
-          : "generated_visual_preview",
-        isEn
-          ? `${art.storyCode || ""} ${art.focusLabel || "Key-Part Render"} (${statusTag})`.trim()
-          : `${art.storyCode || ""} ${art.focusLabel || "关键部件效果图"}（${statusTag}）`.trim(),
-        `${String(artIdx).padStart(2, "0")}_visual_${tag}`,
+        specRole === "zoom_in" ? "spec_zoom_in" : "spec_different_angle",
+        `${rolePrefix} · ${optionTitle} (${statusTag})`,
+        baseFilename,
+        specRole,
       );
-      if (added) artIdx++;
+      if (added) {
+        if (specRole === "zoom_in") zoomIdx++;
+        else angleIdx++;
+      }
     }
 
     if (imageEntries.length === 0) {
@@ -152,6 +179,11 @@ export default async function handler(req, res) {
           : "暂无可打包的成衣参考图。",
       });
     }
+
+    const zoomInCount = imageEntries.filter((img) => img.specRole === "zoom_in").length;
+    const differentAngleCount = imageEntries.filter(
+      (img) => img.specRole === "different_angle",
+    ).length;
 
     const packHash = sha256Hex(
       Buffer.from(
@@ -168,27 +200,6 @@ export default async function handler(req, res) {
       createdAt,
       locale,
     });
-
-    const manifest = {
-      schema: "ZeroContextGarmentHandoff/1.0",
-      locale,
-      packId,
-      createdAt: new Date(createdAt).toISOString(),
-      garmentTitle: garment.title || "Untitled Garment",
-      humanApproved: Boolean(garment.humanApproved),
-      verifiedBy: evaluation
-        ? {
-            model: evaluation.model,
-            endpoint: evaluation.endpoint || "v1/decisions",
-            visionAttachedCount: evaluation.visionAttachedCount ?? 0,
-            overallReady: evaluation.overallReady ?? 0,
-            gates: evaluation.gates || {},
-            visualSignals: evaluation.visualSignals || null,
-          }
-        : null,
-      plainLanguageSpecs: Object.fromEntries(buildZeroContextSpecs(garment, locale)),
-      images: imageEntries.map(({ buffer: _b, ...rest }) => rest),
-    };
 
     const zipGalleryHtml = buildOfflineGalleryHtml({
       packId,
@@ -211,14 +222,11 @@ export default async function handler(req, res) {
       locale,
     });
 
+    // Image-Set-Only Handoff Pack: Reference + Chosen Zoom-In + Different-Angle Images (NO JSON spec file)
     const zipEntries = [
       ...imageEntries.map((img) => ({ name: img.path, data: img.buffer })),
-      { name: "WORKER_BRIEF.md", data: Buffer.from(workerBriefMd, "utf8") },
-      {
-        name: "manifest.json",
-        data: Buffer.from(JSON.stringify(manifest, null, 2), "utf8"),
-      },
       { name: "gallery.html", data: Buffer.from(zipGalleryHtml, "utf8") },
+      { name: "WORKER_BRIEF.md", data: Buffer.from(workerBriefMd, "utf8") },
     ];
     const zipBuffer = buildZipBuffer(zipEntries);
 
@@ -227,11 +235,6 @@ export default async function handler(req, res) {
     await Promise.all([
       writeFile(join(packDir, "handoff.zip"), zipBuffer),
       writeFile(join(packDir, "gallery.html"), liveGalleryHtml, "utf8"),
-      writeFile(
-        join(packDir, "manifest.json"),
-        JSON.stringify(manifest, null, 2),
-        "utf8",
-      ),
       writeFile(join(packDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8"),
     ]);
 
@@ -239,10 +242,12 @@ export default async function handler(req, res) {
       packId,
       locale,
       garmentTitle: garment.title || "Untitled Garment",
+      handoffFormat: "design_spec_image_set",
       imageCount: imageEntries.length,
+      zoomInCount,
+      differentAngleCount,
       zipUrl: `/api/handoff/${packId}/download.zip`,
       galleryUrl: `/api/handoff/${packId}/gallery`,
-      manifestUrl: `/api/handoff/${packId}/manifest.json`,
       zipBytes: zipBuffer.length,
       zipBase64: zipBuffer.length <= 3_500_000 ? zipBuffer.toString("base64") : undefined,
       galleryHtml: zipGalleryHtml.length <= 3_500_000 ? zipGalleryHtml : undefined,
