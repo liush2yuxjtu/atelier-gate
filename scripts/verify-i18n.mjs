@@ -116,7 +116,7 @@ const siteStyles = readFileSync(resolve(root, "site/styles.css"), "utf8");
 assert.ok(siteStyles.includes("PingFang SC") && siteStyles.includes("Microsoft YaHei"), "site/styles.css: missing local CJK system font fallbacks");
 
 // 4. Changelog (& optional Funnel) completeness
-for (const [id, count] of [["v8", 3], ["v7", 3], ["v6", 3], ["v5", 3], ["v4", 3], ["v3", 3], ["v2", 3], ["v1", 3]]) {
+for (const [id, count] of [["v9", 3], ["v8", 3], ["v7", 3], ["v6", 3], ["v5", 3], ["v4", 3], ["v3", 3], ["v2", 3], ["v1", 3]]) {
   for (const suffix of ["timestamp", "title", "summary"]) {
     assert.ok(Object.hasOwn(commonMessages.en, `changelog.${id}.${suffix}`), `missing changelog.${id}.${suffix}`);
   }

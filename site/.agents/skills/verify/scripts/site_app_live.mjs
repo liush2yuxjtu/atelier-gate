@@ -242,7 +242,7 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
 
-    # 1. Marketing home + language toggle
+    # 1. Marketing home + language toggle + GitHub Scroll-World scrub verification
     resp = page.goto(f"{base}/", wait_until="domcontentloaded", timeout=20000)
     assert resp and resp.status == 200, f"home status={resp.status if resp else None}"
     initial_lang = page.locator("html").get_attribute("lang") or ""
@@ -252,6 +252,39 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     toggled_lang = page.locator("html").get_attribute("lang") or ""
     assert toggled_lang != initial_lang, f"lang did not toggle: {initial_lang} -> {toggled_lang}"
+    # Switch back to English for Scroll-World & full-lifecycle verification
+    toggle.click()
+    page.wait_for_timeout(150)
+
+    page.wait_for_function("() => Boolean(window.__ATELIER_SCROLL_WORLD__)", timeout=10000)
+    sw_start = page.evaluate("() => window.__ATELIER_SCROLL_WORLD__.getState()")
+    page.evaluate("""() => {
+        const sec = document.getElementById('scroll-world');
+        if (sec) window.scrollTo(0, sec.offsetTop + sec.offsetHeight * 0.55);
+    }""")
+    page.wait_for_timeout(350)
+    sw_mid = page.evaluate("() => window.__ATELIER_SCROLL_WORLD__.getState()")
+    sw_video_rect = page.evaluate("""() => {
+        const el = document.getElementById('scroll-world-video');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    }""")
+    assert sw_mid["activeStep"] > sw_start["activeStep"], f"scroll-world did not advance step: {sw_start} -> {sw_mid}"
+    assert sw_mid["targetTime"] > sw_start["targetTime"] + 1.0, f"scroll-world targetTime did not scrub forward: {sw_start} -> {sw_mid}"
+    assert sw_video_rect and 40 <= sw_video_rect["top"] <= 260 and sw_video_rect["width"] >= 500, (
+        f"scroll-world sticky video not pinned in viewport at mid-scroll: {sw_video_rect}"
+    )
+
+    home_overflow_issues = []
+    for hw, hh in [(375, 812), (768, 1024), (1280, 720), (1440, 900)]:
+        page.set_viewport_size({"width": hw, "height": hh})
+        page.wait_for_timeout(80)
+        ox = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        if ox > 2:
+            home_overflow_issues.append(f"{hw}x{hh}:overflow={ox}px")
+    assert not home_overflow_issues, f"home overflow regressions: {home_overflow_issues}"
+    page.set_viewport_size({"width": 1280, "height": 800})
 
     # 2. /app?dev=1 React SPA mount + dev claim persistence & URL strip + flow-first multi-thread check
     resp_app = page.goto(f"{base}/app?dev=1", wait_until="networkidle", timeout=25000)
@@ -271,13 +304,14 @@ with sync_playwright() as p:
     def trigger_single_gen():
         page.locator('button[aria-label*="细节"], button[aria-label*="detail image"]').first.click()
         page.wait_for_timeout(120)
-        details_summary = page.locator('[data-canvas-node="true"] details summary').first
+        approval_node = page.locator('[data-canvas-node="true"]').filter(
+            has=page.locator("h3", has_text="Detail Visual Sign-Off").or_(page.locator("h3", has_text="细节视觉定稿"))
+        ).first
+        details_summary = approval_node.locator("details summary").first
         if details_summary.count() > 0:
             details_summary.click()
             page.wait_for_timeout(80)
-        gen_btn = page.locator('[data-canvas-node="true"] button').filter(
-            has_text="生成"
-        ).or_(page.locator('[data-canvas-node="true"] button').filter(has_text="Generate")).first
+        gen_btn = approval_node.locator('button[class*="w-full"][class*="bg-[var(--ink)]"], button[class*="w-full"][class*="bg-[var(--pass)]"]').first
         gen_btn.click()
 
     # 4. Trigger generation on Project A (draped-maxi), immediately switch to Project B while A is in-flight
@@ -395,6 +429,11 @@ with sync_playwright() as p:
         "restoredApprovalPhase": restored_snap["visualApproval"]["phase"],
         "responsiveViewportsChecked": 7,
         "responsiveIssues": len(responsive_issues),
+        "scrollWorldStartStep": sw_start["activeStep"],
+        "scrollWorldMidStep": sw_mid["activeStep"],
+        "scrollWorldMidTargetS": sw_mid["targetTime"],
+        "scrollWorldVideoTop": round(sw_video_rect["top"], 1),
+        "homeOverflowIssues": len(home_overflow_issues),
         "pageErrors": len(errors),
     }))
     browser.close()
@@ -449,6 +488,15 @@ with sync_playwright() as p:
     "chromium_responsive_7_viewports",
     summary.responsiveViewportsChecked === 7 && summary.responsiveIssues === 0,
     `viewports=${summary.responsiveViewportsChecked} issues=${summary.responsiveIssues}`,
+  );
+  check(
+    "chromium_scroll_world_scrub",
+    summary.scrollWorldMidStep > summary.scrollWorldStartStep &&
+      summary.scrollWorldMidTargetS > 1 &&
+      summary.scrollWorldVideoTop >= 40 &&
+      summary.scrollWorldVideoTop <= 260 &&
+      summary.homeOverflowIssues === 0,
+    `step=${summary.scrollWorldStartStep}->${summary.scrollWorldMidStep} targetS=${summary.scrollWorldMidTargetS} stickyTop=${summary.scrollWorldVideoTop}px homeOverflows=${summary.homeOverflowIssues}`,
   );
 }
 
@@ -506,13 +554,33 @@ try {
     );
   }
 
-  // 3. Static metadata, telemetry script, styles, and sample media
-  for (const staticPath of ["/telemetry.js", "/styles.css", "/llms.txt", "/robots.txt", "/sitemap.xml"]) {
+  // 3. Static metadata, telemetry script, styles, scroll-world videos/chapters, and sample media
+  for (const staticPath of [
+    "/telemetry.js",
+    "/styles.css",
+    "/scroll-world.js",
+    "/scroll-chapters.json",
+    "/llms.txt",
+    "/robots.txt",
+    "/sitemap.xml",
+  ]) {
     const res = await sendHttp({ port, path: staticPath });
     check(
       `static_${staticPath.slice(1)}`,
       res.status === 200 && res.raw.length > 0,
       `status=${res.status} bytes=${res.raw.length}`,
+    );
+  }
+  for (const videoPath of [
+    "/videos/atelier-gate-v9-en-scroll.mp4",
+    "/videos/atelier-gate-v9-en-full-lifecycle.mp4",
+  ]) {
+    const res = await sendHttp({ port, method: "HEAD", path: videoPath });
+    const clen = Number(res.headers["content-length"] || "0");
+    check(
+      `video_${videoPath.split("/").pop()}`,
+      res.status === 200 && (res.headers["content-type"] || "").includes("video/mp4") && clen > 100_000,
+      `status=${res.status} bytes=${clen}`,
     );
   }
 

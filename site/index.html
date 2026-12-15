@@ -6,20 +6,20 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <title>Atelier Gate · Verify Garments Before Drafting</title>
+    <title>Atelier Gate · Visual Pre-Drafting Garment Studio</title>
     <meta
       name="description"
-      content="See every garment detail before drafting. Choose zoom-in and angle views on a visual canvas and export one clean image set."
+      content="Scroll through the full garment verification lifecycle — from one front photo to 5 live detail renders and an 8-plate zero-JSON patternmaker image set."
     />
     <link rel="canonical" href="https://atelier.inkwellnote.com/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Atelier Gate · Verify Garments Before Drafting" />
+    <meta property="og:title" content="Atelier Gate · Visual Pre-Drafting Garment Studio" />
     <meta
       property="og:description"
-      content="Pick detail views. Lock angles. Send one image set."
+      content="Scroll to scrub the full visual lifecycle — from one front photo to an 8-plate patternmaker image set."
     />
     <meta property="og:url" content="https://atelier.inkwellnote.com/" />
-    <meta property="og:image" content="https://atelier.inkwellnote.com/posters/v8.jpg" />
+    <meta property="og:image" content="https://atelier.inkwellnote.com/posters/v9-en-scroll.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="application/ld+json">
@@ -30,7 +30,7 @@
         "applicationCategory": "DesignApplication",
         "operatingSystem": "Web",
         "url": "https://atelier.inkwellnote.com/",
-        "description": "Visual pre-drafting garment studio for selecting detail views, locking construction gates, and exporting clean pattern handoff image sets."
+        "description": "Visual pre-drafting garment studio for verifying construction gates, rendering live detail plates, and exporting zero-JSON patternmaker image sets."
       }
     </script>
   </head>
@@ -70,14 +70,15 @@
     </header>
 
     <main id="top">
-      <section class="hero-band hero-band-minimal">
+      <!-- Crisp English-First Editorial Hero -->
+      <section class="hero-band hero-band-scrollworld">
         <div class="hero-copy hero-copy-minimal">
           <p class="hero-eyebrow" data-i18n="home.heroAudience">
             For Fashion Designers &amp; Pattern Makers
           </p>
-          <h1 data-i18n="home.heroTitle">Verify garments before drafting.</h1>
+          <h1 data-i18n="home.heroTitle">Verify every garment detail before drafting.</h1>
           <p class="hero-sub" data-i18n="home.heroSub">
-            Pick detail views. Lock angles. Send one image set.
+            Scroll to scrub the full visual lifecycle — from one front photo to an 8-plate patternmaker image set.
           </p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="/app">
@@ -98,39 +99,298 @@
                 />
               </svg>
             </a>
-            <a class="btn-secondary" href="/app?preset=clo-myz0571">
-              <span data-i18n="home.trySample">Try sample garment</span>
+            <a class="btn-secondary" href="#full-lifecycle">
+              <span data-i18n="home.watchLifecycle">Watch full lifecycle</span>
+            </a>
+            <a class="btn-ghost-link" href="/app?preset=ivory-corset" data-i18n="home.trySample">
+              Try sample garment
             </a>
           </div>
+          <a class="scroll-cue" href="#scroll-world">
+            <span class="scroll-cue-dot" aria-hidden="true"></span>
+            <span data-i18n="home.scrollCue">Scroll down to walk through the live canvas</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- GitHub Scroll-World Interactive Lifecycle Section (Video Scrubs as You Scroll) -->
+      <section class="scroll-world-band" id="scroll-world" data-sw-active-step="1" data-sw-progress="0">
+        <div class="sw-header container">
+          <p class="sw-eyebrow" data-i18n="home.swEyebrow">
+            INTERACTIVE LIFECYCLE · SCROLL TO PLAY
+          </p>
+          <h2 class="sw-heading" data-i18n="home.swHeading">
+            Six visual steps from one reference photo to pattern handoff.
+          </h2>
         </div>
 
-        <div class="cinema-shell cinema-shell-wide">
-          <div class="cinema-frame">
-            <video
-              id="hero-demo-video"
-              autoplay
-              muted
-              loop
-              controls
-              playsinline
-              preload="auto"
-              data-autoplay-preview="true"
-              poster="/posters/v8.jpg"
-              src="/videos/atelier-gate-v8-image-spec-set.mp4"
-            ></video>
+        <div class="sw-grid container">
+          <!-- Left Rail: GitHub-style vertical progress spine + 6 lifecycle chapters -->
+          <div class="sw-rail">
+            <div class="sw-spine-track" aria-hidden="true">
+              <div class="sw-spine-fill" id="sw-spine-fill"></div>
+            </div>
+
+            <ol class="sw-steps">
+              <li class="sw-step is-active" data-sw-step="1" id="sw-step-1">
+                <span class="sw-node" aria-hidden="true">01</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep1Kicker">01 · INTAKE</span>
+                  <h3 data-i18n="home.swStep1Title">Three obvious paths when the back photo is missing.</h3>
+                  <p data-i18n="home.swStep1Body">
+                    Upload your back photo, generate it with AI, or adjust scope settings directly inside the card — zero scattered menus.
+                  </p>
+                </div>
+              </li>
+
+              <li class="sw-step" data-sw-step="2" id="sw-step-2">
+                <span class="sw-node" aria-hidden="true">02</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep2Kicker">02 · VISUAL SWATCHES</span>
+                  <h3 data-i18n="home.swStep2Title">Big tactile swatches with subtle AI hints.</h3>
+                  <p data-i18n="home.swStep2Body">
+                    Zero patternmaker sliders or GSM forms. High-confidence picks glow with a calm blue outline — AI hints, you decide.
+                  </p>
+                </div>
+              </li>
+
+              <li class="sw-step" data-sw-step="3" id="sw-step-3">
+                <span class="sw-node" aria-hidden="true">03</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep3Kicker">03 · OVERRIDE &amp; FORK</span>
+                  <h3 data-i18n="home.swStep3Title">Stay in single-thread flow — or fork a parallel direction anytime.</h3>
+                  <p data-i18n="home.swStep3Body">
+                    Override any AI pick cleanly with ghost comparison, or branch Direction B in the background without breaking momentum.
+                  </p>
+                </div>
+              </li>
+
+              <li class="sw-step" data-sw-step="4" id="sw-step-4">
+                <span class="sw-node" aria-hidden="true">04</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep4Kicker">04 · AUTO 5-PLATE BATCH</span>
+                  <h3 data-i18n="home.swStep4Title">Lock the 8th gate to render 5 detail plates automatically.</h3>
+                  <p data-i18n="home.swStep4Body">
+                    Macro close-ups and unoccluded angles stream live onto the canvas — switch projects freely while renders finish in the background.
+                  </p>
+                </div>
+              </li>
+
+              <li class="sw-step" data-sw-step="5" id="sw-step-5">
+                <span class="sw-node" aria-hidden="true">05</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep5Kicker">05 · SIGN-OFF COMPARE</span>
+                  <h3 data-i18n="home.swStep5Title">Inspect every render side by side against your original photo.</h3>
+                  <p data-i18n="home.swStep5Body">
+                    Toggle Original Compare on any fabric texture, neckline, or back closure, then finalize the whole set in one click.
+                  </p>
+                </div>
+              </li>
+
+              <li class="sw-step" data-sw-step="6" id="sw-step-6">
+                <span class="sw-node" aria-hidden="true">06</span>
+                <div class="sw-step-card">
+                  <span class="sw-kicker" data-i18n="home.swStep6Kicker">06 · ZERO-JSON HANDOFF</span>
+                  <h3 data-i18n="home.swStep6Title">Export one clean 8-plate ZIP &amp; offline visual gallery.</h3>
+                  <p data-i18n="home.swStep6Body">
+                    Pattern makers and 3D studios open grouped macros, angles, and original photos in any browser — zero cryptic JSON.
+                  </p>
+                </div>
+              </li>
+            </ol>
           </div>
-          <div class="cinema-caption-bar">
-            <span class="cinema-caption-status">
-              <span class="cinema-live-dot" aria-hidden="true"></span>
-              <span data-i18n="home.previewBadge">Live workflow preview</span>
-            </span>
-            <a class="cinema-caption-link" href="/app?preset=clo-myz0571" data-i18n="home.previewOpenSample">
-              Open sample in canvas →
-            </a>
+
+          <!-- Right Sticky Cinema Stage (Pinned while scrolling down the 6 chapters) -->
+          <div class="sw-stage-col">
+            <div class="sw-stage-sticky">
+              <div class="sw-window">
+                <div class="sw-window-bar">
+                  <div class="sw-traffic-dots" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span class="sw-window-url">atelier.inkwellnote.com/app</span>
+                  <div class="sw-window-controls">
+                    <span class="sw-step-pill tabular-nums" id="sw-step-counter">01 / 06</span>
+                    <button
+                      type="button"
+                      class="sw-mode-btn"
+                      id="sw-mode-toggle"
+                      aria-pressed="false"
+                      data-label-scrub="Scroll-synced"
+                      data-label-playing="Playing"
+                    >
+                      <span class="sw-mode-dot" aria-hidden="true"></span>
+                      <span id="sw-mode-label" data-i18n="home.swModeScrub">Scroll-synced</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="sw-video-frame">
+                  <video
+                    id="scroll-world-video"
+                    muted
+                    playsinline
+                    preload="auto"
+                    poster="/posters/v9-en-scroll.jpg"
+                    src="/videos/atelier-gate-v9-en-scroll.mp4"
+                  ></video>
+                </div>
+
+                <div class="sw-scrubber-bar" aria-label="Lifecycle chapters">
+                  <button type="button" class="sw-seg is-active" data-sw-seg="1" aria-label="Step 1">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                  <button type="button" class="sw-seg" data-sw-seg="2" aria-label="Step 2">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                  <button type="button" class="sw-seg" data-sw-seg="3" aria-label="Step 3">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                  <button type="button" class="sw-seg" data-sw-seg="4" aria-label="Step 4">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                  <button type="button" class="sw-seg" data-sw-seg="5" aria-label="Step 5">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                  <button type="button" class="sw-seg" data-sw-seg="6" aria-label="Step 6">
+                    <span class="sw-seg-fill"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="sw-stage-foot">
+                <span class="cinema-caption-status">
+                  <span class="cinema-live-dot" aria-hidden="true"></span>
+                  <span data-i18n="home.previewBadge">Live workflow preview</span>
+                </span>
+                <a class="cinema-caption-link" href="/app?preset=ivory-corset" data-i18n="home.swStageLink">
+                  Open live workspace →
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
+      <!-- Detailed FULL Lifecycle Cinema & 6-Stage Architecture Section -->
+      <section class="full-lifecycle-band" id="full-lifecycle">
+        <div class="container">
+          <div class="fl-head">
+            <p class="fl-eyebrow" data-i18n="home.fullEyebrow">COMPLETE END-TO-END WALKTHROUGH</p>
+            <h2 class="fl-title" data-i18n="home.fullTitle">Watch the detailed full lifecycle.</h2>
+            <p class="fl-sub" data-i18n="home.fullSub">
+              Every click, live AI render, side-by-side comparison, and offline handoff gallery — recorded live in English on production.
+            </p>
+          </div>
+
+          <div class="fl-cinema-shell">
+            <div class="fl-video-frame">
+              <video
+                id="full-lifecycle-video"
+                controls
+                playsinline
+                preload="metadata"
+                poster="/posters/v9-en-full.jpg"
+                src="/videos/atelier-gate-v9-en-full-lifecycle.mp4"
+              ></video>
+            </div>
+
+            <div class="fl-chapter-bar">
+              <button type="button" class="fl-jump-btn is-active" data-full-chapter="1">
+                <span data-i18n="home.fullJump1">01 Missing Back</span>
+                <time data-full-time>0:00</time>
+              </button>
+              <button type="button" class="fl-jump-btn" data-full-chapter="2">
+                <span data-i18n="home.fullJump2">02 Visual Hints</span>
+                <time data-full-time>0:07</time>
+              </button>
+              <button type="button" class="fl-jump-btn" data-full-chapter="3">
+                <span data-i18n="home.fullJump3">03 Override &amp; Fork</span>
+                <time data-full-time>0:13</time>
+              </button>
+              <button type="button" class="fl-jump-btn" data-full-chapter="4">
+                <span data-i18n="home.fullJump4">04 5-Plate Batch</span>
+                <time data-full-time>0:21</time>
+              </button>
+              <button type="button" class="fl-jump-btn" data-full-chapter="5">
+                <span data-i18n="home.fullJump5">05 Original Compare</span>
+                <time data-full-time>0:28</time>
+              </button>
+              <button type="button" class="fl-jump-btn" data-full-chapter="6">
+                <span data-i18n="home.fullJump6">06 8-Plate Handoff</span>
+                <time data-full-time>0:35</time>
+              </button>
+              <a
+                class="fl-download-link"
+                href="/videos/atelier-gate-v9-en-full-lifecycle.mp4"
+                download="atelier-gate-v9-en-full-lifecycle.mp4"
+                data-i18n="home.fullDownload"
+              >
+                Download full MP4
+              </a>
+            </div>
+          </div>
+
+          <div class="fl-matrix-head">
+            <h3 data-i18n="home.lcMatrixTitle">Full lifecycle architecture</h3>
+            <p data-i18n="home.lcMatrixSub">
+              Exact input, visual decision, and patternmaker deliverable at every stage.
+            </p>
+          </div>
+
+          <div class="fl-matrix-grid">
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">01</span>
+              <h4 data-i18n="home.fullJump1">01 Missing Back</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc1In">Front photo only</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc1Do">Upload back, AI generate back, or edit scope</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc1Out">Verified front &amp; back views</span></p>
+            </article>
+
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">02</span>
+              <h4 data-i18n="home.fullJump2">02 Visual Hints</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc2In">Garment visual gates</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc2Do">Pick tactile fabric swatches &amp; morphing silhouettes</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc2Out">Confirmed drape, fit &amp; base color</span></p>
+            </article>
+
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">03</span>
+              <h4 data-i18n="home.fullJump3">03 Override &amp; Fork</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc3In">Split or ambiguous details</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc3Do">Human override with ghost audit + optional Dir B fork</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc3Out">Unambiguous creative direction</span></p>
+            </article>
+
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">04</span>
+              <h4 data-i18n="home.fullJump4">04 5-Plate Batch</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc4In">8/8 gates + locked base size</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc4Do">Auto-triggers 5-plate macro &amp; angle batch render</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc4Out">5 live high-res candidate plates</span></p>
+            </article>
+
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">05</span>
+              <h4 data-i18n="home.fullJump5">05 Original Compare</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc5In">5 generated detail plates</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc5Do">Side-by-side Original Compare &amp; 1-click Finalize</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc5Out">Human-signed visual spec set</span></p>
+            </article>
+
+            <article class="fl-stage-card">
+              <span class="fl-stage-num">06</span>
+              <h4 data-i18n="home.fullJump6">06 8-Plate Handoff</h4>
+              <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc6In">Signed 8-plate image set</span></p>
+              <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc6Do">Export zero-JSON ZIP or open offline HTML gallery</span></p>
+              <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc6Out">Patternmaker &amp; 3D-ready visual pack</span></p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Visual Triptych Proof -->
       <section class="visual-band">
         <div class="visual-container">
           <h2 class="visual-title" data-i18n="home.fromPhotoTitle">
@@ -174,42 +434,6 @@
         </div>
       </section>
 
-      <section class="visual-band visual-band-tinted">
-        <div class="visual-container">
-          <h2 class="visual-title" data-i18n="home.clickDetailTitle">
-            Pick every detail on canvas.
-          </h2>
-          <figure class="big-shot">
-            <img
-              src="/posters/showcase-canvas.jpg"
-              alt="Atelier Gate visual canvas comparing detail views side by side"
-              data-i18n-attr="alt:home.canvasAlt"
-              width="1440"
-              height="900"
-              loading="lazy"
-            />
-          </figure>
-        </div>
-      </section>
-
-      <section class="visual-band">
-        <div class="visual-container">
-          <h2 class="visual-title" data-i18n="home.exportTitle">
-            Send one clean image set.
-          </h2>
-          <figure class="big-shot">
-            <img
-              src="/posters/showcase-handoff.jpg"
-              alt="Offline visual handoff gallery with full-resolution garment plates"
-              data-i18n-attr="alt:home.handoffAlt"
-              width="1440"
-              height="900"
-              loading="lazy"
-            />
-          </figure>
-        </div>
-      </section>
-
       <section class="closing-band closing-band-minimal">
         <div class="container closing-inner">
           <h2 data-i18n="home.closingTitle">Open the canvas.</h2>
@@ -248,8 +472,26 @@
     </footer>
 
     <script type="module">
-      import { initSiteI18n } from "/i18n/core.js";
+      import { initSiteI18n, onLocaleChange, t } from "/i18n/core.js";
+      import { initScrollWorld } from "/scroll-world.js";
+
       initSiteI18n("home");
+      const syncModeLabels = () => {
+        const btn = document.getElementById("sw-mode-toggle");
+        const lbl = document.getElementById("sw-mode-label");
+        if (!btn) return;
+        btn.setAttribute("data-label-scrub", t("home.swModeScrub"));
+        btn.setAttribute("data-label-playing", t("home.swModePlaying"));
+        if (lbl) {
+          lbl.textContent =
+            btn.getAttribute("aria-pressed") === "true"
+              ? t("home.swModePlaying")
+              : t("home.swModeScrub");
+        }
+      };
+      syncModeLabels();
+      onLocaleChange(syncModeLabels);
+      initScrollWorld();
     </script>
     <script type="module" src="/telemetry.js"></script>
     <script>
@@ -258,11 +500,6 @@
         const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 18);
         window.addEventListener("scroll", onScroll, { passive: true });
         onScroll();
-      }
-      const heroVideo = document.getElementById("hero-demo-video");
-      if (heroVideo && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-        heroVideo.removeAttribute("autoplay");
-        heroVideo.pause();
       }
     </script>
   </body>
