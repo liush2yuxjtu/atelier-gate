@@ -2,24 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <title>Atelier Gate · Visual Pre-Drafting Garment Studio</title>
+    <title>Atelier Gate · Verify Garments Before Drafting</title>
     <meta
       name="description"
-      content="Scroll through the full garment verification lifecycle — from one front photo to 5 live detail renders and an 8-plate zero-JSON patternmaker image set."
+      content="See every garment detail before drafting. Choose zoom-in and angle views on a visual canvas and export one clean image set."
     />
     <link rel="canonical" href="https://atelier.inkwellnote.com/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Atelier Gate · Visual Pre-Drafting Garment Studio" />
+    <meta property="og:title" content="Atelier Gate · Verify Garments Before Drafting" />
     <meta
       property="og:description"
-      content="Scroll to fly through the full visual lifecycle — from one front photo to an 8-plate patternmaker image set."
+      content="Pick detail views. Lock angles. Send one image set."
     />
     <meta property="og:url" content="https://atelier.inkwellnote.com/" />
-    <meta property="og:image" content="https://atelier.inkwellnote.com/posters/v9-en-scroll.jpg" />
+    <meta property="og:image" content="https://atelier.inkwellnote.com/posters/v8.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="application/ld+json">
@@ -30,12 +30,12 @@
         "applicationCategory": "DesignApplication",
         "operatingSystem": "Web",
         "url": "https://atelier.inkwellnote.com/",
-        "description": "Visual pre-drafting garment studio for verifying construction gates, rendering live detail plates, and exporting zero-JSON patternmaker image sets."
+        "description": "Visual pre-drafting garment studio for selecting detail views, locking construction gates, and exporting clean pattern handoff image sets."
       }
     </script>
   </head>
-  <body class="page-scroll-world">
-    <header class="site-header site-header-sw" id="site-header">
+  <body>
+    <header class="site-header" id="site-header">
       <div class="header-inner">
         <a
           class="brand-wordmark"
@@ -51,7 +51,6 @@
           aria-label="Primary navigation"
           data-i18n-attr="aria-label:nav.primaryAria"
         >
-          <a href="#full-lifecycle" data-i18n="home.watchLifecycle">Watch full lifecycle</a>
           <a href="/changelog" data-i18n="nav.changelog">Changelog</a>
           <a href="/compare" data-i18n="nav.compare">Compare</a>
           <a href="/blog" data-i18n="nav.blog">Blog</a>
@@ -71,180 +70,18 @@
     </header>
 
     <main id="top">
-      <!-- Authentic oso95/scroll-world mount: 6 real scenes + 5 frame-locked connectors -->
-      <section id="scroll-world" class="sw-host-section" aria-label="Interactive Scroll World">
-        <div id="world"></div>
-      </section>
-
-      <!-- Curtain content below Scroll-World: Detailed FULL Lifecycle + Proof + CTA + Footer -->
-      <div class="sw-after-world" id="sw-after-world">
-        <!-- Detailed FULL Lifecycle Cinema & 6-Stage Architecture Section -->
-        <section class="full-lifecycle-band" id="full-lifecycle">
-          <div class="container">
-            <div class="fl-head">
-              <p class="fl-eyebrow" data-i18n="home.fullEyebrow">COMPLETE END-TO-END WALKTHROUGH</p>
-              <h2 class="fl-title" data-i18n="home.fullTitle">Watch the detailed full lifecycle.</h2>
-              <p class="fl-sub" data-i18n="home.fullSub">
-                Every click, live AI render, side-by-side comparison, and offline handoff gallery — recorded live in English on production.
-              </p>
-            </div>
-
-            <div class="fl-cinema-shell">
-              <div class="fl-video-frame">
-                <video
-                  id="full-lifecycle-video"
-                  controls
-                  playsinline
-                  preload="metadata"
-                  poster="/posters/v9-en-full.jpg"
-                  src="/videos/atelier-gate-v9-en-full-lifecycle.mp4"
-                ></video>
-              </div>
-
-              <div class="fl-chapter-bar">
-                <button type="button" class="fl-jump-btn is-active" data-full-chapter="1">
-                  <span data-i18n="home.fullJump1">01 Missing Back</span>
-                  <time data-full-time>0:00</time>
-                </button>
-                <button type="button" class="fl-jump-btn" data-full-chapter="2">
-                  <span data-i18n="home.fullJump2">02 Visual Hints</span>
-                  <time data-full-time>0:05</time>
-                </button>
-                <button type="button" class="fl-jump-btn" data-full-chapter="3">
-                  <span data-i18n="home.fullJump3">03 Override &amp; Fork</span>
-                  <time data-full-time>0:09</time>
-                </button>
-                <button type="button" class="fl-jump-btn" data-full-chapter="4">
-                  <span data-i18n="home.fullJump4">04 5-Plate Batch</span>
-                  <time data-full-time>0:19</time>
-                </button>
-                <button type="button" class="fl-jump-btn" data-full-chapter="5">
-                  <span data-i18n="home.fullJump5">05 Original Compare</span>
-                  <time data-full-time>0:24</time>
-                </button>
-                <button type="button" class="fl-jump-btn" data-full-chapter="6">
-                  <span data-i18n="home.fullJump6">06 8-Plate Handoff</span>
-                  <time data-full-time>0:27</time>
-                </button>
-                <a
-                  class="fl-download-link"
-                  href="/videos/atelier-gate-v9-en-full-lifecycle.mp4"
-                  download="atelier-gate-v9-en-full-lifecycle.mp4"
-                  data-i18n="home.fullDownload"
-                >
-                  Download full MP4
-                </a>
-              </div>
-            </div>
-
-            <div class="fl-matrix-head">
-              <h3 data-i18n="home.lcMatrixTitle">Full lifecycle architecture</h3>
-              <p data-i18n="home.lcMatrixSub">
-                Exact input, visual decision, and patternmaker deliverable at every stage.
-              </p>
-            </div>
-
-            <div class="fl-matrix-grid">
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">01</span>
-                <h4 data-i18n="home.fullJump1">01 Missing Back</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc1In">Front photo only</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc1Do">Upload back, AI generate back, or edit scope</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc1Out">Verified front &amp; back views</span></p>
-              </article>
-
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">02</span>
-                <h4 data-i18n="home.fullJump2">02 Visual Hints</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc2In">Garment visual gates</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc2Do">Pick tactile fabric swatches &amp; morphing silhouettes</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc2Out">Confirmed drape, fit &amp; base color</span></p>
-              </article>
-
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">03</span>
-                <h4 data-i18n="home.fullJump3">03 Override &amp; Fork</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc3In">Split or ambiguous details</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc3Do">Human override with ghost audit + optional Dir B fork</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc3Out">Unambiguous creative direction</span></p>
-              </article>
-
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">04</span>
-                <h4 data-i18n="home.fullJump4">04 5-Plate Batch</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc4In">8/8 gates + locked base size</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc4Do">Auto-triggers 5-plate macro &amp; angle batch render</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc4Out">5 live high-res candidate plates</span></p>
-              </article>
-
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">05</span>
-                <h4 data-i18n="home.fullJump5">05 Original Compare</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc5In">5 generated detail plates</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc5Do">Side-by-side Original Compare &amp; 1-click Finalize</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc5Out">Human-signed visual spec set</span></p>
-              </article>
-
-              <article class="fl-stage-card">
-                <span class="fl-stage-num">06</span>
-                <h4 data-i18n="home.fullJump6">06 8-Plate Handoff</h4>
-                <p class="fl-stage-row"><strong>IN</strong> <span data-i18n="home.lc6In">Signed 8-plate image set</span></p>
-                <p class="fl-stage-row"><strong>ACT</strong> <span data-i18n="home.lc6Do">Export zero-JSON ZIP or open offline HTML gallery</span></p>
-                <p class="fl-stage-row fl-stage-out"><strong>OUT</strong> <span data-i18n="home.lc6Out">Patternmaker &amp; 3D-ready visual pack</span></p>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <!-- Visual Triptych Proof -->
-        <section class="visual-band">
-          <div class="visual-container">
-            <h2 class="visual-title" data-i18n="home.fromPhotoTitle">
-              From one photo to every detail.
-            </h2>
-            <div class="triptych-grid">
-              <figure class="triptych-item">
-                <div class="triptych-frame">
-                  <img
-                    src="/samples/clo-myz0571/front.jpg"
-                    alt="Garment front reference photo"
-                    data-i18n-attr="alt:home.frontAlt"
-                    loading="lazy"
-                  />
-                </div>
-                <figcaption data-i18n="home.frontCaption">Original photo</figcaption>
-              </figure>
-              <figure class="triptych-item">
-                <div class="triptych-frame">
-                  <img
-                    src="/samples/clo-myz0571/candidates/collar-a.jpg"
-                    alt="Collar and cold-shoulder zoom-in detail"
-                    data-i18n-attr="alt:home.backAlt"
-                    loading="lazy"
-                  />
-                </div>
-                <figcaption data-i18n="home.backCaption">Zoom-in detail</figcaption>
-              </figure>
-              <figure class="triptych-item">
-                <div class="triptych-frame">
-                  <img
-                    src="/samples/clo-myz0571/candidates/hem-a.jpg"
-                    alt="Untucked three-quarter side-front hem angle"
-                    data-i18n-attr="alt:home.patternAlt"
-                    loading="lazy"
-                  />
-                </div>
-                <figcaption data-i18n="home.patternCaption">Additional angle</figcaption>
-              </figure>
-            </div>
-          </div>
-        </section>
-
-        <section class="closing-band closing-band-minimal">
-          <div class="container closing-inner">
-            <h2 data-i18n="home.closingTitle">Open the canvas.</h2>
-            <a class="btn-primary btn-on-dark" href="/app">
-              <span data-i18n="home.closingCta">Launch Atelier Gate</span>
+      <section class="hero-band hero-band-minimal">
+        <div class="hero-copy hero-copy-minimal">
+          <p class="hero-eyebrow" data-i18n="home.heroAudience">
+            For Fashion Designers &amp; Pattern Makers
+          </p>
+          <h1 data-i18n="home.heroTitle">Verify garments before drafting.</h1>
+          <p class="hero-sub" data-i18n="home.heroSub">
+            Pick detail views. Lock angles. Send one image set.
+          </p>
+          <div class="hero-cta-row">
+            <a class="btn-primary" href="/app">
+              <span data-i18n="home.openWorkspace">Open workspace</span>
               <svg
                 width="16"
                 height="16"
@@ -261,31 +98,158 @@
                 />
               </svg>
             </a>
+            <a class="btn-secondary" href="/app?preset=clo-myz0571">
+              <span data-i18n="home.trySample">Try sample garment</span>
+            </a>
           </div>
-        </section>
+        </div>
 
-        <footer class="site-footer">
-          <div class="container footer-inner">
-            <span class="footer-brand">Atelier Gate</span>
-            <div class="footer-links">
-              <a class="footer-link" href="/app" data-i18n="footer.workspace">Workspace</a>
-              <a class="footer-link" href="/changelog" data-i18n="footer.changelog">Changelog</a>
-              <a class="footer-link" href="/compare" data-i18n="footer.compare">Compare</a>
-              <a class="footer-link" href="/blog" data-i18n="footer.blog">Blog</a>
-            </div>
+        <div class="cinema-shell cinema-shell-wide">
+          <div class="cinema-frame">
+            <video
+              id="hero-demo-video"
+              autoplay
+              muted
+              loop
+              controls
+              playsinline
+              preload="auto"
+              data-autoplay-preview="true"
+              poster="/posters/v8.jpg"
+              src="/videos/atelier-gate-v8-image-spec-set.mp4"
+            ></video>
           </div>
-        </footer>
-      </div>
+          <div class="cinema-caption-bar">
+            <span class="cinema-caption-status">
+              <span class="cinema-live-dot" aria-hidden="true"></span>
+              <span data-i18n="home.previewBadge">Live workflow preview</span>
+            </span>
+            <a class="cinema-caption-link" href="/app?preset=clo-myz0571" data-i18n="home.previewOpenSample">
+              Open sample in canvas →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="visual-band">
+        <div class="visual-container">
+          <h2 class="visual-title" data-i18n="home.fromPhotoTitle">
+            From one photo to every detail.
+          </h2>
+          <div class="triptych-grid">
+            <figure class="triptych-item">
+              <div class="triptych-frame">
+                <img
+                  src="/samples/clo-myz0571/front.jpg"
+                  alt="Garment front reference photo"
+                  data-i18n-attr="alt:home.frontAlt"
+                  loading="lazy"
+                />
+              </div>
+              <figcaption data-i18n="home.frontCaption">Original photo</figcaption>
+            </figure>
+            <figure class="triptych-item">
+              <div class="triptych-frame">
+                <img
+                  src="/samples/clo-myz0571/candidates/collar-a.jpg"
+                  alt="Collar and cold-shoulder zoom-in detail"
+                  data-i18n-attr="alt:home.backAlt"
+                  loading="lazy"
+                />
+              </div>
+              <figcaption data-i18n="home.backCaption">Zoom-in detail</figcaption>
+            </figure>
+            <figure class="triptych-item">
+              <div class="triptych-frame">
+                <img
+                  src="/samples/clo-myz0571/candidates/hem-a.jpg"
+                  alt="Untucked three-quarter side-front hem angle"
+                  data-i18n-attr="alt:home.patternAlt"
+                  loading="lazy"
+                />
+              </div>
+              <figcaption data-i18n="home.patternCaption">Additional angle</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="visual-band visual-band-tinted">
+        <div class="visual-container">
+          <h2 class="visual-title" data-i18n="home.clickDetailTitle">
+            Pick every detail on canvas.
+          </h2>
+          <figure class="big-shot">
+            <img
+              src="/posters/showcase-canvas.jpg"
+              alt="Atelier Gate visual canvas comparing detail views side by side"
+              data-i18n-attr="alt:home.canvasAlt"
+              width="1440"
+              height="900"
+              loading="lazy"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="visual-band">
+        <div class="visual-container">
+          <h2 class="visual-title" data-i18n="home.exportTitle">
+            Send one clean image set.
+          </h2>
+          <figure class="big-shot">
+            <img
+              src="/posters/showcase-handoff.jpg"
+              alt="Offline visual handoff gallery with full-resolution garment plates"
+              data-i18n-attr="alt:home.handoffAlt"
+              width="1440"
+              height="900"
+              loading="lazy"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="closing-band closing-band-minimal">
+        <div class="container closing-inner">
+          <h2 data-i18n="home.closingTitle">Open the canvas.</h2>
+          <a class="btn-primary btn-on-dark" href="/app">
+            <span data-i18n="home.closingCta">Launch Atelier Gate</span>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4.5 11.5L11.5 4.5M11.5 4.5H5.5M11.5 4.5V10.5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </a>
+        </div>
+      </section>
     </main>
 
-    <script src="/scrub-engine.js"></script>
-    <script type="module">
-      import { initSiteI18n, onLocaleChange, getLocale } from "/i18n/core.js";
-      import { initScrollWorld, updateScrollWorldLocale } from "/scroll-world.js";
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span class="footer-brand">Atelier Gate</span>
+        <div class="footer-links">
+          <a class="footer-link" href="/app" data-i18n="footer.workspace">Workspace</a>
+          <a class="footer-link" href="/changelog" data-i18n="footer.changelog">Changelog</a>
+          <a class="footer-link" href="/compare" data-i18n="footer.compare">Compare</a>
+          <a class="footer-link" href="/blog" data-i18n="footer.blog">Blog</a>
+        </div>
+      </div>
+    </footer>
 
+    <script type="module">
+      import { initSiteI18n } from "/i18n/core.js";
       initSiteI18n("home");
-      initScrollWorld(getLocale());
-      onLocaleChange((loc) => updateScrollWorldLocale(loc));
     </script>
     <script type="module" src="/telemetry.js"></script>
     <script>
@@ -294,6 +258,11 @@
         const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 18);
         window.addEventListener("scroll", onScroll, { passive: true });
         onScroll();
+      }
+      const heroVideo = document.getElementById("hero-demo-video");
+      if (heroVideo && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        heroVideo.removeAttribute("autoplay");
+        heroVideo.pause();
       }
     </script>
   </body>

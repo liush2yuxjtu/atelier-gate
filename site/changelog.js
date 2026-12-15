@@ -2,19 +2,8 @@ import { initSiteI18n, onLocaleChange, t } from "/i18n/core.js";
 
 const RELEASES = [
   {
-    id: "v9",
-    group: "latest",
-    duration: "40.9s",
-    size: "12.1 MB",
-    resolution: "1440×900",
-    video: "/videos/atelier-gate-v9-en-full-lifecycle.mp4",
-    poster: "/posters/v9-en-full.jpg",
-    filename: "atelier-gate-v9-en-full-lifecycle.mp4",
-    changeCount: 3,
-  },
-  {
     id: "v8",
-    group: "mid",
+    group: "latest",
     duration: "28.5s",
     size: "7.4 MB",
     resolution: "1440×900",
