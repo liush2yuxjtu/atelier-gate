@@ -6,7 +6,9 @@ import {
   ChevronUp,
   Menu,
   Paperclip,
+  SlidersHorizontal,
   Sparkles,
+  Upload,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
@@ -58,6 +60,7 @@ interface BuilderTrayDockProps {
   onQuickPatch: (patch: Partial<GarmentPackage>, label: string) => void;
   onSend: (message: string) => void;
   onAttachFile: (file: File) => void;
+  onUploadBackPhoto: (file: File) => void;
   onPickPreset: (preset: FixedPresetKind) => void;
 }
 
@@ -97,6 +100,7 @@ export function BuilderTrayDock({
   onQuickPatch,
   onSend,
   onAttachFile,
+  onUploadBackPhoto,
   onPickPreset,
 }: BuilderTrayDockProps) {
   const { t } = useI18n();
@@ -541,22 +545,52 @@ export function BuilderTrayDock({
           </div>
         );
       default:
+        if (!garment.backImage) {
+          return (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) onUploadBackPhoto(file);
+                    event.target.value = "";
+                  }}
+                />
+                <Upload className="size-3.5" aria-hidden="true" />
+                <span>{t("views.uploadBack")}</span>
+              </label>
+              <button
+                type="button"
+                onClick={onOpenImageHint}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                <span>{t("views.aiFillBack")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onStepPreset("view_pair")}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+              >
+                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                <span>{t("views.editSettings")}</span>
+              </button>
+            </div>
+          );
+        }
         return (
           <div className="flex flex-wrap items-center justify-center gap-2">
             <SuggestionAction
-              label={garment.backImage ? t("tray.confirmViews") : t("tray.fillBack")}
+              label={t("tray.confirmViews")}
               onClick={() =>
-                garment.backImage
-                  ? onQuickPatch(
-                      { viewsConfirmed: true },
-                      t("tray.triggerViewsConfirmed"),
-                    )
-                  : onSend(t("tray.fillBack"))
+                onQuickPatch(
+                  { viewsConfirmed: true },
+                  t("tray.triggerViewsConfirmed"),
+                )
               }
-            />
-            <SuggestionAction
-              label={t("tray.tieBack")}
-              onClick={() => onSend(t("tray.tieBack"))}
             />
           </div>
         );
@@ -565,7 +599,6 @@ export function BuilderTrayDock({
 
   return (
     <div
-      data-canvas-ui="true"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center px-3 pb-3 sm:px-5 sm:pb-4"
     >
       {/* Nike-style Floating Guided Tour Popover (1/2 -> 2/2 + 知道了) */}
@@ -618,7 +651,8 @@ export function BuilderTrayDock({
 
       {/* Gumloop-style Floating AI Prompt Strip (always visible on desktop; toggleable on smartphone) */}
       <div
-        className={`pointer-events-auto mb-1 flex w-full max-w-2xl flex-col items-center gap-1.5 md:mb-0 ${
+        data-canvas-ui="true"
+        className={`pointer-events-auto mb-1 flex w-full max-w-xl flex-col items-center gap-1.5 md:mb-0 lg:max-w-[520px] xl:max-w-xl ${
           aiOpen ? "flex" : "hidden md:flex"
         }`}
       >
@@ -636,7 +670,8 @@ export function BuilderTrayDock({
                   {statusLine}
                 </span>
               ) : null}
-              {imageHint ? (
+              {imageHint &&
+              !(activePreset === "view_pair" && imageHint.kind === "missing_input") ? (
                 <button
                   type="button"
                   data-image-hint-trigger={imageHint.kind}
@@ -716,6 +751,7 @@ export function BuilderTrayDock({
 
       {/* Nike-style Bottom Sculptural Builder Tray (Visible by default on smartphone; hidden by default on desktop/Mac unless toggled) */}
       <div
+        data-canvas-ui="true"
         data-builder-tray="true"
         className={`pointer-events-auto mt-2 w-full max-w-3xl rounded-[22px] border border-[var(--border)] bg-[var(--surface)]/96 px-3.5 py-2.5 backdrop-blur-md sm:px-5 ${
           desktopTrayOpen ? "block" : "block md:hidden"

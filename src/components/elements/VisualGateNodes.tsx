@@ -3,9 +3,17 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { Check, GripHorizontal, ImagePlus, Sparkles, Upload } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  GripHorizontal,
+  ImagePlus,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+} from "lucide-react";
 import { motion } from "motion/react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
@@ -95,6 +103,7 @@ export function ViewPairNode({
   onRequestMissingBackImage: () => void;
 }) {
   const { t } = useI18n();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const scopeHint = optionHints?.scopeTarget;
   const scopeCurrent = garment.scopeTarget ?? "top_only";
   const scopeConfirmed = Boolean(garment.viewsConfirmed && garment.scopeTarget);
@@ -103,6 +112,8 @@ export function ViewPairNode({
     const found = SCOPE_TARGET_OPTIONS.find(([id]) => id === val);
     return found ? t(found[1]) : val;
   };
+  const currentScopeLabel = labelForScope(scopeCurrent);
+
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
@@ -140,179 +151,71 @@ export function ViewPairNode({
               </span>
             </div>
           )}
-          <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/88 px-2.5 py-0.5 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
+          <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/88 px-2.5 py-0.5 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
             {t("views.badgeFront")}
           </span>
         </label>
 
-        <label className="group relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] transition-colors duration-150 hover:border-[var(--accent)]">
-          <input
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onUploadPhoto("back", file);
-              e.target.value = "";
-            }}
-          />
-          {garment.backImage ? (
+        {garment.backImage ? (
+          <label className="group relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)] transition-colors duration-150 hover:border-[var(--accent)]">
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onUploadPhoto("back", file);
+                e.target.value = "";
+              }}
+            />
             <img
               src={garment.backImage}
               alt={t("views.backAlt")}
               className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
               draggable={false}
             />
-          ) : (
-            <div className="flex flex-col items-center gap-2 px-4 text-center">
-              <div className="flex size-11 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-                <ImagePlus className="size-5" aria-hidden="true" />
-              </div>
-              <span className="atelier-sm font-medium text-[var(--ink)]">
-                {t("views.addBack")}
-              </span>
-            </div>
-          )}
-          <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/88 px-2.5 py-0.5 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
-            {garment.backImage ? t("views.badgeBack") : t("views.badgeMissingBack")}
-          </span>
-        </label>
-      </div>
+            <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/88 px-2.5 py-0.5 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
+              {t("views.badgeBack")}
+            </span>
+          </label>
+        ) : (
+          /* Mobbin Dual-Action Empty-State Card: Path 1 Upload Back + Path 2 Generate Back */
+          <div
+            data-missing-back-chooser="true"
+            className="relative flex aspect-[3/4] flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 pt-10 pb-3"
+          >
+            <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/92 px-2.5 py-0.5 atelier-sm font-semibold text-[var(--accent)]">
+              {t("views.badgeMissingBack")}
+            </span>
 
-      {/* Non-text Scope & Styling Exclusion Controls */}
-      <div className="flex flex-col gap-2.5 border-t border-[var(--border)] px-3.5 py-3">
-        <FieldHintBanner
-          hint={scopeHint}
-          confirmedValue={scopeConfirmedValue}
-          showHints={showHints}
-          isLoading={isEvaluatingHints}
-          formatChoiceLabel={labelForScope}
-        />
-        <SegmentedControl
-          value={scopeCurrent}
-          data-confirmed={scopeConfirmed ? "true" : "false"}
-          onValueChange={(value) => {
-            const nextScope = value as ScopeTargetChoice;
-            const scopeLabel = t(`views.scope.${nextScope}` as MessageKey);
-            onConfirm(
-              {
-                scopeTarget: nextScope,
-                viewsConfirmed: Boolean(garment.frontImage && garment.backImage),
-              },
-              t("views.triggerScope", { label: scopeLabel }),
-            );
-          }}
-          className="ui-segmented luna-seg w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {SCOPE_TARGET_OPTIONS.map(([val, labelKey]) => {
-            const visual = resolveOptionHintVisual(
-              scopeHint,
-              val,
-              scopeConfirmedValue,
-              showHints,
-              isEvaluatingHints,
-            );
-            const selected = scopeConfirmedValue === val;
-            return (
-              <SegmentedControlItem
-                key={val}
-                value={val}
-                data-hint={visual.dataHint}
-                data-selected={selected ? "true" : undefined}
-                onClick={() => {
-                  if (!scopeConfirmed && val === scopeCurrent) {
-                    const scopeLabel = t(labelKey);
-                    onConfirm(
-                      {
-                        scopeTarget: val,
-                        viewsConfirmed: Boolean(garment.frontImage && garment.backImage),
-                      },
-                      t("views.triggerScope", { label: scopeLabel }),
-                    );
-                  }
+            <label
+              data-views-action="upload_back"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-3 py-2.5 atelier-sm font-bold text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onUploadPhoto("back", file);
+                  e.target.value = "";
                 }}
-                className="ui-segmented-item luna-seg-item flex-1 text-center"
-              >
-                <span>{t(labelKey)}</span>
-                <OptionHintProb visual={visual} />
-                <OptionHintBar
-                  barWidthPct={visual.barWidthPct}
-                  isLoading={isEvaluatingHints && showHints}
-                />
-              </SegmentedControlItem>
-            );
-          })}
-        </SegmentedControl>
+              />
+              <Upload className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{t("views.uploadBack")}</span>
+            </label>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onConfirm(
-                { excludeLowerGarment: garment.excludeLowerGarment === false },
-                t("views.triggerExcludeLower"),
-              )
-            }
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
-            style={{
-              borderColor:
-                garment.excludeLowerGarment !== false
-                  ? "var(--ink)"
-                  : "var(--border)",
-              backgroundColor:
-                garment.excludeLowerGarment !== false
-                  ? "var(--surface-subtle)"
-                  : "var(--surface)",
-              color: "var(--ink)",
-            }}
-          >
-            {garment.excludeLowerGarment !== false ? (
-              <Check className="size-3.5 text-[var(--pass)]" aria-hidden="true" />
-            ) : null}
-            <span>{t("views.excludeLower")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onConfirm(
-                { excludeAccessories: garment.excludeAccessories === false },
-                t("views.triggerExcludeAccessories"),
-              )
-            }
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
-            style={{
-              borderColor:
-                garment.excludeAccessories !== false
-                  ? "var(--ink)"
-                  : "var(--border)",
-              backgroundColor:
-                garment.excludeAccessories !== false
-                  ? "var(--surface-subtle)"
-                  : "var(--surface)",
-              color: "var(--ink)",
-            }}
-          >
-            {garment.excludeAccessories !== false ? (
-              <Check className="size-3.5 text-[var(--pass)]" aria-hidden="true" />
-            ) : null}
-            <span>{t("views.excludeAccessories")}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] px-3.5 py-3">
-        {!garment.backImage ? (
-          <>
             <button
               type="button"
+              data-views-action="generate_back"
               onClick={onRequestMissingBackImage}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-2.5 atelier-sm font-bold text-white transition-opacity duration-150 hover:opacity-92"
             >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              <span>{t("views.aiFillBack")}</span>
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{t("views.aiFillBack")}</span>
             </button>
+
             {sampleBackAsset ? (
               <button
                 type="button"
@@ -326,36 +229,191 @@ export function ViewPairNode({
                     t("views.triggerLoadedBack"),
                   )
                 }
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+                className="mt-1 cursor-pointer border-none bg-transparent px-2 py-0.5 text-[13px] font-medium text-[var(--ink-muted)] underline underline-offset-4 transition-colors duration-150 hover:text-[var(--ink)]"
               >
-                <Upload className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-                <span>{t("views.loadBack")}</span>
+                {t("views.loadBack")}
               </button>
             ) : null}
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={() =>
-                onConfirm({ viewsConfirmed: true }, t("views.triggerConfirmedViews"))
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
-            >
-              <Check className="size-3.5" aria-hidden="true" />
-              <span>{t("views.confirmViews")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onRequestMissingBackImage}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
-            >
-              <Sparkles className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-              <span>{t("views.aiRender")}</span>
-            </button>
-          </>
+          </div>
         )}
       </div>
+
+      {/* Path 3: Clean Progressive-Disclosure Settings Toggle */}
+      <div className="border-t border-[var(--border)] px-3.5 py-2.5">
+        <button
+          type="button"
+          data-views-action="edit_settings"
+          onClick={() => setSettingsOpen((open) => !open)}
+          aria-expanded={settingsOpen}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2 py-1.5 transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+        >
+          <span className="inline-flex items-center gap-2 atelier-body font-bold text-[var(--ink)]">
+            <SlidersHorizontal
+              className="size-4 text-[var(--ink-muted)]"
+              aria-hidden="true"
+            />
+            <span>{t("views.editSettings")}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 atelier-sm font-semibold text-[var(--ink-muted)]">
+              {currentScopeLabel}
+            </span>
+            <ChevronDown
+              className={`size-4 text-[var(--ink-muted)] transition-transform duration-150 ${
+                settingsOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+
+        {settingsOpen ? (
+          <div className="mt-2.5 flex flex-col gap-2.5 pb-1">
+            <FieldHintBanner
+              hint={scopeHint}
+              confirmedValue={scopeConfirmedValue}
+              showHints={showHints}
+              isLoading={isEvaluatingHints}
+              formatChoiceLabel={labelForScope}
+            />
+            <SegmentedControl
+              value={scopeCurrent}
+              data-confirmed={scopeConfirmed ? "true" : "false"}
+              onValueChange={(value) => {
+                const nextScope = value as ScopeTargetChoice;
+                const scopeLabel = t(`views.scope.${nextScope}` as MessageKey);
+                onConfirm(
+                  {
+                    scopeTarget: nextScope,
+                    viewsConfirmed: Boolean(garment.frontImage && garment.backImage),
+                  },
+                  t("views.triggerScope", { label: scopeLabel }),
+                );
+              }}
+              className="ui-segmented luna-seg w-full justify-between"
+            >
+              <SegmentedControlIndicator className="ui-segmented-indicator" />
+              {SCOPE_TARGET_OPTIONS.map(([val, labelKey]) => {
+                const visual = resolveOptionHintVisual(
+                  scopeHint,
+                  val,
+                  scopeConfirmedValue,
+                  showHints,
+                  isEvaluatingHints,
+                );
+                const selected = scopeConfirmedValue === val;
+                return (
+                  <SegmentedControlItem
+                    key={val}
+                    value={val}
+                    data-hint={visual.dataHint}
+                    data-selected={selected ? "true" : undefined}
+                    onClick={() => {
+                      if (!scopeConfirmed && val === scopeCurrent) {
+                        const scopeLabel = t(labelKey);
+                        onConfirm(
+                          {
+                            scopeTarget: val,
+                            viewsConfirmed: Boolean(garment.frontImage && garment.backImage),
+                          },
+                          t("views.triggerScope", { label: scopeLabel }),
+                        );
+                      }
+                    }}
+                    className="ui-segmented-item luna-seg-item flex-1 text-center"
+                  >
+                    <span>{t(labelKey)}</span>
+                    <OptionHintProb visual={visual} />
+                    <OptionHintBar
+                      barWidthPct={visual.barWidthPct}
+                      isLoading={isEvaluatingHints && showHints}
+                    />
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onConfirm(
+                    { excludeLowerGarment: garment.excludeLowerGarment === false },
+                    t("views.triggerExcludeLower"),
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
+                style={{
+                  borderColor:
+                    garment.excludeLowerGarment !== false
+                      ? "var(--ink)"
+                      : "var(--border)",
+                  backgroundColor:
+                    garment.excludeLowerGarment !== false
+                      ? "var(--surface-subtle)"
+                      : "var(--surface)",
+                  color: "var(--ink)",
+                }}
+              >
+                {garment.excludeLowerGarment !== false ? (
+                  <Check className="size-3.5 text-[var(--pass)]" aria-hidden="true" />
+                ) : null}
+                <span>{t("views.excludeLower")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onConfirm(
+                    { excludeAccessories: garment.excludeAccessories === false },
+                    t("views.triggerExcludeAccessories"),
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 atelier-sm font-medium transition-colors duration-150"
+                style={{
+                  borderColor:
+                    garment.excludeAccessories !== false
+                      ? "var(--ink)"
+                      : "var(--border)",
+                  backgroundColor:
+                    garment.excludeAccessories !== false
+                      ? "var(--surface-subtle)"
+                      : "var(--surface)",
+                  color: "var(--ink)",
+                }}
+              >
+                {garment.excludeAccessories !== false ? (
+                  <Check className="size-3.5 text-[var(--pass)]" aria-hidden="true" />
+                ) : null}
+                <span>{t("views.excludeAccessories")}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {garment.backImage ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] px-3.5 py-3">
+          <button
+            type="button"
+            onClick={() =>
+              onConfirm({ viewsConfirmed: true }, t("views.triggerConfirmedViews"))
+            }
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-body font-bold text-white transition-opacity duration-150 hover:opacity-90"
+          >
+            <Check className="size-4" aria-hidden="true" />
+            <span>{t("views.confirmViews")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onRequestMissingBackImage}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+          >
+            <Sparkles className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+            <span>{t("views.aiRender")}</span>
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

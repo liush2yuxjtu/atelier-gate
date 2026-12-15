@@ -257,14 +257,15 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
     maxX = Math.max(maxX, n.x + n.width);
     maxY = Math.max(maxY, n.y + nodeHeightEstimate(n.kind));
   }
-  const topReserve = 78;
-  const bottomReserve = vw < 768 ? 240 : 138;
-  const sideReserve = 96;
-  const availW = Math.max(320, vw - sideReserve * 2);
-  const availH = Math.max(280, vh - topReserve - bottomReserve);
+  const topReserve = vw < 640 ? 68 : 78;
+  const bottomReserve = vw < 768 ? 228 : 132;
+  const sideReserve = vw < 640 ? 16 : vw < 1024 ? 36 : 84;
+  const availW = Math.max(240, vw - sideReserve * 2);
+  const availH = Math.max(240, vh - topReserve - bottomReserve);
+  const minScale = vw < 640 ? 0.24 : vw < 1024 ? 0.34 : 0.42;
   const scale = Math.min(
     0.94,
-    Math.max(0.42, Math.min(availW / (maxX - minX), availH / (maxY - minY))),
+    Math.max(minScale, Math.min(availW / (maxX - minX), availH / (maxY - minY))),
   );
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
@@ -540,6 +541,29 @@ export function App() {
     },
     [dispatchDetailBatch, getThreadSeqs],
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: number | null = null;
+    const onResize = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const current =
+          threadStoreRef.current.threads[threadStoreRef.current.activeThreadId];
+        if (!current) return;
+        dispatchThread({
+          type: "SET_CAMERA",
+          threadId: current.threadId,
+          updater: centerCameraForNodes(current.nodes),
+        });
+      }, 160);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
 
   useEffect(() => {
     const win = window as Window & { __agAppSessionStarted?: boolean };
@@ -2430,30 +2454,30 @@ export function App() {
       {/* Streamlined Single-Line Floating Header: Left Unified Capsule | Right Unified Capsule */}
       <header
         data-canvas-ui="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3.5"
       >
         {/* Left: Brand + Sample Select + Optional Quiet Fork + Catalog + New Project + Silent-Until-Needed Activity Pill */}
-        <div className="pointer-events-auto relative flex items-center gap-2">
+        <div className="pointer-events-auto relative flex min-w-0 items-center gap-2">
           <div
-            className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-3.5 backdrop-blur-md"
+            className="flex min-w-0 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-2.5 backdrop-blur-md sm:gap-1.5 sm:pl-3.5"
             style={{ boxShadow: "var(--shadow-float)" }}
           >
             <span
               className="size-2 shrink-0 rounded-full bg-[var(--accent)]"
               aria-hidden="true"
             />
-            <h1 className="m-0 whitespace-nowrap pr-1 text-[1.125rem] font-bold tracking-[-0.03em] text-[var(--ink)]">
+            <h1 className="m-0 hidden whitespace-nowrap pr-1 text-[1.0625rem] font-bold tracking-[-0.03em] text-[var(--ink)] sm:block xl:text-[1.125rem]">
               Atelier Gate
             </h1>
 
-            <span className="hidden h-4 w-px bg-[var(--border)] md:block" />
+            <span className="hidden h-4 w-px shrink-0 bg-[var(--border)] sm:block" />
 
             <select
               aria-label={t("header.selectSampleAria")}
               title={resolveThreadDisplayLabel(presetId)}
               value={presetId}
               onChange={(e) => handleSelectPreset(e.target.value)}
-              className="hidden max-w-[190px] cursor-pointer truncate rounded-full border-none bg-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:block"
+              className="block min-w-0 max-w-[104px] cursor-pointer truncate rounded-full border-none bg-transparent px-1.5 py-1 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:max-w-[132px] sm:px-2 sm:py-1.5 lg:max-w-[152px] xl:max-w-[184px]"
             >
               {allPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -2468,7 +2492,7 @@ export function App() {
               onClick={handleForkDirection}
               aria-label={t("header.forkDirectionAria")}
               title={t("header.forkDirectionTitle")}
-              className="hidden size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:inline-flex"
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] sm:size-8"
             >
               <GitBranch className="size-3.5" aria-hidden="true" />
             </button>
@@ -2476,31 +2500,39 @@ export function App() {
             <button
               type="button"
               onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
-              className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:inline-flex"
+              aria-label={t("header.cardsButton")}
+              title={t("header.cardsButton")}
+              className="hidden size-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex xl:w-auto xl:px-2.5 xl:py-1.5"
             >
               <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-              <span className="whitespace-nowrap">{t("header.cardsButton")}</span>
+              <span className="hidden whitespace-nowrap xl:inline">
+                {t("header.cardsButton")}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={handleCreateNewProject}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+              aria-label={t("header.newProject")}
+              title={t("header.newProject")}
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--ink)] atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 sm:size-8 lg:w-auto lg:px-3 lg:py-1.5"
             >
-              <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-              <span className="whitespace-nowrap">{t("header.newProject")}</span>
+              <Plus className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+              <span className="hidden whitespace-nowrap lg:inline">
+                {t("header.newProject")}
+              </span>
             </button>
           </div>
 
           {multiThreadSurface.hasAnySurface ? (
-            <div className="relative">
+            <div className="max-[1439px]:absolute max-[1439px]:top-[calc(100%+8px)] max-[1439px]:left-0 min-[1440px]:relative">
               <button
                 type="button"
                 data-bg-threads-pill="true"
                 onClick={() => setThreadPopoverOpen((open) => !open)}
                 aria-expanded={threadPopoverOpen}
                 aria-label={t("thread.popoverAria")}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-md transition-colors duration-150 hover:bg-[var(--surface)]"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-1.5 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-md transition-colors duration-150 hover:bg-[var(--surface)] sm:py-2"
                 style={{ boxShadow: "var(--shadow-float)" }}
               >
                 {multiThreadSurface.backgroundRunning.length > 0 ? (
@@ -2527,7 +2559,7 @@ export function App() {
               {threadPopoverOpen ? (
                 <div
                   data-bg-threads-popover="true"
-                  className="absolute top-[calc(100%+8px)] left-0 z-40 w-[300px] rounded-2xl border border-[var(--border)] bg-[var(--surface)]/98 p-2.5 backdrop-blur-md"
+                  className="absolute top-[calc(100%+8px)] left-0 z-40 w-[min(300px,calc(100vw-1.5rem))] rounded-2xl border border-[var(--border)] bg-[var(--surface)]/98 p-2.5 backdrop-blur-md"
                   style={{ boxShadow: "var(--shadow-node-active)" }}
                 >
                   {backgroundItems.length > 0 ? (
@@ -2676,7 +2708,7 @@ export function App() {
 
         {/* Right: Luna Decisions Expand + Minimal Utilities + Locale Switcher + Primary Action Pill */}
         <div
-          className="pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-2.5 backdrop-blur-md"
+          className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-1.5 backdrop-blur-md sm:gap-1 sm:pl-2"
           style={{ boxShadow: "var(--shadow-float)" }}
         >
           <button
@@ -2684,15 +2716,17 @@ export function App() {
             onClick={() => dispatchChrome({ type: "OPEN_REVIEW_PANEL" })}
             aria-label={t("header.expandReviewAria")}
             title={t("header.expandReviewTitle")}
-            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:size-8 lg:w-auto lg:px-2.5 lg:py-1.5"
           >
             <span
-              className="size-2 rounded-full bg-[var(--pass)]"
+              className="size-2 shrink-0 rounded-full bg-[var(--pass)]"
               aria-hidden="true"
             />
-            <span className="whitespace-nowrap">{t("header.reviewButton")}</span>
+            <span className="hidden whitespace-nowrap lg:inline">
+              {t("header.reviewButton")}
+            </span>
             <Maximize2
-              className="size-3.5 text-[var(--ink-muted)]"
+              className="hidden size-3.5 shrink-0 text-[var(--ink-muted)] xl:block"
               aria-hidden="true"
             />
           </button>
@@ -2718,13 +2752,15 @@ export function App() {
             }}
             aria-label={t("header.aiImageAria")}
             title={t("header.aiImageTitle")}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:size-8 lg:w-auto lg:px-2.5 lg:py-1.5"
           >
             <Sparkles
-              className="size-3.5 text-[var(--accent)]"
+              className="size-3.5 shrink-0 text-[var(--accent)]"
               aria-hidden="true"
             />
-            <span className="whitespace-nowrap">{t("header.aiImageButton")}</span>
+            <span className="hidden whitespace-nowrap lg:inline">
+              {t("header.aiImageButton")}
+            </span>
           </button>
 
           <button
@@ -2735,21 +2771,23 @@ export function App() {
               showHints ? t("header.hintsOnAria") : t("header.hintsOffAria")
             }
             title={t("header.hintsTitle")}
-            className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex"
+            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex xl:w-auto xl:px-2.5 xl:py-1.5"
             style={{
               color: showHints ? "var(--hint)" : "var(--ink-muted)",
               backgroundColor: showHints ? "var(--hint-soft)" : undefined,
             }}
           >
             <span
-              className="inline-block size-2 rotate-45 border"
+              className="inline-block size-2 shrink-0 rotate-45 border"
               style={{
                 borderColor: showHints ? "var(--hint)" : "var(--border-strong)",
                 backgroundColor: showHints ? "var(--hint)" : "transparent",
               }}
               aria-hidden="true"
             />
-            <span className="whitespace-nowrap">{t("header.hintsToggle")}</span>
+            <span className="hidden whitespace-nowrap xl:inline">
+              {t("header.hintsToggle")}
+            </span>
           </button>
 
           <button
@@ -2762,9 +2800,9 @@ export function App() {
             title={
               locale === "en" ? t("locale.switchToZh") : t("locale.switchToEn")
             }
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2 py-1 atelier-sm font-medium text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] sm:px-2.5 sm:py-1.5"
           >
-            <Globe className="size-3.5 shrink-0" aria-hidden="true" />
+            <Globe className="hidden size-3.5 shrink-0 sm:block" aria-hidden="true" />
             <span className="whitespace-nowrap tabular-nums">
               <span className={locale === "en" ? "font-semibold text-[var(--ink)]" : ""}>
                 EN
@@ -2782,7 +2820,7 @@ export function App() {
             aria-pressed={chromeMachine.desktopTrayPhase !== "closed"}
             aria-label={t("header.toggleTrayAria")}
             title={t("header.toggleTrayTitle")}
-            className="hidden size-8 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:flex"
+            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 hover:bg-[var(--surface-subtle)] lg:flex"
             style={{
               color:
                 chromeMachine.desktopTrayPhase !== "closed"
@@ -2802,7 +2840,7 @@ export function App() {
             onClick={() => handleSelectPreset(presetId, true)}
             aria-label={t("header.resetCanvasAria")}
             title={t("header.resetCanvasTitle")}
-            className="hidden size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:flex"
+            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:flex"
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
           </button>
@@ -2831,16 +2869,16 @@ export function App() {
               }
               void handleBuildHandoffPack("zip");
             }}
-            className="hidden cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 sm:inline-flex"
+            className="hidden shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 sm:inline-flex"
             style={{
               backgroundColor:
                 passedCount === TOTAL_GATES ? "var(--pass)" : "var(--ink)",
             }}
           >
             {passedCount === TOTAL_GATES ? (
-              <Check className="size-3.5" strokeWidth={2.6} aria-hidden="true" />
+              <Check className="size-3.5 shrink-0" strokeWidth={2.6} aria-hidden="true" />
             ) : null}
-            <span>
+            <span className="whitespace-nowrap">
               {passedCount === TOTAL_GATES
                 ? t("header.exportPack")
                 : t("header.done")}
@@ -3297,6 +3335,7 @@ export function App() {
         onQuickPatch={(patch, label) => handleConfirmPatch(patch, label, activePreset)}
         onSend={handleTalkSend}
         onAttachFile={handleAttachFile}
+        onUploadBackPhoto={(file) => handleUploadPhoto("back", file)}
         onPickPreset={(preset) => {
           trackWorkspace("disambiguation_picked", garment.id, undefined, { cardKind: preset, gateKey: ELEMENT_LAYOUT[preset].gate });
           spawnOrFocusElement(preset, provider, true);

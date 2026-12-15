@@ -349,10 +349,10 @@ export function InfiniteCanvas({
         })}
       </div>
 
-      {/* Bottom-Right Canvas Controls (Minimap shown only when 3+ cards exist) */}
+      {/* Bottom-Right Canvas Controls (Shown from lg/1024px+ so centered bottom dock never collides on tablets/phones) */}
       <div
         data-canvas-ui="true"
-        className="pointer-events-auto fixed right-5 bottom-5 z-30 hidden flex-col items-end gap-2.5 sm:flex"
+        className="pointer-events-auto fixed right-5 bottom-5 z-30 hidden flex-col items-end gap-2.5 lg:flex"
       >
         {nodes.length > 2 ? (
           <div

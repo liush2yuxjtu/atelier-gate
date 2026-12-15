@@ -338,6 +338,48 @@ with sync_playwright() as p:
     restored_snap = page.evaluate("() => window.__ATELIER_MACHINES__.snapshot()")
     assert restored_snap["visualApproval"]["phase"] == "pending_review", "expected restored pending_review on draped-maxi"
     assert restored_snap["threads"]["byId"]["draped-maxi"]["hasUnreadCompletion"] is False, "expected unread cleared on return"
+    # 9. Multi-resolution responsive geometry sweep (zero header overflow/wrap, zero bottom dock collision)
+    responsive_issues = []
+    for rw, rh in [(375, 812), (540, 860), (768, 1024), (1024, 768), (1280, 720), (1440, 900), (1920, 1080)]:
+        page.set_viewport_size({"width": rw, "height": rh})
+        page.wait_for_timeout(120)
+        v_issues = page.evaluate("""() => {
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const out = [];
+            const header = document.querySelector('header');
+            if (header) {
+                const kids = Array.from(header.children).map(el => el.getBoundingClientRect());
+                if (kids.length >= 2) {
+                    if (kids[0].right > kids[1].left - 4 && Math.abs(kids[0].top - kids[1].top) < 30) {
+                        out.push('header_overlap');
+                    }
+                    if (kids[1].right > vw + 1) out.push('header_right_overflow');
+                    if (kids[1].height > 58) out.push('header_right_wrapped');
+                }
+                for (const ctrl of header.querySelectorAll('button, select')) {
+                    const r = ctrl.getBoundingClientRect();
+                    if (r.width === 0 || r.height === 0) continue;
+                    if (r.right > vw + 1) out.push('ctrl_clip:' + (ctrl.innerText || '').trim());
+                    if (r.height > 46) out.push('ctrl_wrap:' + (ctrl.innerText || '').trim());
+                }
+            }
+            const bottomUis = Array.from(document.querySelectorAll('[data-canvas-ui="true"]'))
+                .filter(el => el.tagName !== 'HEADER')
+                .map(el => el.getBoundingClientRect())
+                .filter(r => r.width > 0 && r.height > 0 && r.bottom > vh * 0.5);
+            for (let i = 0; i < bottomUis.length; i++) {
+                for (let j = i + 1; j < bottomUis.length; j++) {
+                    const ox = Math.min(bottomUis[i].right, bottomUis[j].right) - Math.max(bottomUis[i].left, bottomUis[j].left);
+                    const oy = Math.min(bottomUis[i].bottom, bottomUis[j].bottom) - Math.max(bottomUis[i].top, bottomUis[j].top);
+                    if (ox > 4 && oy > 4) out.push('bottom_ui_collision');
+                }
+            }
+            return out;
+        }""")
+        if v_issues:
+            responsive_issues.append(f"{rw}x{rh}:{','.join(v_issues)}")
+    assert not responsive_issues, f"responsive layout regressions: {responsive_issues}"
     assert not errors, f"uncaught pageerrors: {errors}"
 
     print(json.dumps({
@@ -351,6 +393,8 @@ with sync_playwright() as p:
         "siblingCountAfterFork": sibling_count,
         "drapedBackgroundUnread": draped_unread,
         "restoredApprovalPhase": restored_snap["visualApproval"]["phase"],
+        "responsiveViewportsChecked": 7,
+        "responsiveIssues": len(responsive_issues),
         "pageErrors": len(errors),
     }))
     browser.close()
@@ -400,6 +444,11 @@ with sync_playwright() as p:
       summary.drapedBackgroundUnread === true &&
       summary.restoredApprovalPhase === "pending_review",
     `initialBgPill=${summary.initialBgPillCount} bgRunning=${summary.bgRunningAfterSwitch} siblings=${summary.siblingCountAfterFork} unread=${summary.drapedBackgroundUnread} restored=${summary.restoredApprovalPhase}`,
+  );
+  check(
+    "chromium_responsive_7_viewports",
+    summary.responsiveViewportsChecked === 7 && summary.responsiveIssues === 0,
+    `viewports=${summary.responsiveViewportsChecked} issues=${summary.responsiveIssues}`,
   );
 }
 
