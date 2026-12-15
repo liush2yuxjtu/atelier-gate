@@ -60,16 +60,89 @@ async function isFile(filePath) {
   }
 }
 
+const TINY_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
 function createDistServer() {
-  return http.createServer(async (req, res) => {
+  let genSeq = 0;
+  let activeGen = 0;
+  let maxConcurrentGen = 0;
+
+  const server = http.createServer(async (req, res) => {
     const method = req.method || "GET";
+    const rawPath = (req.url || "/").split("?")[0];
+
+    // Offline loopback stubs for /app SPA interactive multi-thread checks (zero paid calls)
+    if (method === "POST" && (rawPath === "/api/evaluate" || rawPath === "/api/generate-approval-image")) {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      } catch {
+        body = {};
+      }
+      if (rawPath === "/api/evaluate") {
+        const payload = JSON.stringify({
+          provider: "luna-decisions",
+          gates: {
+            views: 0.9,
+            color: 0.9,
+            fabric: 0.4,
+            trim: 0.9,
+            sleeve: 0.9,
+            silhouette: 0.9,
+            closure: 0.9,
+            pattern: 0.9,
+          },
+          nextElement: "fabric_drape",
+          confidence: 0.9,
+          label: "Fabric Drape",
+          reasoning: "Offline loopback verification stub",
+          optionHints: {},
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(payload);
+        return;
+      }
+
+      const idx = ++genSeq;
+      activeGen += 1;
+      if (activeGen > maxConcurrentGen) maxConcurrentGen = activeGen;
+      const delayMs = idx === 1 ? 1800 : 900;
+      await new Promise((r) => setTimeout(r, delayMs));
+      activeGen -= 1;
+
+      const presetId = body.presetId || "final_signoff";
+      const garmentId = body?.garment?.id || `g-${idx}`;
+      const artifact = {
+        id: `stub-${garmentId}-${idx}`,
+        presetId,
+        group: "final_handoff",
+        specRole: "different_angle",
+        storyCode: "US-17",
+        focusLabel: `Stub ${garmentId}`,
+        promptSummary: "Offline loopback render stub",
+        imageUrl: TINY_PNG_DATA_URL,
+        mime: "image/png",
+        bytes: 68,
+        model: "gpt-6-luna",
+        size: "1024x1536",
+        createdAt: 1797300000000 + idx,
+        latencyMs: delayMs,
+        status: "pending",
+      };
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ candidates: [artifact], ...artifact }));
+      return;
+    }
+
     if (method !== "GET" && method !== "HEAD") {
       res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
       res.end("Method Not Allowed");
       return;
     }
 
-    const rawPath = (req.url || "/").split("?")[0];
     if (rawPath.includes("..") || rawPath.toLowerCase().includes("%2e%2e")) {
       res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Forbidden");
@@ -126,6 +199,8 @@ function createDistServer() {
     if (method === "HEAD") res.end();
     else res.end(data);
   });
+  server.getStats = () => ({ genSeq, maxConcurrentGen });
+  return server;
 }
 
 function sendHttp({ port, method = "GET", path }) {
@@ -178,7 +253,7 @@ with sync_playwright() as p:
     toggled_lang = page.locator("html").get_attribute("lang") or ""
     assert toggled_lang != initial_lang, f"lang did not toggle: {initial_lang} -> {toggled_lang}"
 
-    # 2. /app?dev=1 React SPA mount + dev claim persistence & URL strip
+    # 2. /app?dev=1 React SPA mount + dev claim persistence & URL strip + flow-first multi-thread check
     resp_app = page.goto(f"{base}/app?dev=1", wait_until="networkidle", timeout=25000)
     assert resp_app and resp_app.status == 200, f"app status={resp_app.status if resp_app else None}"
     page.wait_for_function("() => (document.getElementById('root')?.innerText || '').trim().length > 20", timeout=15000)
@@ -188,6 +263,81 @@ with sync_playwright() as p:
     root_len = page.evaluate("() => (document.getElementById('root')?.innerText || '').trim().length")
     assert dev_claim == "1", f"expected ag_dev_claim=1, got {dev_claim!r}"
     assert "ag_dev=1" in cookies, f"expected ag_dev=1 cookie, got {cookies!r}"
+
+    # 3. Flow-first default: zero background multi-thread pill on initial single-thread load
+    initial_bg_pill_count = page.locator('[data-bg-threads-pill="true"]').count()
+    assert initial_bg_pill_count == 0, f"expected 0 bg pills in default flow, got {initial_bg_pill_count}"
+
+    def trigger_single_gen():
+        page.locator('button[aria-label*="细节"], button[aria-label*="detail image"]').first.click()
+        page.wait_for_timeout(120)
+        details_summary = page.locator('[data-canvas-node="true"] details summary').first
+        if details_summary.count() > 0:
+            details_summary.click()
+            page.wait_for_timeout(80)
+        gen_btn = page.locator('[data-canvas-node="true"] button').filter(
+            has_text="生成"
+        ).or_(page.locator('[data-canvas-node="true"] button').filter(has_text="Generate")).first
+        gen_btn.click()
+
+    # 4. Trigger generation on Project A (draped-maxi), immediately switch to Project B while A is in-flight
+    trigger_single_gen()
+    page.wait_for_function(
+        "() => window.__ATELIER_MACHINES__?.snapshot()?.visualApproval?.phase === 'generating'",
+        timeout=5000,
+    )
+
+    sample_select = page.locator("header select").first
+    sample_select.select_option("ivory-corset")
+    page.wait_for_function(
+        "() => window.__ATELIER_MACHINES__?.snapshot()?.threads?.activeThreadId === 'ivory-corset'",
+        timeout=5000,
+    )
+    bg_running_after_switch = page.evaluate(
+        "() => window.__ATELIER_MACHINES__.snapshot().threads.backgroundRunningCount"
+    )
+    bg_pill_visible = page.locator('[data-bg-threads-pill="true"]').is_visible()
+    assert bg_running_after_switch == 1, f"expected 1 background running thread, got {bg_running_after_switch}"
+    assert bg_pill_visible, "expected quiet background activity pill to appear when another thread is generating"
+
+    # 5. Start a second CONCURRENT generation on Project B (ivory-corset) while Project A is still generating
+    trigger_single_gen()
+    page.wait_for_function(
+        "() => { const s = window.__ATELIER_MACHINES__?.snapshot(); return s?.visualApproval?.phase === 'generating' || s?.detailBatch?.phase === 'generating'; }",
+        timeout=5000,
+    )
+
+    # 6. Fork a parallel direction on ivory-corset while BOTH draped-maxi and ivory-corset run in background
+    page.locator('[data-fork-direction="true"]').click()
+    page.wait_for_function(
+        "() => window.__ATELIER_MACHINES__?.snapshot()?.threads?.activeThreadId?.startsWith('ivory-corset__dir-b-')",
+        timeout=5000,
+    )
+    sibling_count = page.evaluate(
+        "() => window.__ATELIER_MACHINES__.snapshot().threads.siblingDirectionCount"
+    )
+    assert sibling_count == 2, f"expected 2 sibling directions after fork, got {sibling_count}"
+
+    # 7. Wait for BOTH background renders to finish silently and mark unread completions
+    page.wait_for_function(
+        "() => { const b = window.__ATELIER_MACHINES__?.snapshot()?.threads?.byId; const dDone = b?.['draped-maxi']?.approvalPhase === 'pending_review' || b?.['draped-maxi']?.batchPhase === 'pending_review'; const iDone = b?.['ivory-corset']?.approvalPhase === 'pending_review' || b?.['ivory-corset']?.batchPhase === 'pending_review'; return Boolean(dDone && iDone); }",
+        timeout=12000,
+    )
+    draped_unread = page.evaluate(
+        "() => window.__ATELIER_MACHINES__.snapshot().threads.byId['draped-maxi'].hasUnreadCompletion"
+    )
+    assert draped_unread is True, f"expected draped-maxi hasUnreadCompletion=True, got {draped_unread}"
+
+    # 8. Jump back to draped-maxi via the quiet pill popover and verify result is preserved & unread cleared
+    page.locator('[data-bg-threads-pill="true"]').click()
+    page.locator('[data-bg-threads-popover="true"] button').first.click()
+    page.wait_for_function(
+        "() => window.__ATELIER_MACHINES__?.snapshot()?.threads?.activeThreadId === 'draped-maxi'",
+        timeout=5000,
+    )
+    restored_snap = page.evaluate("() => window.__ATELIER_MACHINES__.snapshot()")
+    assert restored_snap["visualApproval"]["phase"] == "pending_review", "expected restored pending_review on draped-maxi"
+    assert restored_snap["threads"]["byId"]["draped-maxi"]["hasUnreadCompletion"] is False, "expected unread cleared on return"
     assert not errors, f"uncaught pageerrors: {errors}"
 
     print(json.dumps({
@@ -196,6 +346,11 @@ with sync_playwright() as p:
         "appRootTextLen": root_len,
         "devClaim": dev_claim,
         "hasDevCookie": "ag_dev=1" in cookies,
+        "initialBgPillCount": initial_bg_pill_count,
+        "bgRunningAfterSwitch": bg_running_after_switch,
+        "siblingCountAfterFork": sibling_count,
+        "drapedBackgroundUnread": draped_unread,
+        "restoredApprovalPhase": restored_snap["visualApproval"]["phase"],
         "pageErrors": len(errors),
     }))
     browser.close()
@@ -236,6 +391,15 @@ with sync_playwright() as p:
     "chromium_dom_locale_dev_claim",
     summary.devClaim === "1" && summary.hasDevCookie === true && summary.pageErrors === 0 && summary.appRootTextLen > 20,
     `lang=${summary.initialLang}->${summary.toggledLang} rootTextLen=${summary.appRootTextLen} pageErrors=${summary.pageErrors}`,
+  );
+  check(
+    "chromium_flow_first_multithread",
+    summary.initialBgPillCount === 0 &&
+      summary.bgRunningAfterSwitch === 1 &&
+      summary.siblingCountAfterFork === 2 &&
+      summary.drapedBackgroundUnread === true &&
+      summary.restoredApprovalPhase === "pending_review",
+    `initialBgPill=${summary.initialBgPillCount} bgRunning=${summary.bgRunningAfterSwitch} siblings=${summary.siblingCountAfterFork} unread=${summary.drapedBackgroundUnread} restored=${summary.restoredApprovalPhase}`,
   );
 }
 
@@ -340,6 +504,12 @@ try {
     console.log("SKIP [chromium_dom_locale_dev_claim] --no-browser flag set");
   } else {
     await runBrowserCheck(port);
+    const stats = server.getStats();
+    check(
+      "concurrent_http_image_gen",
+      stats.genSeq >= 2 && stats.maxConcurrentGen >= 2,
+      `totalGenCalls=${stats.genSeq} maxConcurrentInFlight=${stats.maxConcurrentGen}`,
+    );
   }
 
   console.log("ALL_SITE_APP_LIVE_CHECKS_PASSED");

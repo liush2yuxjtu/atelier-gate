@@ -19,7 +19,7 @@ Run all commands from `deploy/app/` with Node 22+ and `pnpm`. After any edit und
 - `GET /funnel` and `GET /funnel/index.html` → must return `404` (public `/funnel` stays excluded from `dist/`).
 - `GET /../package.json` → must return `403` or `404` (path traversal blocked).
 - `POST /` → must return `405`.
-- Headless Chromium on `http://127.0.0.1:<port>/app?dev=1` → zero uncaught `pageerror`, `#root` renders non-empty UI, `?dev=1` is stripped from `window.location.search`, `localStorage["ag_dev_claim"] === "1"`, and `document.cookie` contains `ag_dev=1`.
+- Headless Chromium on `http://127.0.0.1:<port>/app?dev=1` → zero uncaught `pageerror`, `#root` renders non-empty UI, `?dev=1` is stripped from `window.location.search`, `localStorage["ag_dev_claim"] === "1"`, `document.cookie` contains `ag_dev=1`, default single-thread flow renders zero `[data-bg-threads-pill="true"]`, switching projects mid-generation keeps Project A alive in the background (`backgroundRunningCount === 1`), `[data-fork-direction="true"]` forks an independent parallel direction (`siblingDirectionCount === 2`), and returning via the quiet pill restores Project A's completed `pending_review` state with `hasUnreadCompletion === false`.
 - Headless Chromium on `http://127.0.0.1:<port>/` → clicking `[data-lang-toggle="true"]` flips `<html lang>` between `en` and `zh-CN` without `pageerror`.
 
 ## Evidence & boundaries

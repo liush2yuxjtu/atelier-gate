@@ -767,6 +767,29 @@ export const enMessages = {
   "sample.charcoal-knit.backNote": "Pull-on knit back panel",
   "sample.charcoal-knit.pin.p-slv": "Long-sleeve cuff ease",
   "sample.charcoal-knit.pin.p-shawl": "Draped shawl layer",
+
+  // Quiet Frontend Multi-Thread (Flow-First Background Renders & Optional Parallel Directions)
+  "header.forkDirectionAria": "Fork a parallel direction for this garment",
+  "header.forkDirectionTitle": "Fork parallel direction (keeps current flow untouched)",
+  "thread.directionSuffix": "{title} · Dir {letter}",
+  "thread.mainDirection": "Main",
+  "thread.directionBadge": "Dir {letter}",
+  "thread.bgGeneratingPill": "Rendering {count}",
+  "thread.bgGeneratingProgress": "Rendering {done}/{total}",
+  "thread.bgReadyPill": "{count} ready",
+  "thread.directionsPill": "{count} dirs",
+  "thread.popoverAria": "Background renders and parallel directions",
+  "thread.popoverRunningSection": "Background Renders",
+  "thread.popoverDirectionsSection": "Parallel Directions",
+  "thread.statusGenerating": "Rendering {done}/{total}",
+  "thread.statusSingleGenerating": "Rendering...",
+  "thread.statusReady": "Ready · View",
+  "thread.statusActive": "Active",
+  "thread.removeForkAria": "Close forked direction",
+  "thread.optionRunning": " · {done}/{total}",
+  "thread.optionSingleRunning": " · Rendering",
+  "thread.optionReady": " · Ready",
+  "status.forkedDirection": "Opened parallel Direction {letter} — original thread stays independent",
 } as const;
 
 export type MessageKey = keyof typeof enMessages;

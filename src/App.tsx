@@ -1,4 +1,4 @@
-import { Check, Globe, Maximize2, Menu, PanelBottom, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, GitBranch, Globe, Loader2, Maximize2, Menu, PanelBottom, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
@@ -59,23 +59,27 @@ import {
   buildPresetBlindSpotSlots,
   computeVisualApprovalHint,
   countPassedGates,
-  createInitialDetailBatchState,
-  createInitialEvaluationState,
-  createInitialHandoffPackState,
-  createInitialVisualApprovalState,
   createInitialWorkspaceChromeState,
-  detailBatchTransition,
-  evaluationTransition,
   getDetailBatchProgress,
-  handoffPackTransition,
   isApprovalBusy,
   isDetailBatchBusy,
   resolveEvaluationTarget,
-  visualApprovalTransition,
   workspaceChromeTransition,
+  type DetailBatchMachineEvent,
+  type EvaluationMachineEvent,
+  type HandoffPackMachineEvent,
+  type VisualApprovalMachineEvent,
 } from "./lib/machines";
 import { SAMPLE_PRESETS, type SamplePreset } from "./lib/samples";
 import { getTelemetryHeaders, trackWorkspace } from "./lib/telemetry";
+import {
+  createInitialWorkspaceThreadsStore,
+  createWorkspaceThreadState,
+  getQuietMultiThreadSurface,
+  getThreadActivitySummary,
+  workspaceThreadsReducer,
+  type StatusNotice,
+} from "./lib/workspaceThreads";
 import type {
   ApprovalArtifact,
   ApprovalGroup,
@@ -162,12 +166,6 @@ const ELEMENT_LAYOUT: Record<
   Exclude<ElementKind, "source_board">,
   { x: number; y: number; width: number; gate?: GateKey; labelKey: MessageKey }
 >;
-
-type StatusNotice =
-  | { key: MessageKey; params?: Record<string, string | number> }
-  | { kind: "eval_next"; label: string; targetKind: Exclude<ElementKind, "source_board"> }
-  | { raw: string }
-  | null;
 
 function isDefaultCustomTitle(title: string): boolean {
   return (
@@ -301,18 +299,48 @@ export function App() {
   } = useI18n();
   const initialSample = useMemo(resolveInitialSamplePreset, []);
   const [customProjects, setCustomProjects] = useState<SamplePreset[]>([]);
-  const [presetId, setPresetId] = useState<string>(initialSample.id);
+  const [resetNonce, setResetNonce] = useState<number>(0);
+  const [threadPopoverOpen, setThreadPopoverOpen] = useState<boolean>(false);
   const provider: ProviderId = "luna-decisions";
-  const [garment, setGarment] = useState<GarmentPackage>(() => ({
-    ...initialSample.garment,
-  }));
-  const [nodes, setNodes] = useState<CanvasNode[]>(initialNodes);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>("source_board");
-  const [camera, setCamera] = useState<CameraState>(() =>
-    centerCameraForNodes(initialNodes()),
+
+  // Per-thread isolated state store: default flow stays calm and single-thread,
+  // while switching projects or forking a direction keeps background image-gen alive.
+  const [threadStore, dispatchThread] = useReducer(
+    workspaceThreadsReducer,
+    initialSample,
+    (sample) => {
+      const base = initialNodes();
+      return createInitialWorkspaceThreadsStore(
+        createWorkspaceThreadState({
+          threadId: sample.id,
+          basePresetId: sample.id,
+          garment: sample.garment,
+          nodes: base,
+          camera: centerCameraForNodes(base),
+        }),
+      );
+    },
   );
-  const [statusNotice, setStatusNotice] = useState<StatusNotice>(null);
-  const [activePreset, setActivePreset] = useState<FixedPresetKind>("view_pair");
+  const threadStoreRef = useRef(threadStore);
+  threadStoreRef.current = threadStore;
+
+  const activeThread =
+    threadStore.threads[threadStore.activeThreadId] ??
+    Object.values(threadStore.threads)[0];
+  const presetId = activeThread.threadId;
+  const garment = activeThread.garment;
+  const nodes = activeThread.nodes;
+  const focusedNodeId = activeThread.focusedNodeId;
+  const camera = activeThread.camera;
+  const statusNotice = activeThread.statusNotice;
+  const activePreset = activeThread.activePreset;
+  const optionHints = activeThread.optionHints;
+  const isEvaluatingHints = activeThread.isEvaluatingHints;
+  const evalMachine = activeThread.evalMachine;
+  const approvalMachine = activeThread.approvalMachine;
+  const detailBatch = activeThread.detailBatch;
+  const handoffMachine = activeThread.handoffMachine;
+
   const [showHints, setShowHints] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     try {
@@ -321,8 +349,6 @@ export function App() {
       return true;
     }
   });
-  const [optionHints, setOptionHints] = useState<OptionHintMap>({});
-  const [isEvaluatingHints, setIsEvaluatingHints] = useState<boolean>(false);
   const optionHintsCacheRef = useRef<Map<string, OptionHintMap>>(new Map());
 
   const toggleShowHints = useCallback(() => {
@@ -356,38 +382,111 @@ export function App() {
     return t(statusNotice.key, statusNotice.params);
   }, [statusNotice, t]);
 
-  // Explicit Finite State Machines (1-to-1 with tla/*.tla specifications)
-  const [evalMachine, dispatchEval] = useReducer(
-    evaluationTransition,
-    undefined,
-    createInitialEvaluationState,
-  );
-  const [approvalMachine, dispatchApproval] = useReducer(
-    visualApprovalTransition,
-    Boolean(initialSample.garment.backImage),
-    createInitialVisualApprovalState,
-  );
-  const [detailBatch, dispatchDetailBatch] = useReducer(
-    detailBatchTransition,
-    undefined,
-    createInitialDetailBatchState,
-  );
-  const [handoffMachine, dispatchHandoff] = useReducer(
-    handoffPackTransition,
-    undefined,
-    createInitialHandoffPackState,
-  );
   const [chromeMachine, dispatchChrome] = useReducer(
     workspaceChromeTransition,
     undefined,
     createInitialWorkspaceChromeState,
   );
 
-  // Synchronous sequence mirrors so in-flight async closures check fencing immediately
-  const evalSeqRef = useRef(0);
-  const approvalSeqRef = useRef(0);
-  const detailBatchSeqRef = useRef(0);
-  const handoffSeqRef = useRef(0);
+  // Per-thread synchronous sequence counters so background image-gen stays fenced
+  // independently and never collides across projects or forked directions.
+  const threadSeqsRef = useRef(
+    new Map<
+      string,
+      { eval: number; approval: number; detailBatch: number; handoff: number }
+    >(),
+  );
+  const getThreadSeqs = useCallback((threadId: string) => {
+    let seqs = threadSeqsRef.current.get(threadId);
+    if (!seqs) {
+      seqs = { eval: 0, approval: 0, detailBatch: 0, handoff: 0 };
+      threadSeqsRef.current.set(threadId, seqs);
+    }
+    return seqs;
+  }, []);
+
+  const setGarmentFor = useCallback(
+    (
+      updater: GarmentPackage | ((prev: GarmentPackage) => GarmentPackage),
+      threadId?: string,
+    ) => {
+      dispatchThread({ type: "UPDATE_GARMENT", threadId, updater });
+    },
+    [],
+  );
+  const setGarment = useCallback(
+    (updater: GarmentPackage | ((prev: GarmentPackage) => GarmentPackage)) => {
+      dispatchThread({ type: "UPDATE_GARMENT", updater });
+    },
+    [],
+  );
+  const setNodes = useCallback(
+    (updater: CanvasNode[] | ((prev: CanvasNode[]) => CanvasNode[])) => {
+      dispatchThread({ type: "UPDATE_NODES", updater });
+    },
+    [],
+  );
+  const setCamera = useCallback(
+    (updater: CameraState | ((prev: CameraState) => CameraState)) => {
+      dispatchThread({ type: "SET_CAMERA", updater });
+    },
+    [],
+  );
+  const setFocusedNodeId = useCallback(
+    (nodeId: string | null, threadId?: string) => {
+      dispatchThread({ type: "SET_FOCUSED_NODE", threadId, nodeId });
+    },
+    [],
+  );
+  const setActivePreset = useCallback(
+    (preset: FixedPresetKind, threadId?: string) => {
+      dispatchThread({ type: "SET_ACTIVE_PRESET", threadId, preset });
+    },
+    [],
+  );
+  const setStatusNotice = useCallback(
+    (notice: StatusNotice, threadId?: string) => {
+      dispatchThread({ type: "SET_STATUS_NOTICE", threadId, notice });
+    },
+    [],
+  );
+  const setOptionHints = useCallback(
+    (hints: OptionHintMap, threadId?: string) => {
+      dispatchThread({ type: "SET_OPTION_HINTS", threadId, hints });
+    },
+    [],
+  );
+  const setIsEvaluatingHints = useCallback(
+    (value: boolean, threadId?: string) => {
+      dispatchThread({ type: "SET_EVALUATING_HINTS", threadId, value });
+    },
+    [],
+  );
+  const dispatchEval = useCallback(
+    (action: EvaluationMachineEvent, threadId?: string) => {
+      dispatchThread({ type: "DISPATCH_EVAL", threadId, action });
+    },
+    [],
+  );
+  const dispatchApproval = useCallback(
+    (action: VisualApprovalMachineEvent, threadId?: string) => {
+      dispatchThread({ type: "DISPATCH_APPROVAL", threadId, action });
+    },
+    [],
+  );
+  const dispatchDetailBatch = useCallback(
+    (action: DetailBatchMachineEvent, threadId?: string) => {
+      dispatchThread({ type: "DISPATCH_DETAIL_BATCH", threadId, action });
+    },
+    [],
+  );
+  const dispatchHandoff = useCallback(
+    (action: HandoffPackMachineEvent, threadId?: string) => {
+      dispatchThread({ type: "DISPATCH_HANDOFF", threadId, action });
+    },
+    [],
+  );
+
   const approvalMachineRef = useRef(approvalMachine);
   approvalMachineRef.current = approvalMachine;
   const detailBatchRef = useRef(detailBatch);
@@ -396,9 +495,6 @@ export function App() {
   handoffMachineRef.current = handoffMachine;
   const garmentRef = useRef(garment);
   garmentRef.current = garment;
-  const initialPresetSignatureRef = useRef(
-    computeGarmentDetailSignature(initialSample.garment),
-  );
   const workspaceStarted = useRef(false);
   const previousChrome = useRef(chromeMachine);
   const gateMilestones = useRef(new Map<string, number>());
@@ -414,40 +510,36 @@ export function App() {
   const handoffPack = handoffMachine.receipt;
   const isPackingHandoff = handoffMachine.phase === "packing";
 
-  const resetEvaluationMachine = useCallback(() => {
-    evalSeqRef.current += 1;
-    dispatchEval({ type: "RESET" });
-  }, []);
-
-  const invalidateHandoffMachine = useCallback(() => {
-    handoffSeqRef.current += 1;
-    dispatchHandoff({ type: "INVALIDATE" });
-  }, []);
+  const invalidateHandoffMachine = useCallback(
+    (threadId?: string) => {
+      const targetId = threadId ?? threadStoreRef.current.activeThreadId;
+      getThreadSeqs(targetId).handoff += 1;
+      dispatchHandoff({ type: "INVALIDATE" }, targetId);
+    },
+    [dispatchHandoff, getThreadSeqs],
+  );
 
   const previousLocaleRef = useRef(locale);
   useEffect(() => {
     if (previousLocaleRef.current === locale) return;
     previousLocaleRef.current = locale;
-    invalidateHandoffMachine();
+    for (const tid of threadStoreRef.current.order) {
+      invalidateHandoffMachine(tid);
+    }
   }, [invalidateHandoffMachine, locale]);
 
-  const resetApprovalMachine = useCallback((hasBackImage: boolean) => {
-    approvalSeqRef.current += 1;
-    dispatchApproval({ type: "RESET", hasBackImage });
-  }, []);
-
-  const resetDetailBatchMachine = useCallback(() => {
-    detailBatchSeqRef.current += 1;
-    dispatchDetailBatch({ type: "RESET" });
-  }, []);
-
-  const markDetailBatchStale = useCallback(() => {
-    if (detailBatchRef.current.phase === "idle") return;
-    if (detailBatchRef.current.phase === "generating") {
-      detailBatchSeqRef.current += 1;
-    }
-    dispatchDetailBatch({ type: "MARK_STALE" });
-  }, []);
+  const markDetailBatchStale = useCallback(
+    (threadId?: string) => {
+      const targetId = threadId ?? threadStoreRef.current.activeThreadId;
+      const targetBatch = threadStoreRef.current.threads[targetId]?.detailBatch;
+      if (!targetBatch || targetBatch.phase === "idle") return;
+      if (targetBatch.phase === "generating") {
+        getThreadSeqs(targetId).detailBatch += 1;
+      }
+      dispatchDetailBatch({ type: "MARK_STALE" }, targetId);
+    },
+    [dispatchDetailBatch, getThreadSeqs],
+  );
 
   useEffect(() => {
     const win = window as Window & { __agAppSessionStarted?: boolean };
@@ -475,6 +567,17 @@ export function App() {
     }
   }, [chromeMachine, presetId]);
 
+  const multiThreadSurface = useMemo(
+    () => getQuietMultiThreadSurface(threadStore),
+    [threadStore],
+  );
+
+  useEffect(() => {
+    if (!multiThreadSurface.hasAnySurface) {
+      setThreadPopoverOpen(false);
+    }
+  }, [multiThreadSurface.hasAnySurface]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     (window as unknown as Record<string, unknown>).__ATELIER_MACHINES__ = {
@@ -485,9 +588,38 @@ export function App() {
         detailBatch,
         handoffPack: handoffMachine,
         workspaceChrome: chromeMachine,
+        threads: {
+          activeThreadId: threadStoreRef.current.activeThreadId,
+          order: threadStoreRef.current.order,
+          backgroundRunningCount: multiThreadSurface.backgroundRunning.length,
+          backgroundUnreadCount: multiThreadSurface.backgroundUnread.length,
+          siblingDirectionCount: multiThreadSurface.siblingDirections.length,
+          byId: Object.fromEntries(
+            Object.entries(threadStoreRef.current.threads).map(([tid, th]) => [
+              tid,
+              {
+                basePresetId: th.basePresetId,
+                forkLetter: th.forkLetter,
+                evalPhase: th.evalMachine.phase,
+                approvalPhase: th.approvalMachine.phase,
+                batchPhase: th.detailBatch.phase,
+                batchReady: th.detailBatch.slots.filter((s) => s.status === "ready").length,
+                batchTotal: th.detailBatch.slots.length,
+                hasUnreadCompletion: th.hasUnreadCompletion,
+              },
+            ]),
+          ),
+        },
       }),
     };
-  }, [evalMachine, approvalMachine, detailBatch, handoffMachine, chromeMachine]);
+  }, [
+    evalMachine,
+    approvalMachine,
+    detailBatch,
+    handoffMachine,
+    chromeMachine,
+    multiThreadSurface,
+  ]);
 
   const allPresets = useMemo(
     () => [...customProjects, ...SAMPLE_PRESETS],
@@ -503,41 +635,46 @@ export function App() {
       kind: Exclude<ElementKind, "source_board">,
       spawnedBy: ProviderId,
       autoFrame = true,
-      projectId = presetId,
+      projectId?: string,
       trackOpen = true,
     ) => {
+      const targetThreadId = projectId ?? threadStoreRef.current.activeThreadId;
       const spec = ELEMENT_LAYOUT[kind];
       if (trackOpen) {
-        trackWorkspace("card_opened", projectId, undefined, { cardKind: kind, gateKey: spec.gate });
+        trackWorkspace("card_opened", targetThreadId, undefined, {
+          cardKind: kind,
+          gateKey: spec.gate,
+        });
       }
-      setNodes((prev) => {
-        const exists = prev.find((n) => n.kind === kind);
-        const nextList = exists
-          ? prev
-          : [
-              ...prev,
-              {
-                id: kind,
-                kind,
-                x: spec.x,
-                y: spec.y,
-                width: spec.width,
-                gate: spec.gate,
-                spawnedBy,
-                spawnedAt: Date.now(),
-              },
-            ];
-        if (autoFrame) {
-          setCamera(centerCameraForNodes(nextList));
-        }
-        return nextList;
+      dispatchThread({
+        type: "UPDATE_NODES",
+        threadId: targetThreadId,
+        updater: (prev) => {
+          const exists = prev.find((n) => n.kind === kind);
+          return exists
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: kind,
+                  kind,
+                  x: spec.x,
+                  y: spec.y,
+                  width: spec.width,
+                  gate: spec.gate,
+                  spawnedBy,
+                  spawnedAt: Date.now(),
+                },
+              ];
+        },
+        computeCamera: autoFrame ? centerCameraForNodes : undefined,
       });
-      setFocusedNodeId(kind);
+      setFocusedNodeId(kind, targetThreadId);
       if (kind !== "ready_seal" && kind !== "image_approval") {
-        setActivePreset(kind);
+        setActivePreset(kind, targetThreadId);
       }
     },
-    [presetId],
+    [setActivePreset, setFocusedNodeId],
   );
 
   const requestApprovalPlate = useCallback(
@@ -625,21 +762,28 @@ export function App() {
       const plan = buildDetailBatchPlan(targetGarment);
       if (plan.length === 0) return;
 
+      const targetThreadId = targetGarment.id;
       const detailSignature = computeGarmentDetailSignature(targetGarment);
-      const seq = ++detailBatchSeqRef.current;
-      dispatchDetailBatch({
-        type: "START_BATCH",
-        detailSignature,
-        plan,
-        autoTriggered: options.autoTriggered,
-      });
-      spawnOrFocusElement("image_approval", provider, true, targetGarment.id, false);
-      setStatusNotice({
-        key: options.autoTriggered
-          ? "status.batchAutoStarted"
-          : "status.batchManualStarted",
-        params: { total: plan.length },
-      });
+      const seq = ++getThreadSeqs(targetThreadId).detailBatch;
+      dispatchDetailBatch(
+        {
+          type: "START_BATCH",
+          detailSignature,
+          plan,
+          autoTriggered: options.autoTriggered,
+        },
+        targetThreadId,
+      );
+      spawnOrFocusElement("image_approval", provider, true, targetThreadId, false);
+      setStatusNotice(
+        {
+          key: options.autoTriggered
+            ? "status.batchAutoStarted"
+            : "status.batchManualStarted",
+          params: { total: plan.length },
+        },
+        targetThreadId,
+      );
 
       const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
         targetGarment.frontImage
@@ -649,7 +793,7 @@ export function App() {
           ? blobUrlToDataUrl(targetGarment.backImage)
           : Promise.resolve(null),
       ]);
-      if (seq !== detailBatchSeqRef.current) return;
+      if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
 
       const userNote = (options.revisionNote || "").trim();
       let nextIndex = 0;
@@ -659,12 +803,12 @@ export function App() {
 
       const worker = async () => {
         while (nextIndex < plan.length) {
-          if (seq !== detailBatchSeqRef.current) return;
+          if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
           const slot = plan[nextIndex++];
           const combinedNote = userNote
             ? `${slot.detailHintEn} Additional designer note: ${userNote}`
             : slot.detailHintEn;
-          trackWorkspace("approval_image_requested", targetGarment.id, {
+          trackWorkspace("approval_image_requested", targetThreadId, {
             approvalPreset: slot.presetId,
           });
           try {
@@ -678,51 +822,71 @@ export function App() {
               slotTitle: zhCNMessages[slot.titleKey],
               slotTitleEn: enMessages[slot.titleKey],
             });
-            if (seq !== detailBatchSeqRef.current) return;
+            if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
             readyCount += 1;
             doneCount += 1;
-            dispatchDetailBatch({
-              type: "PLATE_SUCCEED",
-              seq,
-              slotId: slot.id,
-              artifact: generatedCandidates[0],
-              candidates: generatedCandidates,
-            });
+            dispatchDetailBatch(
+              {
+                type: "PLATE_SUCCEED",
+                seq,
+                slotId: slot.id,
+                artifact: generatedCandidates[0],
+                candidates: generatedCandidates,
+              },
+              targetThreadId,
+            );
             if (doneCount < plan.length) {
-              setStatusNotice({
-                key: "status.batchProgress",
-                params: { done: doneCount, total: plan.length },
-              });
+              setStatusNotice(
+                {
+                  key: "status.batchProgress",
+                  params: { done: doneCount, total: plan.length },
+                },
+                targetThreadId,
+              );
             }
           } catch (err) {
-            if (seq !== detailBatchSeqRef.current) return;
+            if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
             doneCount += 1;
-            dispatchDetailBatch({
-              type: "PLATE_FAIL",
-              seq,
-              slotId: slot.id,
-              error:
-                err instanceof Error
-                  ? err.message
-                  : t("error.approvalGenFailed"),
-            });
+            dispatchDetailBatch(
+              {
+                type: "PLATE_FAIL",
+                seq,
+                slotId: slot.id,
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : t("error.approvalGenFailed"),
+              },
+              targetThreadId,
+            );
           }
         }
       };
 
       await Promise.all(Array.from({ length: concurrency }, () => worker()));
-      if (seq !== detailBatchSeqRef.current) return;
+      if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
 
       if (readyCount > 0) {
-        setStatusNotice({
-          key: "status.batchReadyReview",
-          params: { ready: readyCount, total: plan.length },
-        });
+        setStatusNotice(
+          {
+            key: "status.batchReadyReview",
+            params: { ready: readyCount, total: plan.length },
+          },
+          targetThreadId,
+        );
       } else {
-        setStatusNotice({ key: "status.batchFailed" });
+        setStatusNotice({ key: "status.batchFailed" }, targetThreadId);
       }
     },
-    [provider, requestApprovalPlate, spawnOrFocusElement, t],
+    [
+      dispatchDetailBatch,
+      getThreadSeqs,
+      provider,
+      requestApprovalPlate,
+      setStatusNotice,
+      spawnOrFocusElement,
+      t,
+    ],
   );
 
   const runEvaluation = useCallback(
@@ -733,11 +897,12 @@ export function App() {
       triggerLabel?: string,
       forceRefreshHints = false,
     ) => {
-      const seq = ++evalSeqRef.current;
-      dispatchEval({ type: "START" });
-      trackWorkspace("eval_started", targetGarment.id);
+      const targetThreadId = targetGarment.id;
+      const seq = ++getThreadSeqs(targetThreadId).eval;
+      dispatchEval({ type: "START" }, targetThreadId);
+      trackWorkspace("eval_started", targetThreadId);
 
-      const visionKey = `${targetGarment.id}|${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
+      const visionKey = `${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
       const cachedHints = !forceRefreshHints
         ? optionHintsCacheRef.current.get(visionKey)
         : undefined;
@@ -745,9 +910,9 @@ export function App() {
         Boolean(targetGarment.frontImage || targetGarment.backImage) &&
         !cachedHints;
       if (shouldRequestHints) {
-        setIsEvaluatingHints(true);
+        setIsEvaluatingHints(true, targetThreadId);
       } else if (cachedHints) {
-        setOptionHints(cachedHints);
+        setOptionHints(cachedHints, targetThreadId);
       }
 
       try {
@@ -791,17 +956,17 @@ export function App() {
         if (!response.ok) {
           throw new Error(data.error || `HTTP ${response.status}`);
         }
-        if (seq !== evalSeqRef.current) return;
+        if (seq !== getThreadSeqs(targetThreadId).eval) return;
 
         if (shouldRequestHints) {
           const freshHints = data.optionHints ?? {};
           if (Object.keys(freshHints).length > 0) {
             optionHintsCacheRef.current.set(visionKey, freshHints);
           }
-          setOptionHints(freshHints);
-          setIsEvaluatingHints(false);
+          setOptionHints(freshHints, targetThreadId);
+          setIsEvaluatingHints(false, targetThreadId);
         } else if (cachedHints) {
-          setOptionHints(cachedHints);
+          setOptionHints(cachedHints, targetThreadId);
         }
 
         const effectiveGarment: GarmentPackage =
@@ -810,18 +975,18 @@ export function App() {
             : targetGarment;
 
         if (data.intentPatch && Object.keys(data.intentPatch).length > 0) {
-          setGarment((prev) => ({ ...prev, ...data.intentPatch }));
+          setGarmentFor((prev) => ({ ...prev, ...data.intentPatch }), targetThreadId);
         }
 
         const hadMessage = Boolean(message);
-        dispatchEval({ type: "SUCCEED", seq, response: data, hadMessage });
+        dispatchEval({ type: "SUCCEED", seq, response: data, hadMessage }, targetThreadId);
         const passed = countPassedGates(data.gates);
-        const prior = gateMilestones.current.get(targetGarment.id) ?? 0;
+        const prior = gateMilestones.current.get(targetThreadId) ?? 0;
         if (passed > prior) {
           if (passed === TOTAL_GATES || (passed >= 4 && prior < 4)) {
-            trackWorkspace("gate_milestone_reached", targetGarment.id, { gatesPassed: passed });
+            trackWorkspace("gate_milestone_reached", targetThreadId, { gatesPassed: passed });
           }
-          gateMilestones.current.set(targetGarment.id, passed);
+          gateMilestones.current.set(targetThreadId, passed);
         }
 
         const { routingOutcome, targetElement: targetKind } =
@@ -830,7 +995,8 @@ export function App() {
         // Final step (8/8 passed): automatically run batch detail image generation
         // so all selected garment details are rendered and finalized into the image-set.
         if (routingOutcome === "ready_seal") {
-          const currentBatch = detailBatchRef.current;
+          const threadSnapshot = threadStoreRef.current.threads[targetThreadId];
+          const currentBatch = threadSnapshot?.detailBatch ?? detailBatchRef.current;
           const sig = computeGarmentDetailSignature(effectiveGarment);
           const alreadyFinalized =
             hasFinalizedDetailSet(effectiveGarment) && !currentBatch.staleAfterEdit;
@@ -839,27 +1005,33 @@ export function App() {
             const blindSpots = effectiveGarment.specBlindSpots ?? [];
             if (
               blindSpots.length > 0 &&
-              sig === initialPresetSignatureRef.current
+              sig === threadSnapshot?.initialPresetSignature
             ) {
               const presetSlots = buildPresetBlindSpotSlots(
                 blindSpots,
                 effectiveGarment.approvalGallery ?? [],
               );
               if (presetSlots.length > 0) {
-                detailBatchSeqRef.current += 1;
-                dispatchDetailBatch({
-                  type: "LOAD_PRESET_BATCH",
-                  detailSignature: sig,
-                  slots: presetSlots,
-                });
-                setStatusNotice({
-                  key: "status.batchReadyReview",
-                  params: {
-                    ready: presetSlots.length,
-                    total: presetSlots.length,
+                getThreadSeqs(targetThreadId).detailBatch += 1;
+                dispatchDetailBatch(
+                  {
+                    type: "LOAD_PRESET_BATCH",
+                    detailSignature: sig,
+                    slots: presetSlots,
                   },
-                });
-                spawnOrFocusElement("image_approval", targetProvider, true, effectiveGarment.id);
+                  targetThreadId,
+                );
+                setStatusNotice(
+                  {
+                    key: "status.batchReadyReview",
+                    params: {
+                      ready: presetSlots.length,
+                      total: presetSlots.length,
+                    },
+                  },
+                  targetThreadId,
+                );
+                spawnOrFocusElement("image_approval", targetProvider, true, targetThreadId);
                 return;
               }
             }
@@ -873,91 +1045,215 @@ export function App() {
             currentBatch.phase === "generating" ||
             currentBatch.phase === "pending_review"
           ) {
-            spawnOrFocusElement("image_approval", targetProvider, true, effectiveGarment.id);
+            spawnOrFocusElement("image_approval", targetProvider, true, targetThreadId);
             return;
           }
         }
 
         if (routingOutcome === "split_disambiguation") {
-          setStatusNotice({
-            key: "status.lowConfidence",
-          });
+          setStatusNotice(
+            {
+              key: "status.lowConfidence",
+            },
+            targetThreadId,
+          );
         } else if (triggerLabel) {
-          setStatusNotice({
-            key: "status.withTrigger",
-            params: { trigger: triggerLabel },
-          });
+          setStatusNotice(
+            {
+              key: "status.withTrigger",
+              params: { trigger: triggerLabel },
+            },
+            targetThreadId,
+          );
         } else {
-          setStatusNotice({
-            kind: "eval_next",
-            label: data.label,
-            targetKind,
-          });
+          setStatusNotice(
+            {
+              kind: "eval_next",
+              label: data.label,
+              targetKind,
+            },
+            targetThreadId,
+          );
         }
-        spawnOrFocusElement(targetKind, targetProvider, true, targetGarment.id);
+        spawnOrFocusElement(targetKind, targetProvider, true, targetThreadId);
       } catch (err) {
-        if (seq !== evalSeqRef.current) return;
-        setIsEvaluatingHints(false);
-        dispatchEval({
-          type: "FAIL",
-          seq,
-          error: err instanceof Error ? err.message : t("error.evalFailed"),
-        });
+        if (seq !== getThreadSeqs(targetThreadId).eval) return;
+        setIsEvaluatingHints(false, targetThreadId);
+        dispatchEval(
+          {
+            type: "FAIL",
+            seq,
+            error: err instanceof Error ? err.message : t("error.evalFailed"),
+          },
+          targetThreadId,
+        );
       }
     },
-    [runBatchDetailGeneration, spawnOrFocusElement, t],
+    [
+      dispatchDetailBatch,
+      dispatchEval,
+      getThreadSeqs,
+      runBatchDetailGeneration,
+      setGarmentFor,
+      setIsEvaluatingHints,
+      setOptionHints,
+      setStatusNotice,
+      spawnOrFocusElement,
+      t,
+    ],
   );
 
   useEffect(() => {
-    if (!garment.frontImage && !garment.dxfPreview) {
+    const current = threadStoreRef.current.threads[presetId];
+    if (!current || current.hasEvaluatedOnce) return;
+    if (!current.garment.frontImage && !current.garment.dxfPreview) {
       return;
     }
-    void runEvaluation(garment, provider);
+    void runEvaluation(current.garment, provider);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetId, provider]);
+  }, [presetId, provider, resetNonce]);
 
   const handleSelectPreset = useCallback(
     (nextId: string, reset = false) => {
       const found = allPresets.find((p) => p.id === nextId);
-      if (!found) return;
-      trackWorkspace(reset ? "project_reset_canvas" : "project_preset_select", found.id);
-      setPresetId(found.id);
-      const fresh = { ...found.garment };
-      const freshVisionKey = `${fresh.id}|${fresh.frontImage || ""}|${fresh.backImage || ""}`;
-      if (reset) {
-        optionHintsCacheRef.current.delete(freshVisionKey);
+      const existingThread = threadStoreRef.current.threads[nextId];
+      if (!found && !existingThread) return;
+
+      trackWorkspace(reset ? "project_reset_canvas" : "project_preset_select", nextId);
+      setThreadPopoverOpen(false);
+
+      if (!reset) {
+        // Non-blocking thread switch: preserves all in-flight image generations
+        // and canvas state across every project and forked direction.
+        dispatchThread({
+          type: "SWITCH_OR_INIT",
+          threadId: nextId,
+          createIfMissing: () => {
+            const sourceGarment = found!.garment;
+            const visionKey = `${sourceGarment.frontImage || ""}|${sourceGarment.backImage || ""}`;
+            const base = initialNodes();
+            return createWorkspaceThreadState({
+              threadId: found!.id,
+              basePresetId: found!.id,
+              garment: sourceGarment,
+              nodes: base,
+              camera: centerCameraForNodes(base),
+              optionHints: optionHintsCacheRef.current.get(visionKey) ?? {},
+              statusNotice:
+                !sourceGarment.frontImage && !sourceGarment.dxfPreview
+                  ? { key: "status.blankProject" }
+                  : null,
+            });
+          },
+        });
+        return;
       }
-      setOptionHints(optionHintsCacheRef.current.get(freshVisionKey) ?? {});
-      setIsEvaluatingHints(false);
-      setGarment(fresh);
-      initialPresetSignatureRef.current = computeGarmentDetailSignature(fresh);
+
+      // Explicit canvas reset: cancel in-flight async work for ONLY this thread.
+      const seqs = getThreadSeqs(nextId);
+      seqs.eval += 1;
+      seqs.approval += 1;
+      seqs.detailBatch += 1;
+      seqs.handoff += 1;
+
+      const basePresetId = existingThread?.basePresetId ?? found?.id ?? nextId;
+      const baseTemplate =
+        allPresets.find((p) => p.id === basePresetId) ?? found;
+      const resetGarment = baseTemplate?.garment ?? existingThread!.garment;
+      const visionKey = `${resetGarment.frontImage || ""}|${resetGarment.backImage || ""}`;
+      optionHintsCacheRef.current.delete(visionKey);
+
       const base = initialNodes();
-      setNodes(base);
-      setFocusedNodeId("source_board");
-      setCamera(centerCameraForNodes(base));
-      resetEvaluationMachine();
-      resetApprovalMachine(Boolean(fresh.backImage));
-      resetDetailBatchMachine();
-      invalidateHandoffMachine();
-      setStatusNotice(
-        !fresh.frontImage && !fresh.dxfPreview
-          ? { key: "status.blankProject" }
-          : null,
-      );
+      dispatchThread({
+        type: "RESET_THREAD",
+        threadId: nextId,
+        activate: true,
+        freshThread: createWorkspaceThreadState({
+          threadId: nextId,
+          basePresetId,
+          forkLetter: existingThread?.forkLetter ?? null,
+          garment: resetGarment,
+          nodes: base,
+          camera: centerCameraForNodes(base),
+          statusNotice:
+            !resetGarment.frontImage && !resetGarment.dxfPreview
+              ? { key: "status.blankProject" }
+              : null,
+        }),
+      });
+      setResetNonce((n) => n + 1);
     },
-    [
-      allPresets,
-      invalidateHandoffMachine,
-      resetApprovalMachine,
-      resetDetailBatchMachine,
-      resetEvaluationMachine,
-    ],
+    [allPresets, getThreadSeqs],
+  );
+
+  const handleForkDirection = useCallback(() => {
+    const source = threadStoreRef.current.threads[threadStoreRef.current.activeThreadId];
+    if (!source) return;
+    const usedLetters = new Set(
+      Object.values(threadStoreRef.current.threads)
+        .filter((th) => th.basePresetId === source.basePresetId && th.forkLetter)
+        .map((th) => th.forkLetter!),
+    );
+    const alphabet = "BCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let forkLetter = "B";
+    for (const ch of alphabet) {
+      if (!usedLetters.has(ch)) {
+        forkLetter = ch;
+        break;
+      }
+    }
+    const forkThreadId = `${source.basePresetId}__dir-${forkLetter.toLowerCase()}-${Date.now()}`;
+    const basePreset =
+      allPresets.find((p) => p.id === source.basePresetId) ?? currentPreset;
+    const baseShort = displayPresetShortLabel(basePreset);
+    const forkPreset: SamplePreset = {
+      id: forkThreadId,
+      shortLabel: t("thread.directionSuffix", {
+        title: baseShort,
+        letter: forkLetter,
+      }),
+      backAsset: basePreset.backAsset,
+      garment: { ...source.garment, id: forkThreadId },
+    };
+    setCustomProjects((prev) => [forkPreset, ...prev]);
+    dispatchThread({
+      type: "FORK_THREAD",
+      sourceThreadId: source.threadId,
+      forkThreadId,
+      forkLetter,
+      forkNotice: {
+        key: "status.forkedDirection",
+        params: { letter: forkLetter },
+      },
+    });
+    setThreadPopoverOpen(false);
+    trackWorkspace("project_create_new", forkThreadId);
+  }, [allPresets, currentPreset, displayPresetShortLabel, t]);
+
+  const handleRemoveForkThread = useCallback(
+    (forkThreadId: string) => {
+      const target = threadStoreRef.current.threads[forkThreadId];
+      if (!target || !target.forkLetter) return;
+      const seqs = getThreadSeqs(forkThreadId);
+      seqs.eval += 1;
+      seqs.approval += 1;
+      seqs.detailBatch += 1;
+      seqs.handoff += 1;
+      setCustomProjects((prev) => prev.filter((p) => p.id !== forkThreadId));
+      dispatchThread({
+        type: "REMOVE_THREAD",
+        threadId: forkThreadId,
+        fallbackThreadId: target.basePresetId,
+      });
+    },
+    [getThreadSeqs],
   );
 
   const handleCreateNewProject = useCallback(() => {
     const seq = customProjects.length + 1;
     const id = `custom-${Date.now()}`;
     trackWorkspace("project_create_new", id);
+    setThreadPopoverOpen(false);
     const title = t("project.newTitle", { seq });
     const blankGarment: GarmentPackage = {
       id,
@@ -1028,43 +1324,38 @@ export function App() {
       garment: blankGarment,
     };
     setCustomProjects((prev) => [newPreset, ...prev]);
-    setPresetId(id);
-    setOptionHints({});
-    setIsEvaluatingHints(false);
-    setGarment(blankGarment);
-    initialPresetSignatureRef.current = computeGarmentDetailSignature(blankGarment);
     const base = initialNodes();
-    setNodes(base);
-    setFocusedNodeId("source_board");
-    setCamera(centerCameraForNodes(base));
-    resetEvaluationMachine();
-    resetApprovalMachine(false);
-    resetDetailBatchMachine();
-    invalidateHandoffMachine();
-    setStatusNotice({ key: "status.blankProject" });
-  }, [
-    customProjects.length,
-    invalidateHandoffMachine,
-    resetApprovalMachine,
-    resetDetailBatchMachine,
-    resetEvaluationMachine,
-    t,
-  ]);
+    dispatchThread({
+      type: "SWITCH_OR_INIT",
+      threadId: id,
+      createIfMissing: () =>
+        createWorkspaceThreadState({
+          threadId: id,
+          basePresetId: id,
+          garment: blankGarment,
+          nodes: base,
+          camera: centerCameraForNodes(base),
+          statusNotice: { key: "status.blankProject" },
+        }),
+    });
+  }, [customProjects.length, t]);
 
   const syncCustomProject = useCallback(
     (updated: GarmentPackage) => {
       setCustomProjects((prev) =>
-        prev.map((p) =>
-          p.id === updated.id
-            ? {
-                ...p,
-                shortLabel: t("project.customShortLabel", {
+        prev.map((p) => {
+          if (p.id !== updated.id) return p;
+          const isFork = Boolean(threadStoreRef.current.threads[p.id]?.forkLetter);
+          return {
+            ...p,
+            shortLabel: isFork
+              ? p.shortLabel
+              : t("project.customShortLabel", {
                   title: updated.title,
                 }),
-                garment: updated,
-              }
-            : p,
-        ),
+            garment: updated,
+          };
+        }),
       );
     },
     [t],
@@ -1119,9 +1410,10 @@ export function App() {
           : t("status.loadedBack", { name: file.name }),
       );
       if (side === "front" && !garment.colorConfirmed) {
+        const targetThreadId = garment.id;
         void sampleDominantGarmentColor(url).then((sampled) => {
           if (!sampled) return;
-          setGarment((prev) => {
+          setGarmentFor((prev) => {
             if (prev.frontImage !== url || prev.colorConfirmed) return prev;
             const next = {
               ...prev,
@@ -1130,11 +1422,21 @@ export function App() {
             };
             syncCustomProject(next);
             return next;
-          });
+          }, targetThreadId);
         });
       }
     },
-    [garment, invalidateHandoffMachine, markDetailBatchStale, provider, runEvaluation, syncCustomProject, t],
+    [
+      garment,
+      invalidateHandoffMachine,
+      markDetailBatchStale,
+      provider,
+      runEvaluation,
+      setGarment,
+      setGarmentFor,
+      syncCustomProject,
+      t,
+    ],
   );
 
   const handleUploadDxf = useCallback(
@@ -1338,105 +1640,146 @@ export function App() {
       isRejectRegen: boolean,
       candidateCount: 1 | 2 = 2,
     ) => {
-      const current = approvalMachineRef.current;
+      const targetGarment = garmentRef.current;
+      const targetThreadId = targetGarment.id;
+      const current =
+        threadStoreRef.current.threads[targetThreadId]?.approvalMachine ??
+        approvalMachineRef.current;
       if (isApprovalBusy(current)) return;
-      const seq = ++approvalSeqRef.current;
+      const seq = ++getThreadSeqs(targetThreadId).approval;
       if (isRejectRegen) {
         if (current.artifact) {
-          trackWorkspace("approval_decision", garment.id, { approvalPreset: current.artifact.presetId, decision: "rejected" });
+          trackWorkspace("approval_decision", targetThreadId, {
+            approvalPreset: current.artifact.presetId,
+            decision: "rejected",
+          });
         }
-        dispatchApproval({
-          type: "REJECT_AND_REGENERATE",
-          preset: targetPreset,
-          note: revisionNote,
-        });
-        setGarment((prev) =>
-          prev.approvalArtifact
-            ? {
-                ...prev,
-                humanApproved: false,
-                approvalArtifact: {
-                  ...prev.approvalArtifact,
-                  status: "rejected",
-                },
-              }
-            : prev,
+        dispatchApproval(
+          {
+            type: "REJECT_AND_REGENERATE",
+            preset: targetPreset,
+            note: revisionNote,
+          },
+          targetThreadId,
+        );
+        setGarmentFor(
+          (prev) =>
+            prev.approvalArtifact
+              ? {
+                  ...prev,
+                  humanApproved: false,
+                  approvalArtifact: {
+                    ...prev.approvalArtifact,
+                    status: "rejected",
+                  },
+                }
+              : prev,
+          targetThreadId,
         );
       } else {
-        dispatchApproval({
-          type: "START_GENERATE",
-          preset: targetPreset,
-          note: revisionNote,
-        });
+        dispatchApproval(
+          {
+            type: "START_GENERATE",
+            preset: targetPreset,
+            note: revisionNote,
+          },
+          targetThreadId,
+        );
       }
-      trackWorkspace("approval_image_requested", garment.id, { approvalPreset: targetPreset });
-      spawnOrFocusElement("image_approval", provider, true, garment.id, false);
+      trackWorkspace("approval_image_requested", targetThreadId, {
+        approvalPreset: targetPreset,
+      });
+      spawnOrFocusElement("image_approval", provider, true, targetThreadId, false);
 
       try {
         const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
-          garment.frontImage
-            ? blobUrlToDataUrl(garment.frontImage)
+          targetGarment.frontImage
+            ? blobUrlToDataUrl(targetGarment.frontImage)
             : Promise.resolve(null),
-          garment.backImage
-            ? blobUrlToDataUrl(garment.backImage)
+          targetGarment.backImage
+            ? blobUrlToDataUrl(targetGarment.backImage)
             : Promise.resolve(null),
         ]);
 
         const returnedCandidates = await requestApprovalPlate({
-          targetGarment: garment,
+          targetGarment,
           presetId: targetPreset,
           revisionNote,
           candidateCount,
           frontImageDataUrl,
           backImageDataUrl,
         });
-        if (seq !== approvalSeqRef.current) return;
+        if (seq !== getThreadSeqs(targetThreadId).approval) return;
 
         const primary = returnedCandidates[0];
-        dispatchApproval({
-          type: "GENERATE_SUCCEED",
-          seq,
-          artifact: primary,
-          candidates: returnedCandidates,
-        });
-        setGarment((prev) => ({
-          ...prev,
-          approvalArtifact: { ...primary, status: "pending" },
-        }));
-        setStatusNotice({
-          key: "status.generatedPending",
-          params: {
-            focus:
-              t(`approval.preset.${primary.presetId}` as MessageKey) ||
-              primary.focusLabel,
+        dispatchApproval(
+          {
+            type: "GENERATE_SUCCEED",
+            seq,
+            artifact: primary,
+            candidates: returnedCandidates,
           },
-        });
+          targetThreadId,
+        );
+        setGarmentFor(
+          (prev) => ({
+            ...prev,
+            approvalArtifact: { ...primary, status: "pending" },
+          }),
+          targetThreadId,
+        );
+        setStatusNotice(
+          {
+            key: "status.generatedPending",
+            params: {
+              focus:
+                t(`approval.preset.${primary.presetId}` as MessageKey) ||
+                primary.focusLabel,
+            },
+          },
+          targetThreadId,
+        );
       } catch (err) {
-        if (seq !== approvalSeqRef.current) return;
-        dispatchApproval({
-          type: "GENERATE_FAIL",
-          seq,
-          error:
-            err instanceof Error
-              ? err.message
-              : t("error.approvalGenFailed"),
-        });
+        if (seq !== getThreadSeqs(targetThreadId).approval) return;
+        dispatchApproval(
+          {
+            type: "GENERATE_FAIL",
+            seq,
+            error:
+              err instanceof Error
+                ? err.message
+                : t("error.approvalGenFailed"),
+          },
+          targetThreadId,
+        );
       }
     },
-    [garment, provider, requestApprovalPlate, spawnOrFocusElement, t],
+    [
+      dispatchApproval,
+      getThreadSeqs,
+      provider,
+      requestApprovalPlate,
+      setGarmentFor,
+      setStatusNotice,
+      spawnOrFocusElement,
+      t,
+    ],
   );
 
   const handleRegenBatchSlot = useCallback(
     async (slotId: string, candidateCount: 1 | 2, revisionNote = "") => {
-      const currentBatch = detailBatchRef.current;
+      const targetGarment = garmentRef.current;
+      const targetThreadId = targetGarment.id;
+      const currentBatch =
+        threadStoreRef.current.threads[targetThreadId]?.detailBatch ??
+        detailBatchRef.current;
       if (isDetailBatchBusy(currentBatch)) return;
       const targetSlot = currentBatch.slots.find((s) => s.id === slotId);
       if (!targetSlot) return;
 
-      const targetGarment = garmentRef.current;
-      const seq = ++detailBatchSeqRef.current;
-      dispatchDetailBatch({ type: "START_SLOT_REGEN", slotId });
-      trackWorkspace("approval_image_requested", targetGarment.id, {
+      const seq = ++getThreadSeqs(targetThreadId).detailBatch;
+      dispatchDetailBatch({ type: "START_SLOT_REGEN", slotId }, targetThreadId);
+      trackWorkspace("approval_image_requested", targetThreadId, {
         approvalPreset: targetSlot.presetId,
       });
 
@@ -1449,7 +1792,7 @@ export function App() {
             ? blobUrlToDataUrl(targetGarment.backImage)
             : Promise.resolve(null),
         ]);
-        if (seq !== detailBatchSeqRef.current) return;
+        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
 
         const userNote = revisionNote.trim();
         const combinedNote = userNote
@@ -1466,36 +1809,47 @@ export function App() {
           slotTitle: targetSlot.titleZhOverride || zhCNMessages[targetSlot.titleKey],
           slotTitleEn: targetSlot.titleEnOverride || enMessages[targetSlot.titleKey],
         });
-        if (seq !== detailBatchSeqRef.current) return;
+        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
 
-        dispatchDetailBatch({
-          type: "PLATE_SUCCEED",
-          seq,
-          slotId,
-          artifact: generatedCandidates[0],
-          candidates: generatedCandidates,
-        });
-        const nextReady = detailBatchRef.current.slots.filter(
+        dispatchDetailBatch(
+          {
+            type: "PLATE_SUCCEED",
+            seq,
+            slotId,
+            artifact: generatedCandidates[0],
+            candidates: generatedCandidates,
+          },
+          targetThreadId,
+        );
+        const latestBatch =
+          threadStoreRef.current.threads[targetThreadId]?.detailBatch ?? currentBatch;
+        const nextReady = latestBatch.slots.filter(
           (s) => s.id === slotId || s.status === "ready",
         ).length;
-        setStatusNotice({
-          key: "status.batchReadyReview",
-          params: { ready: nextReady, total: detailBatchRef.current.slots.length },
-        });
+        setStatusNotice(
+          {
+            key: "status.batchReadyReview",
+            params: { ready: nextReady, total: latestBatch.slots.length },
+          },
+          targetThreadId,
+        );
       } catch (err) {
-        if (seq !== detailBatchSeqRef.current) return;
-        dispatchDetailBatch({
-          type: "PLATE_FAIL",
-          seq,
-          slotId,
-          error:
-            err instanceof Error
-              ? err.message
-              : t("error.approvalGenFailed"),
-        });
+        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+        dispatchDetailBatch(
+          {
+            type: "PLATE_FAIL",
+            seq,
+            slotId,
+            error:
+              err instanceof Error
+                ? err.message
+                : t("error.approvalGenFailed"),
+          },
+          targetThreadId,
+        );
       }
     },
-    [requestApprovalPlate, t],
+    [dispatchDetailBatch, getThreadSeqs, requestApprovalPlate, setStatusNotice, t],
   );
 
   const handleFinalizeBatch = useCallback(() => {
@@ -1787,25 +2141,29 @@ export function App() {
 
   const handleBuildHandoffPack = useCallback(
     async (action: "zip" | "gallery") => {
-      const currentHandoff = handoffMachineRef.current;
+      const targetGarment = garmentRef.current;
+      const targetThreadId = targetGarment.id;
+      const currentHandoff =
+        threadStoreRef.current.threads[targetThreadId]?.handoffMachine ??
+        handoffMachineRef.current;
       if (currentHandoff.phase === "packing") return;
-      trackWorkspace("handoff_export_requested", garment.id, { format: action });
+      trackWorkspace("handoff_export_requested", targetThreadId, { format: action });
 
       let receipt = currentHandoff.phase === "ready" ? currentHandoff.receipt : null;
       if (!receipt) {
-        const seq = ++handoffSeqRef.current;
-        dispatchHandoff({ type: "START_PACK", action });
+        const seq = ++getThreadSeqs(targetThreadId).handoff;
+        dispatchHandoff({ type: "START_PACK", action }, targetThreadId);
         try {
           const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
-            garment.frontImage
-              ? blobUrlToDataUrl(garment.frontImage)
+            targetGarment.frontImage
+              ? blobUrlToDataUrl(targetGarment.frontImage)
               : Promise.resolve(null),
-            garment.backImage
-              ? blobUrlToDataUrl(garment.backImage)
+            targetGarment.backImage
+              ? blobUrlToDataUrl(targetGarment.backImage)
               : Promise.resolve(null),
           ]);
-          const dxfImageDataUrl = garment.dxfPreview
-            ? renderDxfToPngDataUrl(garment.dxfPreview)
+          const dxfImageDataUrl = targetGarment.dxfPreview
+            ? renderDxfToPngDataUrl(targetGarment.dxfPreview)
             : null;
 
           const response = await fetch("/api/export-handoff-pack", {
@@ -1818,18 +2176,18 @@ export function App() {
             body: JSON.stringify({
               locale,
               garment: {
-                ...garment,
-                title: displayGarmentTitle(garment),
-                baseColorName: displayColorName(garment.baseColorName),
-                secondaryColorName: garment.secondaryColorName
-                  ? displayColorName(garment.secondaryColorName)
-                  : garment.secondaryColorName,
-                pins: Array.isArray(garment.pins)
-                  ? garment.pins.map((p) => ({
+                ...targetGarment,
+                title: displayGarmentTitle(targetGarment),
+                baseColorName: displayColorName(targetGarment.baseColorName),
+                secondaryColorName: targetGarment.secondaryColorName
+                  ? displayColorName(targetGarment.secondaryColorName)
+                  : targetGarment.secondaryColorName,
+                pins: Array.isArray(targetGarment.pins)
+                  ? targetGarment.pins.map((p) => ({
                       ...p,
-                      label: displayPinLabel(garment.id, p),
+                      label: displayPinLabel(targetGarment.id, p),
                     }))
-                  : garment.pins,
+                  : targetGarment.pins,
                 dxfPreview: undefined,
                 specBlindSpots: undefined,
               },
@@ -1845,17 +2203,20 @@ export function App() {
           if (!response.ok) {
             throw new Error(data.error || `HTTP ${response.status}`);
           }
-          if (seq !== handoffSeqRef.current) return;
+          if (seq !== getThreadSeqs(targetThreadId).handoff) return;
           receipt = data;
-          dispatchHandoff({ type: "PACK_SUCCEED", seq, receipt: data });
+          dispatchHandoff({ type: "PACK_SUCCEED", seq, receipt: data }, targetThreadId);
         } catch (err) {
-          if (seq !== handoffSeqRef.current) return;
-          dispatchHandoff({
-            type: "PACK_FAIL",
-            seq,
-            error:
-              err instanceof Error ? err.message : t("error.handoffFailed"),
-          });
+          if (seq !== getThreadSeqs(targetThreadId).handoff) return;
+          dispatchHandoff(
+            {
+              type: "PACK_FAIL",
+              seq,
+              error:
+                err instanceof Error ? err.message : t("error.handoffFailed"),
+            },
+            targetThreadId,
+          );
           return;
         }
       }
@@ -1884,15 +2245,18 @@ export function App() {
         if (revokeAfter) {
           setTimeout(() => URL.revokeObjectURL(revokeAfter), 60_000);
         }
-        trackWorkspace("handoff_pack_downloaded", garment.id, { format: "zip" });
-        trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "ready_seal" });
-        setStatusNotice({
-          key: "status.exportedZip",
-          params: {
-            count: receipt.imageCount,
-            kb: (receipt.zipBytes / 1024).toFixed(0),
+        trackWorkspace("handoff_pack_downloaded", targetThreadId, { format: "zip" });
+        trackWorkspace("card_confirmed", targetThreadId, undefined, { cardKind: "ready_seal" });
+        setStatusNotice(
+          {
+            key: "status.exportedZip",
+            params: {
+              count: receipt.imageCount,
+              kb: (receipt.zipBytes / 1024).toFixed(0),
+            },
           },
-        });
+          targetThreadId,
+        );
       } else {
         if (receipt.galleryHtml) {
           const blobUrl = URL.createObjectURL(
@@ -1902,13 +2266,26 @@ export function App() {
         } else {
           window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
         }
-        setStatusNotice({
-          key: "status.openedGallery",
-          params: { count: receipt.imageCount },
-        });
+        setStatusNotice(
+          {
+            key: "status.openedGallery",
+            params: { count: receipt.imageCount },
+          },
+          targetThreadId,
+        );
       }
     },
-    [displayColorName, displayGarmentTitle, displayPinLabel, evaluation, garment, locale, t],
+    [
+      dispatchHandoff,
+      displayColorName,
+      displayGarmentTitle,
+      displayPinLabel,
+      evaluation,
+      getThreadSeqs,
+      locale,
+      setStatusNotice,
+      t,
+    ],
   );
 
   const activeGate = useMemo<GateKey | null>(() => {
@@ -1946,6 +2323,89 @@ export function App() {
     [approvalMachine, detailSetFinalized, garment, locale, passedCount],
   );
 
+  const resolveThreadDisplayLabel = useCallback(
+    (targetThreadId: string): string => {
+      const th = threadStore.threads[targetThreadId];
+      if (th?.forkLetter) {
+        const basePreset =
+          allPresets.find((p) => p.id === th.basePresetId) ?? currentPreset;
+        return t("thread.directionSuffix", {
+          title: displayPresetShortLabel(basePreset),
+          letter: th.forkLetter,
+        });
+      }
+      const matched = allPresets.find((p) => p.id === targetThreadId);
+      if (matched) return displayPresetShortLabel(matched);
+      return th ? displayGarmentTitle(th.garment) : targetThreadId;
+    },
+    [allPresets, currentPreset, displayGarmentTitle, displayPresetShortLabel, t, threadStore.threads],
+  );
+
+  const formatPresetOptionLabel = useCallback(
+    (preset: SamplePreset): string => {
+      const baseLabel = resolveThreadDisplayLabel(preset.id);
+      const th = threadStore.threads[preset.id];
+      if (!th || preset.id === presetId) return baseLabel;
+      const summary = getThreadActivitySummary(
+        th,
+        presetId,
+        activeThread.basePresetId,
+      );
+      if (summary.isGenerating) {
+        return (
+          baseLabel +
+          (summary.mode === "batch" && summary.totalCount > 0
+            ? t("thread.optionRunning", {
+                done: summary.readyCount,
+                total: summary.totalCount,
+              })
+            : t("thread.optionSingleRunning"))
+        );
+      }
+      if (summary.hasUnreadCompletion) {
+        return baseLabel + t("thread.optionReady");
+      }
+      return baseLabel;
+    },
+    [activeThread.basePresetId, presetId, resolveThreadDisplayLabel, t, threadStore.threads],
+  );
+
+  const quietBgPillLabel = useMemo(() => {
+    const running = multiThreadSurface.backgroundRunning;
+    if (running.length === 1) {
+      const only = running[0];
+      if (only.mode === "batch" && only.totalCount > 0) {
+        return t("thread.bgGeneratingProgress", {
+          done: only.readyCount,
+          total: only.totalCount,
+        });
+      }
+      return t("thread.bgGeneratingPill", { count: 1 });
+    }
+    if (running.length > 1) {
+      return t("thread.bgGeneratingPill", { count: running.length });
+    }
+    if (multiThreadSurface.backgroundUnread.length > 0) {
+      return t("thread.bgReadyPill", {
+        count: multiThreadSurface.backgroundUnread.length,
+      });
+    }
+    if (multiThreadSurface.siblingDirections.length > 1) {
+      return t("thread.directionsPill", {
+        count: multiThreadSurface.siblingDirections.length,
+      });
+    }
+    return "";
+  }, [multiThreadSurface, t]);
+
+  const backgroundItems = useMemo(
+    () => [
+      ...multiThreadSurface.backgroundRunning,
+      ...multiThreadSurface.backgroundUnread,
+    ],
+    [multiThreadSurface.backgroundRunning, multiThreadSurface.backgroundUnread],
+  );
+
   return (
     <div
       data-eval-phase={evalMachine.phase}
@@ -1953,6 +2413,9 @@ export function App() {
       data-batch-phase={detailBatch.phase}
       data-handoff-phase={handoffMachine.phase}
       data-overlay-phase={chromeMachine.activeOverlay}
+      data-active-thread={presetId}
+      data-bg-running-count={multiThreadSurface.backgroundRunning.length}
+      data-bg-unread-count={multiThreadSurface.backgroundUnread.length}
       className="relative h-full w-full overflow-hidden"
       onDragEnter={(e) => {
         e.preventDefault();
@@ -1969,52 +2432,246 @@ export function App() {
         data-canvas-ui="true"
         className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5"
       >
-        {/* Left: Brand + Sample Select + Catalog + New Project */}
-        <div
-          className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-3.5 backdrop-blur-md"
-          style={{ boxShadow: "var(--shadow-float)" }}
-        >
-          <span
-            className="size-2 shrink-0 rounded-full bg-[var(--accent)]"
-            aria-hidden="true"
-          />
-          <h1 className="m-0 whitespace-nowrap pr-1 text-[1.125rem] font-bold tracking-[-0.03em] text-[var(--ink)]">
-            Atelier Gate
-          </h1>
-
-          <span className="hidden h-4 w-px bg-[var(--border)] md:block" />
-
-          <select
-            aria-label={t("header.selectSampleAria")}
-            title={displayPresetShortLabel(currentPreset)}
-            value={presetId}
-            onChange={(e) => handleSelectPreset(e.target.value)}
-            className="hidden max-w-[180px] cursor-pointer truncate rounded-full border-none bg-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:block"
+        {/* Left: Brand + Sample Select + Optional Quiet Fork + Catalog + New Project + Silent-Until-Needed Activity Pill */}
+        <div className="pointer-events-auto relative flex items-center gap-2">
+          <div
+            className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 pl-3.5 backdrop-blur-md"
+            style={{ boxShadow: "var(--shadow-float)" }}
           >
-            {allPresets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {displayPresetShortLabel(preset)}
-              </option>
-            ))}
-          </select>
+            <span
+              className="size-2 shrink-0 rounded-full bg-[var(--accent)]"
+              aria-hidden="true"
+            />
+            <h1 className="m-0 whitespace-nowrap pr-1 text-[1.125rem] font-bold tracking-[-0.03em] text-[var(--ink)]">
+              Atelier Gate
+            </h1>
 
-          <button
-            type="button"
-            onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
-            className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:inline-flex"
-          >
-            <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-            <span className="whitespace-nowrap">{t("header.cardsButton")}</span>
-          </button>
+            <span className="hidden h-4 w-px bg-[var(--border)] md:block" />
 
-          <button
-            type="button"
-            onClick={handleCreateNewProject}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
-          >
-            <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-            <span className="whitespace-nowrap">{t("header.newProject")}</span>
-          </button>
+            <select
+              aria-label={t("header.selectSampleAria")}
+              title={resolveThreadDisplayLabel(presetId)}
+              value={presetId}
+              onChange={(e) => handleSelectPreset(e.target.value)}
+              className="hidden max-w-[190px] cursor-pointer truncate rounded-full border-none bg-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:block"
+            >
+              {allPresets.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {formatPresetOptionLabel(preset)}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              data-fork-direction="true"
+              onClick={handleForkDirection}
+              aria-label={t("header.forkDirectionAria")}
+              title={t("header.forkDirectionTitle")}
+              className="hidden size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] md:inline-flex"
+            >
+              <GitBranch className="size-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
+              className="hidden cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1.5 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] md:inline-flex"
+            >
+              <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              <span className="whitespace-nowrap">{t("header.cardsButton")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCreateNewProject}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+            >
+              <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+              <span className="whitespace-nowrap">{t("header.newProject")}</span>
+            </button>
+          </div>
+
+          {multiThreadSurface.hasAnySurface ? (
+            <div className="relative">
+              <button
+                type="button"
+                data-bg-threads-pill="true"
+                onClick={() => setThreadPopoverOpen((open) => !open)}
+                aria-expanded={threadPopoverOpen}
+                aria-label={t("thread.popoverAria")}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-md transition-colors duration-150 hover:bg-[var(--surface)]"
+                style={{ boxShadow: "var(--shadow-float)" }}
+              >
+                {multiThreadSurface.backgroundRunning.length > 0 ? (
+                  <Loader2
+                    className="size-3.5 animate-spin text-[var(--hint)]"
+                    aria-hidden="true"
+                  />
+                ) : multiThreadSurface.backgroundUnread.length > 0 ? (
+                  <span
+                    className="size-2 rounded-full bg-[var(--pass)]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <GitBranch
+                    className="size-3.5 text-[var(--ink-muted)]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="whitespace-nowrap tabular-nums">
+                  {quietBgPillLabel}
+                </span>
+              </button>
+
+              {threadPopoverOpen ? (
+                <div
+                  data-bg-threads-popover="true"
+                  className="absolute top-[calc(100%+8px)] left-0 z-40 w-[300px] rounded-2xl border border-[var(--border)] bg-[var(--surface)]/98 p-2.5 backdrop-blur-md"
+                  style={{ boxShadow: "var(--shadow-node-active)" }}
+                >
+                  {backgroundItems.length > 0 ? (
+                    <div className="mb-2">
+                      <div className="px-2 pb-1.5 text-[12px] font-semibold tracking-wide text-[var(--ink-muted)]">
+                        {t("thread.popoverRunningSection")}
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {backgroundItems.map((item) => (
+                          <button
+                            key={item.threadId}
+                            type="button"
+                            onClick={() => {
+                              handleSelectPreset(item.threadId);
+                              if (item.isGenerating || item.hasUnreadCompletion) {
+                                spawnOrFocusElement(
+                                  "image_approval",
+                                  provider,
+                                  true,
+                                  item.threadId,
+                                  false,
+                                );
+                              }
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+                          >
+                            {item.thumbnail ? (
+                              <img
+                                src={item.thumbnail}
+                                alt=""
+                                className="size-9 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                              />
+                            ) : (
+                              <span className="size-9 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)]" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate atelier-sm font-semibold text-[var(--ink)]">
+                                {resolveThreadDisplayLabel(item.threadId)}
+                              </div>
+                              <div
+                                className="flex items-center gap-1.5 text-[13px] font-medium tabular-nums"
+                                style={{
+                                  color: item.isGenerating
+                                    ? "var(--hint)"
+                                    : "var(--pass)",
+                                }}
+                              >
+                                {item.isGenerating ? (
+                                  <>
+                                    <Loader2
+                                      className="size-3 animate-spin"
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {item.mode === "batch" && item.totalCount > 0
+                                        ? t("thread.statusGenerating", {
+                                            done: item.readyCount,
+                                            total: item.totalCount,
+                                          })
+                                        : t("thread.statusSingleGenerating")}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Check className="size-3" aria-hidden="true" />
+                                    <span>{t("thread.statusReady")}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {multiThreadSurface.siblingDirections.length > 1 ? (
+                    <div>
+                      <div className="px-2 pb-1.5 text-[12px] font-semibold tracking-wide text-[var(--ink-muted)]">
+                        {t("thread.popoverDirectionsSection")}
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {multiThreadSurface.siblingDirections.map((dir) => (
+                          <div
+                            key={dir.threadId}
+                            className="flex items-center gap-1 rounded-xl px-2 py-1.5 transition-colors duration-150"
+                            style={{
+                              backgroundColor: dir.isActive
+                                ? "var(--surface-subtle)"
+                                : "transparent",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectPreset(dir.threadId)}
+                              className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                            >
+                              <span className="truncate atelier-sm font-semibold text-[var(--ink)]">
+                                {dir.forkLetter
+                                  ? t("thread.directionBadge", {
+                                      letter: dir.forkLetter,
+                                    })
+                                  : t("thread.mainDirection")}
+                              </span>
+                              <span
+                                className="shrink-0 text-[12px] font-semibold tabular-nums"
+                                style={{
+                                  color: dir.isGenerating
+                                    ? "var(--hint)"
+                                    : dir.hasUnreadCompletion
+                                      ? "var(--pass)"
+                                      : "var(--ink-muted)",
+                                }}
+                              >
+                                {dir.isActive
+                                  ? t("thread.statusActive")
+                                  : dir.isGenerating
+                                    ? dir.mode === "batch" && dir.totalCount > 0
+                                      ? `${dir.readyCount}/${dir.totalCount}`
+                                      : "..."
+                                    : dir.hasUnreadCompletion
+                                      ? "✓"
+                                      : ""}
+                              </span>
+                            </button>
+                            {dir.forkLetter ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveForkThread(dir.threadId)}
+                                aria-label={t("thread.removeForkAria")}
+                                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--border)]/50 hover:text-[var(--ink)]"
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Right: Luna Decisions Expand + Minimal Utilities + Locale Switcher + Primary Action Pill */}
