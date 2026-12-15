@@ -36,9 +36,11 @@ const { default: healthHandler } = await import(join(APP_ROOT, "api/health.mjs")
 const { default: evaluateHandler } = await import(join(APP_ROOT, "api/evaluate.mjs"));
 const { default: exportHandoffHandler } = await import(join(APP_ROOT, "api/export-handoff-pack.mjs"));
 const { default: handoffSlugHandler } = await import(join(APP_ROOT, "api/handoff/[...slug].mjs"));
+const { default: handoffAssetHandler } = await import(join(APP_ROOT, "api/handoff-asset.mjs"));
 const { default: telemetryIngestHandler } = await import(join(APP_ROOT, "api/telemetry/ingest.mjs"));
 const { default: telemetryFunnelHandler } = await import(join(APP_ROOT, "api/telemetry/funnel.mjs"));
 const { TMP_HANDOFFS_DIR } = await import(join(APP_ROOT, "server/core.mjs"));
+const { HANDOFF_SCHEMA_SQL } = await import(join(APP_ROOT, "server/handoffStore.mjs"));
 const { OAUTH_SCHEMA_SQL } = await import(join(APP_ROOT, "server/oauthStore.mjs"));
 const { TELEMETRY_SCHEMA_SQL } = await import(join(APP_ROOT, "server/telemetry.mjs"));
 
@@ -93,6 +95,10 @@ function createApiServer() {
       }
       if (pathname === "/api/export-handoff-pack") {
         await exportHandoffHandler(req, res);
+        return;
+      }
+      if (pathname === "/api/handoff-asset") {
+        await handoffAssetHandler(req, res);
         return;
       }
       if (pathname.startsWith("/api/handoff/")) {
@@ -199,6 +205,9 @@ try {
 
   const oauthMigrationSql = await readFile(join(APP_ROOT, "supabase/migrations/002_oauth_credentials.sql"), "utf8");
   check("oauth_sql_parity", oauthMigrationSql === OAUTH_SCHEMA_SQL, `bytes=${oauthMigrationSql.length}`);
+
+  const handoffMigrationSql = await readFile(join(APP_ROOT, "supabase/migrations/003_handoff_packs.sql"), "utf8");
+  check("handoff_sql_parity", handoffMigrationSql === HANDOFF_SCHEMA_SQL, `bytes=${handoffMigrationSql.length}`);
 
   // 2. GET /api/health
   const healthRes = await sendHttp({
@@ -310,6 +319,20 @@ try {
       String(zipRes.headers["content-type"] || "").includes("application/zip") &&
       isZipMagic,
     `status=${zipRes.status} bytes=${zipRes.raw.length} pkMagic=${isZipMagic}`,
+  );
+
+  const assetQueryGalleryRes = await sendHttp({
+    port,
+    method: "GET",
+    path: `/api/handoff-asset?packId=${encodeURIComponent(packId)}&asset=gallery`,
+    headers: { "X-Atelier-Dev": "1" },
+  });
+  check(
+    "api_handoff_asset_query_200",
+    assetQueryGalleryRes.status === 200 &&
+      String(assetQueryGalleryRes.headers["content-type"] || "").includes("text/html") &&
+      assetQueryGalleryRes.text.includes("<!doctype html"),
+    `status=${assetQueryGalleryRes.status} bytes=${assetQueryGalleryRes.raw.length}`,
   );
 
   const traversalRes = await sendHttp({

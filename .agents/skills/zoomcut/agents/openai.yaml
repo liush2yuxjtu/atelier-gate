@@ -1,7 +1,7 @@
 interface:
   display_name: "ZoomCut"
-  short_description: "Screen Studio zoom-in/out videos with f(t) control & cuts"
-  default_prompt: "Use $zoomcut to record a Screen Studio zoom-in/out user-journey video for [CONTENT] with f(t) playback control and raw video cutting."
+  short_description: "Flicker-free Screen Studio zoom videos with f(t) control & cuts"
+  default_prompt: "Use $zoomcut to record a flicker-free Screen Studio zoom-in/out user-journey video for [CONTENT] with f(t) playback control, anti-flicker verification, and raw video cutting."
 
 policy:
   allow_implicit_invocation: true

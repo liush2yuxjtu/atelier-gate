@@ -37,6 +37,14 @@
   ],
   "rewrites": [
     {
+      "source": "/api/handoff/:packId/:asset",
+      "destination": "/api/handoff-asset?packId=:packId&asset=:asset"
+    },
+    {
+      "source": "/api/handoff/:packId",
+      "destination": "/api/handoff-asset?packId=:packId&asset=gallery"
+    },
+    {
       "source": "/app",
       "destination": "/app/index.html"
     },

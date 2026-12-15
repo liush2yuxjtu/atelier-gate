@@ -134,6 +134,7 @@ Use the CLI renderer when you already captured a raw `.webm`/`.mp4` (for example
   "corner_radius": 18,
   "theme": "warm_editorial",
   "poster_index": 1,
+  "anti_flicker": true,
   "cut_segments": [
     {
       "id": "B1",
@@ -169,11 +170,18 @@ Use the CLI renderer when you already captured a raw `.webm`/`.mp4` (for example
 | Routine scrolling / page navigation / long load | `1.05–1.15` | `1.25–2.0` | Or trim dead waits completely between `raw_end` of beat `k` and `raw_start` of beat `k+1` |
 | Final payoff / gallery / sealed handoff | `1.00–1.12` | `1.0` | Hold at least `1.5–2.5s` so the viewer can read the result |
 
-### Avoiding Common Pitfalls
+### Avoiding Common Pitfalls & Anti-Flicker Architecture
 
+- **5 Hz frame-rate mismatch stutter (`-loop 1` PNG defaults to 25 fps)**: FFmpeg's `image2` demuxer defaults looped static PNGs (backdrop + rounded-corner mask) to `25 fps`. Overlaying a `30 fps` clip onto a `25 fps` backdrop forces `-r 30` to duplicate every 5th frame (`0.20s` strobe). `studio_ft_engine.py` prevents this by passing `-framerate {fps}` before every `-loop 1 -i` input, normalizing every stream with `fps={fps},settb=1/{fps},setpts=N`, and encoding with `-fps_mode cfr`.
+- **15 Hz pixel-snap shimmer (`zoompan` integer crop truncation)**: FFmpeg's `zoompan` casts `x`, `y`, `iw/z`, `ih/z` to integers and resamples with bilinear filtering, causing visible crawl/shimmer on dot-grid canvases and `1px` UI borders during slow drifts. `studio_ft_engine.py` replaces `zoompan` with floating-point bicubic `perspective` (`interpolation=cubic:eval=frame:sense=source`) in `rgba` followed by Lanczos scaling.
+- **Micro-drift shimmer during focus holds**: keep `(zoom, fx, fy)` constant while the viewer reads a card (e.g., `1.44 -> 1.44`, not `1.44 -> 1.46`). With `anti_flicker: true` (default), `stabilize_camera_keyframes` automatically snaps accidental micro-drifts (`|dz| <= 0.025`, `|dfx|, |dfy| <= 0.02`) across holds `>= 0.5s`.
+- **Automated anti-flicker CLI check**: validate any rendered video in `< 1s` without re-rendering:
+  ```bash
+  python3 .agents/skills/zoomcut/scripts/studio_ft_engine.py check-flicker out.mp4 --trace out-ft-trace.json
+  ```
+- **Thermal hygiene (Boat VM offload)**: on fanless laptops (MacBook Air), run Playwright recording and FFmpeg rendering inside a remote Boat VM (`boat new --no-env --no-snapshots`, `boat files put`, `boat exec`, `boat files get`, `boat delete`) so local CPU stays cool.
 - **WebM startup drift**: Playwright starts recording slightly after `new_context()`. Always capture `wall_close = ft.now_raw()` right before `ctx.close()` so `pts_drift = max(0, wall_close - raw_dur)` aligns every cut window to actual PTS.
 - **FFmpeg expression nesting**: keep 3–5 camera keyframes per beat (~15–30 total). Avoid micro-keyframes closer than `0.04s`.
-- **Zoompan jitter**: always keep 2x supersampling (`canvas * 2 -> window`) before `zoompan`; never apply `zoompan` at 1x resolution.
 - **Zero-duration trims**: ensure every beat spans at least `0.5s` of raw footage before cutting.
 - **Telemetry pollution (Atelier Gate)**: when recording against `https://atelier-gate.vercel.app`, navigate with `?dev=1` first or attach `Cookie: ag_dev=1` and `X-Atelier-Dev: 1` headers so sessions classify as `developer`.
 

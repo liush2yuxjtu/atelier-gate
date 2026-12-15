@@ -14,6 +14,7 @@ import {
   buildZipBuffer,
   sha256Hex,
 } from "../server/handoff.mjs";
+import { saveHandoffPackToStore } from "../server/handoffStore.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
@@ -232,11 +233,19 @@ export default async function handler(req, res) {
 
     const packDir = join(TMP_HANDOFFS_DIR, packId);
     await mkdir(packDir, { recursive: true });
-    await Promise.all([
+    const [persisted] = await Promise.all([
+      saveHandoffPackToStore({
+        packId,
+        zipBuffer,
+        galleryHtml: liveGalleryHtml,
+      }),
       writeFile(join(packDir, "handoff.zip"), zipBuffer),
       writeFile(join(packDir, "gallery.html"), liveGalleryHtml, "utf8"),
       writeFile(join(packDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8"),
     ]);
+
+    const inlineCapBytes = persisted ? 2_200_000 : 3_500_000;
+    const includeInline = zipBuffer.length + zipGalleryHtml.length <= inlineCapBytes;
 
     return reply(200, {
       packId,
@@ -249,8 +258,9 @@ export default async function handler(req, res) {
       zipUrl: `/api/handoff/${packId}/download.zip`,
       galleryUrl: `/api/handoff/${packId}/gallery`,
       zipBytes: zipBuffer.length,
-      zipBase64: zipBuffer.length <= 3_500_000 ? zipBuffer.toString("base64") : undefined,
-      galleryHtml: zipGalleryHtml.length <= 3_500_000 ? zipGalleryHtml : undefined,
+      zipBase64: includeInline ? zipBuffer.toString("base64") : undefined,
+      galleryHtml: includeInline ? zipGalleryHtml : undefined,
+      persisted,
       files: imageEntries.map(({ buffer: _b, mime: _m, ...rest }) => rest),
       createdAt,
     });

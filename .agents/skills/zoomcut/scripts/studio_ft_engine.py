@@ -17,7 +17,9 @@ Usage:
        )
   2. Run post-production from a JSON cut plan:
        python3 studio_ft_engine.py render --plan cut_plan.json
-  3. Check toolchain availability (no browser or video recording performed):
+  3. Run automated anti-flicker verification on a rendered MP4:
+       python3 studio_ft_engine.py check-flicker demo.mp4 [--trace demo-ft-trace.json]
+  4. Check toolchain availability (no browser or video recording performed):
        python3 studio_ft_engine.py check-env
 """
 
@@ -308,6 +310,41 @@ def normalize_keyframes(keyframes: Sequence[Keyframe], min_dt: float = 0.04) -> 
     return cleaned
 
 
+def stabilize_camera_keyframes(
+    keyframes: Sequence[Keyframe],
+    zoom_eps: float = 0.025,
+    pos_eps: float = 0.02,
+    min_hold_s: float = 0.5,
+) -> List[Keyframe]:
+    """
+    Anti-flicker keyframe stabilizer: snaps tiny imperceptible camera micro-drifts
+    during steady focus holds (e.g. zoom 1.44 -> 1.46 or fy 0.62 -> 0.64 across
+    a reading hold) to constant coordinates so fine dot-grid UIs and 1px borders
+    never creep or shimmer while holding still. Genuine transitions are untouched.
+    """
+    kfs = normalize_keyframes(keyframes)
+    if len(kfs) <= 1:
+        return kfs
+    out: List[Keyframe] = [kfs[0]]
+    for t, z, fx, fy in kfs[1:]:
+        pt, pz, pfx, pfy = out[-1]
+        dt = t - pt
+        dz = abs(z - pz)
+        dfx = abs(fx - pfx)
+        dfy = abs(fy - pfy)
+        if (
+            dt >= min_hold_s
+            and (dz > 0 or dfx > 0 or dfy > 0)
+            and dz <= zoom_eps
+            and dfx <= pos_eps
+            and dfy <= pos_eps
+        ):
+            out.append((t, pz, pfx, pfy))
+        else:
+            out.append((t, z, fx, fy))
+    return out
+
+
 def eval_camera_curve(keyframes: Sequence[Keyframe], t: float) -> Tuple[float, float, float]:
     """Evaluate C2 cosine-eased Screen Studio camera curve C(t) = (zoom, fx, fy)."""
     kfs = normalize_keyframes(keyframes)
@@ -354,6 +391,54 @@ def build_ffmpeg_piecewise_expr(
             seg = f"({v0:.5f}+({v1 - v0:.5f})*(0.5-0.5*cos(PI*((in/{fps})-{t0:.4f})/{dt:.4f})))"
         expr = f"if(lt(in/{fps},{t1:.4f}),{seg},{expr})"
     return expr
+
+
+def build_perspective_corner_exprs(
+    keyframes: Sequence[Keyframe],
+    canvas_w: int,
+    canvas_h: int,
+    fps: int = 30,
+) -> Tuple[str, str, str, str]:
+    """
+    Compile camera keyframes (t, zoom, fx, fy) into 4 exact floating-point
+    source-corner curves (xL, yT, xR, yB) for FFmpeg `perspective` (cubic,
+    per-frame). Interpolating the clamped crop-box corners preserves exact
+    aspect ratio and bounds at every frame while avoiding `zoompan`'s integer
+    crop truncation and bilinear shimmer.
+    """
+    kfs = normalize_keyframes(keyframes)
+    w_f, h_f = float(canvas_w), float(canvas_h)
+    corner_kfs: List[Tuple[float, float, float, float, float]] = []
+    for t, z, fx, fy in kfs:
+        cw = w_f / z
+        ch = h_f / z
+        xl = clamp(fx * w_f - cw / 2.0, 0.0, w_f - cw)
+        yt = clamp(fy * h_f - ch / 2.0, 0.0, h_f - ch)
+        corner_kfs.append((t, xl, yt, xl + cw, yt + ch))
+
+    def compile_channel(ch_idx: int) -> str:
+        if len(corner_kfs) == 1:
+            return f"{corner_kfs[0][ch_idx]:.5f}"
+        expr = f"{corner_kfs[-1][ch_idx]:.5f}"
+        for i in range(len(corner_kfs) - 2, -1, -1):
+            t0 = corner_kfs[i][0]
+            t1 = corner_kfs[i + 1][0]
+            v0 = corner_kfs[i][ch_idx]
+            v1 = corner_kfs[i + 1][ch_idx]
+            dt = max(0.001, t1 - t0)
+            if abs(v1 - v0) < 1e-4:
+                seg = f"{v0:.5f}"
+            else:
+                seg = f"({v0:.5f}+({v1 - v0:.5f})*(0.5-0.5*cos(PI*((in/{fps})-{t0:.4f})/{dt:.4f})))"
+            expr = f"if(lt(in/{fps},{t1:.4f}),{seg},{expr})"
+        return expr
+
+    return (
+        compile_channel(1),
+        compile_channel(2),
+        compile_channel(3),
+        compile_channel(4),
+    )
 
 
 def ffprobe_duration(path: Path) -> float:
@@ -567,6 +652,163 @@ def _run_ffmpeg(cmd: List[str]) -> None:
         raise RuntimeError(f"FFmpeg command failed ({proc.returncode}):\n{tail}")
 
 
+def _sample_window_frame_diffs(
+    video_path: Path,
+    start_s: float,
+    num_frames: int = 12,
+    sample_w: int = 320,
+    sample_h: int = 200,
+) -> List[float]:
+    """Decode `num_frames` consecutive frames into memory and compute mean abs RGB diffs."""
+    raw = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-ss",
+            f"{max(0.0, float(start_s)):.3f}",
+            "-i",
+            str(video_path),
+            "-frames:v",
+            str(int(num_frames)),
+            "-vf",
+            f"scale={sample_w}:{sample_h}",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ]
+    )
+    frame_bytes = sample_w * sample_h * 3
+    count = len(raw) // frame_bytes
+    if count < 2:
+        return []
+    frames = [memoryview(raw)[i * frame_bytes : (i + 1) * frame_bytes] for i in range(count)]
+    diffs: List[float] = []
+    for i in range(1, count):
+        prev_f = frames[i - 1]
+        curr_f = frames[i]
+        # Subsample every 3rd byte (stride 3) for fast, accurate channel-balanced diff
+        total = 0
+        samples = 0
+        for idx in range(0, frame_bytes, 3):
+            total += abs(curr_f[idx] - prev_f[idx])
+            samples += 1
+        diffs.append(round(total / max(1, samples), 3))
+    return diffs
+
+
+def verify_anti_flicker(
+    mp4_path: Path,
+    camera_kfs: Optional[Sequence[Keyframe]] = None,
+    cut_raw_path: Optional[Path] = None,
+    fps: int = 30,
+    max_windows: int = 6,
+) -> Dict[str, Any]:
+    """
+    Automated anti-flicker gate for rendered Screen Studio MP4 videos.
+    Detects:
+      1. Duplicate-frame / 5Hz frame-rate mismatch stutter during camera motion
+         (e.g. a near-zero diff < 0.15 sandwiched between moving frames > 2.0).
+      2. Integer-truncation pixel-snap shimmer / sudden jolts during steady camera holds
+         (comparing against cut_raw_path when provided, or detecting isolated > 1.0
+         spikes surrounded by < 0.08 static frames).
+    """
+    mp4_path = Path(mp4_path)
+    dur = ffprobe_duration(mp4_path)
+    meta = ffprobe_video_meta(mp4_path)
+
+    motion_windows: List[Tuple[str, float]] = []
+    hold_windows: List[Tuple[str, float]] = []
+
+    if camera_kfs and len(camera_kfs) >= 2:
+        kfs = normalize_keyframes(camera_kfs)
+        for i in range(len(kfs) - 1):
+            t0, z0, x0, y0 = kfs[i]
+            t1, z1, x1, y1 = kfs[i + 1]
+            span = t1 - t0
+            if span < 0.45:
+                continue
+            moving = abs(z1 - z0) >= 0.05 or abs(x1 - x0) >= 0.04 or abs(y1 - y0) >= 0.04
+            mid_start = clamp(t0 + max(0.12, span * 0.25), 0.0, max(0.0, dur - 0.5))
+            if moving:
+                motion_windows.append((f"motion@{mid_start:.2f}s", round(mid_start, 2)))
+            elif span >= 0.85:
+                hold_windows.append((f"hold@{mid_start:.2f}s", round(mid_start, 2)))
+
+    half = max(1, max_windows // 2)
+    selected: List[Tuple[str, str, float]] = []
+    for label, ts in motion_windows[:half]:
+        selected.append(("motion", label, ts))
+    for label, ts in hold_windows[: max_windows - len(selected)]:
+        selected.append(("hold", label, ts))
+
+    if not selected and dur >= 1.0:
+        for frac in (0.12, 0.45, 0.78):
+            ts = round(clamp(dur * frac, 0.1, max(0.1, dur - 0.55)), 2)
+            selected.append(("auto", f"probe@{ts:.2f}s", ts))
+
+    stutter_drops = 0
+    hold_shimmer_jolts = 0
+    window_reports: List[Dict[str, Any]] = []
+
+    for kind, label, ts in selected:
+        diffs = _sample_window_frame_diffs(mp4_path, ts, num_frames=12)
+        win_stutters = 0
+        win_jolts = 0
+
+        if kind in ("motion", "auto") and len(diffs) >= 3:
+            for j in range(1, len(diffs) - 1):
+                if diffs[j] < 0.15 and diffs[j - 1] > 2.0 and diffs[j + 1] > 2.0:
+                    win_stutters += 1
+
+        raw_diffs: Optional[List[float]] = None
+        if kind == "hold" and len(diffs) >= 3:
+            if cut_raw_path and Path(cut_raw_path).exists():
+                raw_diffs = _sample_window_frame_diffs(Path(cut_raw_path), ts, num_frames=12)
+                for d_out, d_raw in zip(diffs, raw_diffs):
+                    if d_out - d_raw > 1.2 and d_out > 1.2:
+                        win_jolts += 1
+            else:
+                for j in range(1, len(diffs) - 1):
+                    if diffs[j] > 1.0 and diffs[j - 1] < 0.08 and diffs[j + 1] < 0.08:
+                        win_jolts += 1
+
+        stutter_drops += win_stutters
+        hold_shimmer_jolts += win_jolts
+        rep: Dict[str, Any] = {
+            "kind": kind,
+            "label": label,
+            "start_s": ts,
+            "diffs": diffs,
+            "stutter_drops": win_stutters,
+            "hold_shimmer_jolts": win_jolts,
+        }
+        if raw_diffs is not None:
+            rep["raw_diffs"] = raw_diffs
+        window_reports.append(rep)
+
+    rate_parts = str(meta.get("avg_frame_rate") or "0/1").split("/")
+    actual_fps = (
+        float(rate_parts[0]) / float(rate_parts[1])
+        if len(rate_parts) == 2 and float(rate_parts[1]) > 0
+        else 0.0
+    )
+    cfr_ok = abs(actual_fps - float(fps)) <= 0.15 if fps > 0 else True
+    passed = cfr_ok and stutter_drops == 0 and hold_shimmer_jolts == 0
+
+    return {
+        "passed": passed,
+        "target_fps": int(fps),
+        "actual_fps": round(actual_fps, 3),
+        "cfr_ok": cfr_ok,
+        "stutter_drops": stutter_drops,
+        "hold_shimmer_jolts": hold_shimmer_jolts,
+        "windows": window_reports,
+    }
+
+
 def process_recording(
     raw_video: Path,
     wall_close: float,
@@ -583,13 +825,16 @@ def process_recording(
     theme_name: str = "warm_editorial",
     poster_index: int = 1,
     pts_drift_override: Optional[float] = None,
+    anti_flicker: bool = True,
     extra_summary: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Execute the complete post-production pipeline:
       Step A: Compensate Playwright WebM PTS drift, trim/speed-ramp beats, concat 30fps cut.
-      Step B: Render 2x supersampled Screen Studio zoom-in/out + rounded bezel + shadow + progress bar.
-      Step C: Extract 6-frame filmstrip, poster JPG, dual-axis f(t)/z(t) SVG, and trace JSON.
+      Step B: Stabilize micro-drifts and render subpixel cubic `perspective` zoom-in/out +
+              rounded bezel + shadow + progress bar with locked CFR timebases across all inputs.
+      Step C: Run automated anti-flicker gate, extract 6-frame filmstrip, poster JPG,
+              dual-axis f(t)/z(t) SVG, and trace JSON.
     """
     raw_video = Path(raw_video)
     out_dir = Path(out_dir)
@@ -666,7 +911,11 @@ def process_recording(
         cut_cursor += actual_seg_dur
         seg_files.append(seg_out)
 
-    global_kfs = normalize_keyframes(global_kfs)
+    global_kfs = (
+        stabilize_camera_keyframes(global_kfs)
+        if anti_flicker
+        else normalize_keyframes(global_kfs)
+    )
 
     concat_list = work_dir / "concat.txt"
     concat_list.write_text(
@@ -692,12 +941,10 @@ def process_recording(
     cut_dur = ffprobe_duration(cut_raw_mp4)
     map_samples_to_cut_timeline(samples, beat_time_map, pts_drift, cut_dur)
 
-    # Step B: Screen Studio zoom-in/out C(t) + rounded bezel + studio backdrop + progress bar
-    z_expr = build_ffmpeg_piecewise_expr(global_kfs, 1, fps)
-    fx_expr = build_ffmpeg_piecewise_expr(global_kfs, 2, fps)
-    fy_expr = build_ffmpeg_piecewise_expr(global_kfs, 3, fps)
-    x_expr = f"clip(({fx_expr})*iw-iw/(2*zoom),0,iw-iw/zoom)"
-    y_expr = f"clip(({fy_expr})*ih-ih/(2*zoom),0,ih-ih/zoom)"
+    # Step B: Subpixel cubic Screen Studio zoom-in/out C(t) + rounded bezel + studio backdrop + progress bar
+    xl_expr, yt_expr, xr_expr, yb_expr = build_perspective_corner_exprs(
+        global_kfs, canvas_w, canvas_h, fps
+    )
 
     studio_bg_png = work_dir / "studio_backdrop.png"
     _run_ffmpeg(
@@ -771,16 +1018,19 @@ def process_recording(
         ]
     )
 
-    super_w, super_h = canvas_w * 2, canvas_h * 2
     mp4_path = out_dir / f"{video_stem}.mp4"
     filter_complex = (
-        f"[1:v]scale={super_w}:{super_h}:flags=lanczos,"
-        f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d=1:s={win_w}x{win_h}:fps={fps},"
-        f"format=rgba[zoomed];"
-        f"[2:v]format=gray[winmask];"
+        f"[0:v]fps={fps},settb=1/{fps},setpts=N[bg];"
+        f"[1:v]fps={fps},settb=1/{fps},setpts=N,"
+        f"scale={canvas_w}:{canvas_h}:flags=lanczos,format=rgba,"
+        f"perspective=x0='{xl_expr}':y0='{yt_expr}':x1='{xr_expr}':y1='{yt_expr}':"
+        f"x2='{xl_expr}':y2='{yb_expr}':x3='{xr_expr}':y3='{yb_expr}':"
+        f"interpolation=cubic:eval=frame:sense=source,"
+        f"scale={win_w}:{win_h}:flags=lanczos[zoomed];"
+        f"[2:v]fps={fps},format=gray,settb=1/{fps},setpts=N[winmask];"
         f"[zoomed][winmask]alphamerge[rounded];"
-        f"color=c={theme['pill_hex']}:s={pill_w}x4:r={fps}[pill];"
-        f"[0:v][rounded]overlay={pad_x}:{pad_y}:shortest=1,"
+        f"color=c={theme['pill_hex']}:s={pill_w}x4:r={fps},settb=1/{fps},setpts=N[pill];"
+        f"[bg][rounded]overlay={pad_x}:{pad_y}:shortest=1,"
         f"drawbox=x={pad_x}:y={bar_y}:w={win_w}:h=4:color={theme['track_hex']}:t=fill[base];"
         f"[base][pill]overlay=x='{pad_x}+{pill_travel}*min(1,t/{max(0.1, cut_dur):.4f})':y={bar_y}:shortest=1,"
         "format=yuv420p"
@@ -789,12 +1039,16 @@ def process_recording(
         [
             "ffmpeg",
             "-y",
+            "-framerate",
+            str(fps),
             "-loop",
             "1",
             "-i",
             str(backdrop_with_shadow),
             "-i",
             str(cut_raw_mp4),
+            "-framerate",
+            str(fps),
             "-loop",
             "1",
             "-i",
@@ -805,6 +1059,8 @@ def process_recording(
             f"{cut_dur:.3f}",
             "-r",
             str(fps),
+            "-fps_mode",
+            "cfr",
             "-c:v",
             "libx264",
             "-preset",
@@ -821,6 +1077,17 @@ def process_recording(
 
     video_meta = ffprobe_video_meta(mp4_path)
     final_dur = float(video_meta["duration_s"])
+
+    anti_flicker_report: Optional[Dict[str, Any]] = None
+    effective_predicates: Dict[str, bool] = dict(predicates)
+    if anti_flicker:
+        anti_flicker_report = verify_anti_flicker(
+            mp4_path=mp4_path,
+            camera_kfs=global_kfs,
+            cut_raw_path=cut_raw_mp4,
+            fps=fps,
+        )
+        effective_predicates.setdefault("anti_flicker_gate", bool(anti_flicker_report["passed"]))
 
     # Step C: Extract 6 verification frames, 3x2 filmstrip, poster, SVG curve, and trace JSON
     fractions = (0.04, 0.22, 0.42, 0.62, 0.78, 0.92)
@@ -881,7 +1148,7 @@ def process_recording(
         samples=samples,
         camera_kfs=global_kfs,
         cut_duration=final_dur,
-        predicates=predicates,
+        predicates=effective_predicates,
         out_svg=svg_path,
         title=title,
         theme_name=theme_name,
@@ -895,10 +1162,11 @@ def process_recording(
         "final_cut_duration_s": round(final_dur, 2),
         "cut_saved_s": round(max(0.0, raw_dur - final_dur), 2),
         "video_meta": video_meta,
+        "anti_flicker": anti_flicker_report,
         "f_t_initial": samples[0]["f_t"] if samples else 0.0,
         "f_t_final": samples[-1]["f_t"] if samples else 0.0,
-        "predicates": predicates,
-        "all_passed": bool(predicates) and all(predicates.values()),
+        "predicates": effective_predicates,
+        "all_passed": bool(effective_predicates) and all(effective_predicates.values()),
         "camera_keyframes": [
             {"t": round(t, 2), "zoom": round(z, 2), "fx": round(fx, 3), "fy": round(fy, 3)}
             for (t, z, fx, fy) in global_kfs
@@ -922,9 +1190,20 @@ def process_recording(
 
 
 def check_env() -> Dict[str, Any]:
-    """Verify local Python, Playwright, FFmpeg, and FFprobe availability."""
+    """Verify local Python, Playwright, FFmpeg, FFprobe, and anti-flicker `perspective` filter availability."""
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
+    perspective_ok = False
+    if ffmpeg:
+        try:
+            out = subprocess.check_output(
+                [ffmpeg, "-hide_banner", "-filters"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            perspective_ok = " perspective " in out
+        except Exception:
+            perspective_ok = False
     playwright_ok = False
     playwright_err = None
     try:
@@ -938,9 +1217,10 @@ def check_env() -> Dict[str, Any]:
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg,
         "ffprobe": ffprobe,
+        "perspective_ok": perspective_ok,
         "playwright_ok": playwright_ok,
         "playwright_error": playwright_err,
-        "ready": bool(ffmpeg and ffprobe and playwright_ok),
+        "ready": bool(ffmpeg and ffprobe and perspective_ok and playwright_ok),
     }
 
 
@@ -963,22 +1243,54 @@ def _cmd_render(args: argparse.Namespace) -> int:
         theme_name=plan.get("theme", "warm_editorial"),
         poster_index=int(plan.get("poster_index", 1)),
         pts_drift_override=plan.get("pts_drift_override"),
+        anti_flicker=bool(plan.get("anti_flicker", True)),
         extra_summary=plan.get("extra_summary"),
     )
     print(json.dumps({k: v for k, v in summary.items() if k != "samples"}, indent=2, ensure_ascii=False))
     return 0 if summary["all_passed"] else 1
 
 
+def _cmd_check_flicker(args: argparse.Namespace) -> int:
+    mp4_path = Path(args.video)
+    camera_kfs: Optional[List[Keyframe]] = None
+    if args.trace:
+        trace = json.loads(Path(args.trace).read_text(encoding="utf-8"))
+        raw_kfs = trace.get("camera_keyframes") or []
+        if raw_kfs:
+            camera_kfs = [
+                (float(k["t"]), float(k["zoom"]), float(k["fx"]), float(k["fy"]))
+                for k in raw_kfs
+            ]
+    cut_raw_path = Path(args.raw_cut) if args.raw_cut else None
+    report = verify_anti_flicker(
+        mp4_path=mp4_path,
+        camera_kfs=camera_kfs,
+        cut_raw_path=cut_raw_path,
+        fps=int(args.fps),
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["passed"] else 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Screen Studio zoom-in/out renderer, raw cutter, and f(t) verifier."
+        description="Screen Studio zoom-in/out renderer, raw cutter, anti-flicker gate, and f(t) verifier."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("check-env", help="Verify Python, Playwright, FFmpeg, and FFprobe availability.")
+    sub.add_parser("check-env", help="Verify Python, Playwright, FFmpeg, FFprobe, and perspective filter.")
 
     render_p = sub.add_parser("render", help="Cut and render a raw recording from a JSON cut plan.")
     render_p.add_argument("--plan", required=True, help="Path to JSON cut plan.")
+
+    flicker_p = sub.add_parser(
+        "check-flicker",
+        help="Run automated anti-flicker verification (5Hz stutter & hold shimmer) on a rendered MP4.",
+    )
+    flicker_p.add_argument("video", help="Path to rendered MP4 video.")
+    flicker_p.add_argument("--trace", help="Optional <stem>-ft-trace.json to target exact motion & hold windows.")
+    flicker_p.add_argument("--raw-cut", help="Optional cut-raw-30fps.mp4 baseline for hold-jolt diffing.")
+    flicker_p.add_argument("--fps", type=int, default=30, help="Expected constant frame rate (default: 30).")
 
     args = parser.parse_args(argv)
     if args.command == "check-env":
@@ -987,6 +1299,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0 if status["ready"] else 1
     if args.command == "render":
         return _cmd_render(args)
+    if args.command == "check-flicker":
+        return _cmd_check_flicker(args)
     return 2
 
 

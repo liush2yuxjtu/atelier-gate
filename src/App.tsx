@@ -1877,9 +1877,12 @@ export function App() {
         const link = document.createElement("a");
         link.href = downloadHref;
         link.download = `${receipt.packId}-handoff-pack.zip`;
+        link.style.display = "none";
+        document.body.appendChild(link);
         link.click();
+        link.remove();
         if (revokeAfter) {
-          setTimeout(() => URL.revokeObjectURL(revokeAfter), 5000);
+          setTimeout(() => URL.revokeObjectURL(revokeAfter), 60_000);
         }
         trackWorkspace("handoff_pack_downloaded", garment.id, { format: "zip" });
         trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "ready_seal" });
