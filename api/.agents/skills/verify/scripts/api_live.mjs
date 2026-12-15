@@ -39,6 +39,7 @@ const { default: handoffSlugHandler } = await import(join(APP_ROOT, "api/handoff
 const { default: telemetryIngestHandler } = await import(join(APP_ROOT, "api/telemetry/ingest.mjs"));
 const { default: telemetryFunnelHandler } = await import(join(APP_ROOT, "api/telemetry/funnel.mjs"));
 const { TMP_HANDOFFS_DIR } = await import(join(APP_ROOT, "server/core.mjs"));
+const { OAUTH_SCHEMA_SQL } = await import(join(APP_ROOT, "server/oauthStore.mjs"));
 const { TELEMETRY_SCHEMA_SQL } = await import(join(APP_ROOT, "server/telemetry.mjs"));
 
 function check(name, cond, detail = "") {
@@ -192,9 +193,12 @@ try {
   const port = typeof addr === "object" && addr ? addr.port : 0;
   check("loopback_server_bound", port > 0, `http://127.0.0.1:${port}`);
 
-  // 1. SQL migration byte-for-byte parity
+  // 1. SQL migration byte-for-byte parity (telemetry + OAuth credential store)
   const migrationSql = await readFile(join(APP_ROOT, "supabase/migrations/001_telemetry.sql"), "utf8");
   check("telemetry_sql_parity", migrationSql === TELEMETRY_SCHEMA_SQL, `bytes=${migrationSql.length}`);
+
+  const oauthMigrationSql = await readFile(join(APP_ROOT, "supabase/migrations/002_oauth_credentials.sql"), "utf8");
+  check("oauth_sql_parity", oauthMigrationSql === OAUTH_SCHEMA_SQL, `bytes=${oauthMigrationSql.length}`);
 
   // 2. GET /api/health
   const healthRes = await sendHttp({
@@ -209,8 +213,11 @@ try {
       healthRes.json?.ok === true &&
       healthRes.json?.runtime === "vercel-serverless" &&
       healthRes.json?.telemetryConfigured === false &&
-      healthRes.json?.gatewayConfigured === false,
-    `status=${healthRes.status} runtime=${healthRes.json?.runtime}`,
+      healthRes.json?.gatewayConfigured === false &&
+      healthRes.json?.codexPersistenceMode === "tmp-only" &&
+      typeof healthRes.json?.codexOAuthPhase === "string" &&
+      typeof healthRes.json?.codexTokenExpired === "boolean",
+    `status=${healthRes.status} runtime=${healthRes.json?.runtime} oauthPhase=${healthRes.json?.codexOAuthPhase} persistence=${healthRes.json?.codexPersistenceMode}`,
   );
 
   // 3. POST /api/evaluate (offline deterministic fallback) + GET 405 probe

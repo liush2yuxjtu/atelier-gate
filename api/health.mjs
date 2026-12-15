@@ -2,7 +2,7 @@ import {
   CODEX_IMAGE_MODEL,
   PROVIDER_MODELS,
   SERVER_STATE_MACHINES,
-  getOAuthMachinePhase,
+  getOAuthHealthMeta,
   resolveGatewayKey,
   resolvePiCodexOAuth,
   setCors,
@@ -14,6 +14,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   const key = resolveGatewayKey();
   const codexAuth = await resolvePiCodexOAuth();
+  const oauthMeta = getOAuthHealthMeta();
   return res.status(200).json({
     ok: true,
     runtime: "vercel-serverless",
@@ -21,7 +22,11 @@ export default async function handler(req, res) {
     gatewayConfigured: Boolean(key),
     codexImageGenConfigured: Boolean(codexAuth?.access),
     codexAuthSource: codexAuth?.access ? "pi-openai-codex-oauth" : null,
-    codexOAuthPhase: getOAuthMachinePhase(),
+    codexOAuthPhase: oauthMeta.phase,
+    codexPersistenceMode: oauthMeta.persistenceMode,
+    codexTokenExpiresAt: oauthMeta.tokenExpiresAt,
+    codexTokenExpired: oauthMeta.tokenExpired,
+    codexLastRefreshError: oauthMeta.lastRefreshError,
     codexModel: CODEX_IMAGE_MODEL,
     providers: PROVIDER_MODELS,
     stateMachines: SERVER_STATE_MACHINES,

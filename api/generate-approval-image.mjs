@@ -124,7 +124,10 @@ export default async function handler(req, res) {
         });
       } catch (firstErr) {
         if (firstErr?.statusCode === 401 && codexAuth.refresh) {
-          codexAuth = await resolvePiCodexOAuth({ forceRefresh: true });
+          codexAuth = await resolvePiCodexOAuth({
+            forceRefresh: true,
+            rejectedAccess: codexAuth.access,
+          });
           if (!codexAuth?.access) throw firstErr;
           return await callCodexImageGeneration({
             codexAuth,

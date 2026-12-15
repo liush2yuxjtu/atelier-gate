@@ -6,6 +6,12 @@ import {
   createInitialOAuthState,
   oauthTransition,
 } from "./machines/index.mjs";
+import {
+  isOAuthStoreConfigured,
+  readPersistedOAuthCredential,
+  withOAuthRefreshLock,
+  writePersistedOAuthCredential,
+} from "./oauthStore.mjs";
 
 export { SERVER_STATE_MACHINES };
 
@@ -1075,19 +1081,60 @@ export function evaluateDeterministicFallback(garment, visionCount) {
   };
 }
 
-export function decodeJwtAccountId(accessToken) {
+export function decodeJwtPayload(accessToken) {
   try {
     const parts = String(accessToken || "").split(".");
     if (parts.length !== 3) return null;
-    const payload = JSON.parse(
-      Buffer.from(parts[1], "base64url").toString("utf8"),
-    );
-    return (
-      payload?.["https://api.openai.com/auth"]?.chatgpt_account_id || null
-    );
+    return JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
   } catch {
     return null;
   }
+}
+
+export function decodeJwtAccountId(accessToken) {
+  const payload = decodeJwtPayload(accessToken);
+  return payload?.["https://api.openai.com/auth"]?.chatgpt_account_id || null;
+}
+
+export function decodeJwtExpiresMs(accessToken) {
+  const payload = decodeJwtPayload(accessToken);
+  if (typeof payload?.exp === "number" && Number.isFinite(payload.exp)) {
+    return payload.exp * 1000;
+  }
+  return 0;
+}
+
+function normalizeCodexCredential(cred) {
+  if (!cred || typeof cred.access !== "string" || cred.access.length === 0) {
+    return null;
+  }
+  const jwtExp = decodeJwtExpiresMs(cred.access);
+  const rawExp =
+    typeof cred.expires === "number" && Number.isFinite(cred.expires)
+      ? cred.expires
+      : 0;
+  const expires = rawExp > 0 ? rawExp : jwtExp;
+  return {
+    type: cred.type || "oauth",
+    access: cred.access,
+    refresh: typeof cred.refresh === "string" ? cred.refresh : "",
+    expires,
+    accountId: cred.accountId || decodeJwtAccountId(cred.access) || "",
+  };
+}
+
+function pickBestCredential(candidates, rejectedAccess = null) {
+  const validCandidates = candidates
+    .map((c) => normalizeCodexCredential(c))
+    .filter(Boolean);
+  if (validCandidates.length === 0) return null;
+
+  const nonRejected = rejectedAccess
+    ? validCandidates.filter((c) => c.access !== rejectedAccess)
+    : validCandidates;
+  const pool = nonRejected.length > 0 ? nonRejected : validCandidates;
+  pool.sort((a, b) => (b.expires || 0) - (a.expires || 0));
+  return pool[0];
 }
 
 function readEnvCodexOAuth() {
@@ -1096,16 +1143,8 @@ function readEnvCodexOAuth() {
     try {
       const parsed = JSON.parse(rawJson);
       const cred = parsed?.["openai-codex"] || parsed;
-      if (cred && typeof cred.access === "string" && cred.access.length > 0) {
-        return {
-          type: cred.type || "oauth",
-          access: cred.access,
-          refresh: typeof cred.refresh === "string" ? cred.refresh : "",
-          expires: typeof cred.expires === "number" ? cred.expires : 0,
-          accountId:
-            cred.accountId || decodeJwtAccountId(cred.access) || "",
-        };
-      }
+      const normalized = normalizeCodexCredential(cred);
+      if (normalized) return normalized;
     } catch {
       // ignore malformed JSON env var
     }
@@ -1114,16 +1153,13 @@ function readEnvCodexOAuth() {
   const access = (process.env.PI_CODEX_ACCESS_TOKEN || "").trim();
   if (access) {
     const expiresRaw = Number(process.env.PI_CODEX_EXPIRES || 0);
-    return {
+    return normalizeCodexCredential({
       type: "oauth",
       access,
       refresh: (process.env.PI_CODEX_REFRESH_TOKEN || "").trim(),
       expires: Number.isFinite(expiresRaw) ? expiresRaw : 0,
-      accountId:
-        (process.env.PI_CODEX_ACCOUNT_ID || "").trim() ||
-        decodeJwtAccountId(access) ||
-        "",
-    };
+      accountId: (process.env.PI_CODEX_ACCOUNT_ID || "").trim(),
+    });
   }
 
   return null;
@@ -1136,32 +1172,87 @@ export function getOAuthMachinePhase() {
   return oauthMachineState.phase;
 }
 
-export async function resolvePiCodexOAuth({ forceRefresh = false } = {}) {
+export function getOAuthHealthMeta() {
+  const cred = oauthMachineState.credential || cachedCodexAuth;
+  const expires =
+    cred && typeof cred.expires === "number" && cred.expires > 0
+      ? cred.expires
+      : null;
+  return {
+    phase: oauthMachineState.phase,
+    persistenceMode: isOAuthStoreConfigured() ? "postgres" : "tmp-only",
+    tokenExpiresAt: expires ? new Date(expires).toISOString() : null,
+    tokenExpired: expires ? Date.now() >= expires : false,
+    lastRefreshError: oauthMachineState.lastRefreshError || null,
+  };
+}
+
+function sanitizeOAuthError(status, rawText) {
+  let code = "";
+  try {
+    const parsed = JSON.parse(rawText);
+    const errField = parsed?.error;
+    if (typeof errField === "string") code = errField;
+    else if (errField && typeof errField.code === "string") code = errField.code;
+    else if (errField && typeof errField.type === "string") code = errField.type;
+  } catch {
+    // non-JSON error body
+  }
+  const safeCode = code.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 48);
+  return safeCode ? `HTTP ${status} (${safeCode})` : `HTTP ${status}`;
+}
+
+export async function resolvePiCodexOAuth({
+  forceRefresh = false,
+  rejectedAccess = null,
+} = {}) {
   if (oauthRefreshFlight) {
     return oauthRefreshFlight;
   }
 
-  let cred = cachedCodexAuth;
-  if (!cred) {
+  let diskCred = null;
+  if (!cachedCodexAuth || forceRefresh) {
     try {
       const disk = JSON.parse(await readFile(TMP_CODEX_AUTH_CACHE, "utf8"));
-      if (disk && typeof disk.access === "string" && disk.access.length > 0) {
-        cred = disk;
-      }
+      diskCred = normalizeCodexCredential(disk);
     } catch {
       // ignore missing cache
     }
   }
 
   const envCred = readEnvCodexOAuth();
-  if (!cred) {
-    cred = envCred;
-  } else if (
+  let localBest = pickBestCredential(
+    [cachedCodexAuth, diskCred, envCred],
+    rejectedAccess,
+  );
+
+  // On cold start, forceRefresh, or expiring local credential, consult durable Postgres store.
+  let dbCred = null;
+  const needsDbRead =
+    isOAuthStoreConfigured() &&
+    (!cachedCodexAuth ||
+      forceRefresh ||
+      classifyCredentialFreshness(localBest, Date.now()) !== "valid");
+  if (needsDbRead) {
+    dbCred = normalizeCodexCredential(
+      await readPersistedOAuthCredential("openai-codex"),
+    );
+  }
+
+  const cred = pickBestCredential(
+    [cachedCodexAuth, diskCred, envCred, dbCred],
+    rejectedAccess,
+  );
+
+  // If a newer credential was deployed via env var, seed durable Postgres store so all instances converge.
+  if (
     envCred &&
-    typeof envCred.expires === "number" &&
-    envCred.expires > (cred.expires || 0)
+    isOAuthStoreConfigured() &&
+    (!dbCred || envCred.expires > (dbCred.expires || 0))
   ) {
-    cred = envCred;
+    await writePersistedOAuthCredential(envCred, "openai-codex").catch(
+      () => {},
+    );
   }
 
   const freshness = classifyCredentialFreshness(cred, Date.now());
@@ -1172,13 +1263,14 @@ export async function resolvePiCodexOAuth({ forceRefresh = false } = {}) {
     return null;
   }
 
-  const normalized = {
-    ...cred,
-    accountId: cred.accountId || decodeJwtAccountId(cred.access) || "",
-  };
+  const normalized = cred;
   cachedCodexAuth = normalized;
 
-  if (!forceRefresh && freshness === "valid") {
+  const usableWithoutRefresh =
+    freshness === "valid" &&
+    (!forceRefresh || (rejectedAccess && normalized.access !== rejectedAccess));
+
+  if (usableWithoutRefresh) {
     oauthMachineState = oauthTransition(oauthMachineState, {
       type: "LOAD_VALID",
       credential: normalized,
@@ -1200,53 +1292,89 @@ export async function resolvePiCodexOAuth({ forceRefresh = false } = {}) {
 
   oauthRefreshFlight = (async () => {
     try {
-      const tokenRes = await fetch(CODEX_TOKEN_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "refresh_token",
-          client_id: CODEX_OAUTH_CLIENT_ID,
-          refresh_token: normalized.refresh,
-        }),
-      });
-      if (tokenRes.ok) {
-        const json = await tokenRes.json();
-        if (json?.access_token && typeof json?.expires_in === "number") {
-          const nextAccountId =
-            decodeJwtAccountId(json.access_token) || normalized.accountId || "";
-          const refreshed = {
-            ...normalized,
-            access: json.access_token,
-            refresh: json.refresh_token || normalized.refresh,
-            expires: Date.now() + json.expires_in * 1000,
-            accountId: nextAccountId,
-          };
-          cachedCodexAuth = refreshed;
-          await writeFile(
-            TMP_CODEX_AUTH_CACHE,
-            JSON.stringify(refreshed),
-            { mode: 0o600 },
-          ).catch(() => {});
+      return await withOAuthRefreshLock(
+        "openai-codex",
+        async ({ readLatest, saveLatest }) => {
+          const latestDb = normalizeCodexCredential(await readLatest());
+          if (
+            latestDb &&
+            classifyCredentialFreshness(latestDb, Date.now()) === "valid" &&
+            (!rejectedAccess || latestDb.access !== rejectedAccess)
+          ) {
+            cachedCodexAuth = latestDb;
+            await writeFile(
+              TMP_CODEX_AUTH_CACHE,
+              JSON.stringify(latestDb),
+              { mode: 0o600 },
+            ).catch(() => {});
+            oauthMachineState = oauthTransition(oauthMachineState, {
+              type: "REFRESH_SUCCEED",
+              credential: latestDb,
+            });
+            return oauthMachineState.credential;
+          }
+
+          const sourceCred =
+            latestDb &&
+            latestDb.refresh &&
+            (latestDb.expires || 0) >= (normalized.expires || 0)
+              ? latestDb
+              : normalized;
+
+          const tokenRes = await fetch(CODEX_TOKEN_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "refresh_token",
+              client_id: CODEX_OAUTH_CLIENT_ID,
+              refresh_token: sourceCred.refresh,
+            }),
+          });
+          if (tokenRes.ok) {
+            const json = await tokenRes.json();
+            if (json?.access_token && typeof json?.expires_in === "number") {
+              const nextAccountId =
+                decodeJwtAccountId(json.access_token) ||
+                sourceCred.accountId ||
+                "";
+              const refreshed = {
+                type: "oauth",
+                access: json.access_token,
+                refresh: json.refresh_token || sourceCred.refresh,
+                expires: Date.now() + json.expires_in * 1000,
+                accountId: nextAccountId,
+              };
+              await saveLatest(refreshed, { force: true }).catch(() => {});
+              cachedCodexAuth = refreshed;
+              await writeFile(
+                TMP_CODEX_AUTH_CACHE,
+                JSON.stringify(refreshed),
+                { mode: 0o600 },
+              ).catch(() => {});
+              oauthMachineState = oauthTransition(oauthMachineState, {
+                type: "REFRESH_SUCCEED",
+                credential: refreshed,
+              });
+              return oauthMachineState.credential;
+            }
+          }
+          const errBody = await tokenRes.text().catch(() => "");
           oauthMachineState = oauthTransition(oauthMachineState, {
-            type: "REFRESH_SUCCEED",
-            credential: refreshed,
+            type: "REFRESH_FAIL",
+            error: sanitizeOAuthError(tokenRes.status, errBody),
           });
           return oauthMachineState.credential;
-        }
-      }
-      oauthMachineState = oauthTransition(oauthMachineState, {
-        type: "REFRESH_FAIL",
-        error: `HTTP ${tokenRes.status}`,
-      });
+        },
+      );
     } catch (err) {
       oauthMachineState = oauthTransition(oauthMachineState, {
         type: "REFRESH_FAIL",
         error: err instanceof Error ? err.message : "refresh_network_error",
       });
+      return oauthMachineState.credential;
     } finally {
       oauthRefreshFlight = null;
     }
-    return oauthMachineState.credential;
   })();
 
   return oauthRefreshFlight;
