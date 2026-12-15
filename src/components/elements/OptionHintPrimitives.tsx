@@ -70,40 +70,8 @@ export function FieldHintBanner({
   const { t } = useI18n();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  if (isLoading && showHints) {
-    return (
-      <div className="flex items-center justify-between gap-2 px-0.5 text-[12px] font-medium text-[var(--hint)]">
-        <span className="truncate">{t("hint.evaluating")}</span>
-      </div>
-    );
-  }
-
-  if (!showHints) {
-    if (confirmedValue) return null;
-    return (
-      <div className="flex items-center justify-end px-0.5 text-[12px] text-[var(--ink-muted)]">
-        <span>{t("hint.hiddenManual")}</span>
-      </div>
-    );
-  }
-
-  if (!hint) return null;
-
-  if (confirmedValue) {
-    const matched = hint.top.find((item) => item.value === confirmedValue);
-    const label = formatChoiceLabel(confirmedValue);
-    return (
-      <div className="flex items-center justify-end px-0.5 text-[12px] font-medium tabular-nums text-[var(--pass)]">
-        <span className="truncate">
-          {matched
-            ? t("hint.confirmedMatch", {
-                label,
-                pct: Math.round(matched.probability * 100),
-              })
-            : t("hint.confirmedOverride", { label })}
-        </span>
-      </div>
-    );
+  if (isLoading || !showHints || !hint || confirmedValue) {
+    return null;
   }
 
   if (hint.status === "abstain") {
@@ -112,7 +80,7 @@ export function FieldHintBanner({
     const distribution = hint.distribution ?? [];
     return (
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/75 px-2.5 py-1.5 text-[12px] text-[var(--ink-muted)]">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/75 px-3 py-2 atelier-sm text-[var(--ink-muted)]">
           <span className="min-w-0 truncate tabular-nums">
             {hint.reasonCode === "missing_back"
               ? t("hint.abstainMissingBack", { pct })
@@ -122,25 +90,25 @@ export function FieldHintBanner({
             <button
               type="button"
               onClick={() => setDrawerOpen((prev) => !prev)}
-              className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[12px] font-medium text-[var(--ink-muted)] underline underline-offset-2 transition-colors duration-150 hover:text-[var(--ink)]"
+              className="shrink-0 cursor-pointer border-0 bg-transparent p-0 atelier-sm font-semibold text-[var(--ink-muted)] underline underline-offset-2 transition-colors duration-150 hover:text-[var(--ink)]"
             >
               {drawerOpen ? t("hint.hideDistribution") : t("hint.showDistribution")}
             </button>
           ) : null}
         </div>
         {drawerOpen && distribution.length > 0 ? (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/65 px-2.5 py-2 text-[12px] tabular-nums">
+          <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]/65 px-3 py-2 atelier-sm tabular-nums">
             {distribution.map((entry) => {
               const p = Math.round(entry.probability * 100);
               return (
                 <div
                   key={entry.value}
-                  className="grid grid-cols-[minmax(0,86px)_1fr_34px] items-center gap-2"
+                  className="grid grid-cols-[minmax(0,96px)_1fr_42px] items-center gap-2"
                 >
                   <span className="truncate text-[var(--ink)]">
                     {formatChoiceLabel(entry.value)}
                   </span>
-                  <span className="h-1.5 overflow-hidden rounded-full bg-black/8">
+                  <span className="h-2 overflow-hidden rounded-full bg-black/8">
                     <span
                       className="block h-full rounded-full bg-[var(--ink-muted)]"
                       style={{ width: `${p}%` }}
@@ -152,34 +120,6 @@ export function FieldHintBanner({
             })}
           </div>
         ) : null}
-      </div>
-    );
-  }
-
-  if (hint.status === "split" && hint.top.length >= 2) {
-    return (
-      <div className="flex items-center justify-end px-0.5 text-[12px] font-medium tabular-nums text-[var(--hint)]">
-        <span className="truncate">
-          {t("hint.split", {
-            label1: formatChoiceLabel(hint.top[0].value),
-            pct1: Math.round(hint.top[0].probability * 100),
-            label2: formatChoiceLabel(hint.top[1].value),
-            pct2: Math.round(hint.top[1].probability * 100),
-          })}
-        </span>
-      </div>
-    );
-  }
-
-  if (hint.top[0]) {
-    return (
-      <div className="flex items-center justify-end px-0.5 text-[12px] font-medium tabular-nums text-[var(--hint)]">
-        <span className="truncate">
-          {t("hint.single", {
-            label: formatChoiceLabel(hint.top[0].value),
-            pct: Math.round(hint.top[0].probability * 100),
-          })}
-        </span>
       </div>
     );
   }

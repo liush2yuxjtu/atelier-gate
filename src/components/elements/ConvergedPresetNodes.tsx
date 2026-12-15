@@ -3,13 +3,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from "@ui-sdk/react/slider";
 import { Check, GripHorizontal } from "lucide-react";
 import { motion } from "motion/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -57,10 +50,18 @@ function PresetHeader({
       <h3 className="atelier-heading truncate">{title}</h3>
       <div className="flex shrink-0 items-center gap-2.5">
         <span
-          className="atelier-sm font-semibold tabular-nums"
-          style={{ color: passed ? "var(--pass)" : "var(--accent)" }}
+          className="inline-flex size-6 items-center justify-center rounded-full"
+          style={{
+            backgroundColor: passed ? "var(--pass-soft)" : "var(--accent-soft)",
+            color: passed ? "var(--pass)" : "var(--accent)",
+          }}
+          aria-hidden="true"
         >
-          {Math.round(probability * 100)}%
+          {passed ? (
+            <Check className="size-3.5" strokeWidth={3} />
+          ) : (
+            <span className="size-2 rounded-full bg-[var(--accent)]" />
+          )}
         </span>
         <GripHorizontal className="size-4 text-[var(--ink-muted)]" aria-hidden="true" />
       </div>
@@ -311,34 +312,6 @@ export function SleeveArmholeNode({
           </div>
         </div>
 
-        <Slider
-          min={10}
-          max={90}
-          step={1}
-          value={garment.armholeEase}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                armholeEase: Array.isArray(val) ? val[0] : val,
-                sleeveConfirmed: true,
-              },
-              t("sleeve.triggerEase"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)]">
-            <span>{t("sleeve.sliderMin")}</span>
-            <span>{t("sleeve.sliderMax")}</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("sleeve.sliderAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
-
         <button
           type="button"
           onClick={() =>
@@ -351,7 +324,7 @@ export function SleeveArmholeNode({
               t("sleeve.triggerConfirm", { label: t(active.labelKey) }),
             )
           }
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2.5 atelier-body font-semibold text-white transition-opacity duration-150 hover:opacity-90"
         >
           <Check className="size-3.5" aria-hidden="true" />
           <span>{t("sleeve.confirmButton")}</span>
@@ -768,34 +741,6 @@ export function RuchingPleatsNode({
             })}
           </SegmentedControl>
         </div>
-
-        <Slider
-          min={10}
-          max={95}
-          step={1}
-          value={garment.ruchingDensity}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                ruchingDensity: Array.isArray(val) ? val[0] : val,
-                trimConfirmed: true,
-              },
-              t("ruching.triggerDensity"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)]">
-            <span>{t("ruching.sliderMin")}</span>
-            <span>{t("ruching.sliderMax")}</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("ruching.sliderAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
       </div>
     </div>
   );

@@ -3,13 +3,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from "@ui-sdk/react/slider";
 import { Check, GripHorizontal, ImagePlus, Sparkles, Upload } from "lucide-react";
 import { motion } from "motion/react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -56,10 +49,18 @@ function NodeHeader({
       <h3 className="atelier-heading truncate">{title}</h3>
       <div className="flex shrink-0 items-center gap-2.5">
         <span
-          className="atelier-sm font-semibold tabular-nums"
-          style={{ color: passed ? "var(--pass)" : "var(--accent)" }}
+          className="inline-flex size-6 items-center justify-center rounded-full"
+          style={{
+            backgroundColor: passed ? "var(--pass-soft)" : "var(--accent-soft)",
+            color: passed ? "var(--pass)" : "var(--accent)",
+          }}
+          aria-hidden="true"
         >
-          {Math.round(probability * 100)}%
+          {passed ? (
+            <Check className="size-3.5" strokeWidth={3} />
+          ) : (
+            <span className="size-2 rounded-full bg-[var(--accent)]" />
+          )}
         </span>
         <GripHorizontal className="size-4 text-[var(--ink-muted)]" aria-hidden="true" />
       </div>
@@ -110,7 +111,7 @@ export function ViewPairNode({
         dragHandleProps={dragHandleProps}
       />
 
-      <div className="grid grid-cols-2 gap-3 p-3.5">
+      <div className="grid grid-cols-2 gap-2.5 p-2.5">
         <label className="group relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] transition-colors duration-150 hover:border-[var(--accent)]">
           <input
             type="file"
@@ -427,13 +428,6 @@ export function SilhouetteStageNode({
     SILHOUETTE_OPTIONS.find((item) => item.value === current) ?? SILHOUETTE_OPTIONS[1];
   const easeScaleX = 0.88 + (garment.easeLevel / 100) * 0.24;
 
-  const easeWord =
-    garment.easeLevel < 30
-      ? t("silhouette.easeTight")
-      : garment.easeLevel < 65
-        ? t("silhouette.easeBalanced")
-        : t("silhouette.easeRelaxed");
-
   return (
     <div className="flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
@@ -443,8 +437,8 @@ export function SilhouetteStageNode({
       />
 
       {/* Interactive Morphing Silhouette Stage */}
-      <div className="relative flex items-center justify-center bg-[var(--bg-canvas)] px-6 py-5">
-        <svg width="200" height="236" viewBox="0 0 200 248" aria-label={t("silhouette.svgAria")}>
+      <div className="relative flex items-center justify-center bg-[var(--bg-canvas)] px-5 py-6">
+        <svg width="232" height="264" viewBox="0 0 200 248" aria-label={t("silhouette.svgAria")}>
           {/* Reference Center Axis */}
           <line
             x1="100"
@@ -482,9 +476,6 @@ export function SilhouetteStageNode({
             />
           </motion.g>
         </svg>
-        <span className="absolute right-4 bottom-3 atelier-sm font-medium text-[var(--ink-muted)]">
-          {easeWord}
-        </span>
       </div>
 
       {/* Controls: @ui-sdk/react SegmentedControl + Slider */}
@@ -598,35 +589,6 @@ export function SilhouetteStageNode({
             })}
           </div>
         </div>
-
-        <Slider
-          min={5}
-          max={95}
-          step={1}
-          value={garment.easeLevel}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                silhouette: current,
-                easeLevel: Array.isArray(val) ? val[0] : val,
-                silhouetteConfirmed: true,
-              },
-              t("silhouette.triggerEase"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex items-center justify-between atelier-sm text-[var(--ink-muted)]">
-            <span>{t("silhouette.sliderMin")}</span>
-            <span>{t("silhouette.sliderMax")}</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("silhouette.sliderAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
       </div>
     </div>
   );
@@ -852,25 +814,20 @@ export function FabricDrapeNode({
                     t("fabric.triggerSelect", { label: swatchName }),
                   )
                 }
-                className="luna-opt luna-opt-card flex cursor-pointer items-center gap-2.5 rounded-2xl p-2.5 text-left"
+                className="luna-opt luna-opt-card flex cursor-pointer flex-col items-stretch gap-2 rounded-2xl p-2 text-left"
               >
                 <OptionConfirmedCheck />
                 <span
-                  className="size-9 shrink-0 rounded-xl shadow-inner"
+                  className="block h-12 w-full rounded-xl shadow-inner"
                   style={{ background: swatch.gradient }}
                 />
-                <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-1.5 px-1 pb-0.5">
                   <span
-                    className={`block truncate atelier-sm font-semibold text-[var(--ink)] ${selected ? "pr-5" : ""}`}
+                    className={`truncate atelier-body font-bold text-[var(--ink)] ${selected ? "pr-5" : ""}`}
                   >
                     {swatchName}
                   </span>
-                  <span className="flex items-baseline justify-between gap-1.5">
-                    <span className="truncate atelier-sm text-[var(--ink-muted)]">
-                      {t(swatch.feelKey)}
-                    </span>
-                    <OptionHintProb visual={visual} className="shrink-0" />
-                  </span>
+                  <OptionHintProb visual={visual} className="shrink-0" />
                 </span>
                 <OptionHintBar
                   barWidthPct={visual.barWidthPct}
@@ -948,93 +905,6 @@ export function FabricDrapeNode({
             })}
           </SegmentedControl>
         </div>
-
-        <Slider
-          min={10}
-          max={95}
-          step={1}
-          value={garment.drapeLevel}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                fabric: garment.fabric ?? "jersey",
-                drapeLevel: Array.isArray(val) ? val[0] : val,
-                fabricConfirmed: true,
-              },
-              t("fabric.triggerDrape"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-            <span>{t("fabric.drapeLabel")}</span>
-            <span>{garment.drapeLevel}</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("fabric.drapeAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
-
-        <Slider
-          min={5}
-          max={95}
-          step={1}
-          value={garment.stretchLevel}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                fabric: garment.fabric ?? "jersey",
-                stretchLevel: Array.isArray(val) ? val[0] : val,
-                fabricConfirmed: true,
-              },
-              t("fabric.triggerStretch"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-            <span>{t("fabric.stretchLabel")}</span>
-            <span>{garment.stretchLevel}</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("fabric.stretchAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
-
-        <Slider
-          min={80}
-          max={420}
-          step={10}
-          value={garment.gsmWeight ?? 200}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                fabric: garment.fabric ?? "jersey",
-                gsmWeight: Array.isArray(val) ? val[0] : val,
-                fabricConfirmed: true,
-              },
-              t("fabric.triggerGsm"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-            <span>{t("fabric.gsmLabel")}</span>
-            <span>{garment.gsmWeight ?? 200} GSM</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("fabric.gsmAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
       </div>
     </div>
   );

@@ -105,19 +105,19 @@ interface PresetCatalogEntry {
 
 // 13 empirically converged Fixed Bucket Cards (10 multi-category + 3 appended from 36 CLO3D garments JEV+Luna 99.5% agreement)
 const FIXED_PRESET_CATALOG: PresetCatalogEntry[] = [
-  { kind: "color_sampling", labelKey: "card.color_sampling", gate: "color", jevSharePct: 21.8, jevConf: 0.96, x: -900, y: -180, width: 390 },
-  { kind: "landmark_pins", labelKey: "card.landmark_pins", gate: "trim", jevSharePct: 20.2, jevConf: 0.92, x: 990, y: -180, width: 420 },
-  { kind: "fabric_drape", labelKey: "card.fabric_drape", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -460, y: -180, width: 390 },
-  { kind: "surface_splicing", labelKey: "card.surface_splicing", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -1340, y: -180, width: 380 },
-  { kind: "hem_occlusion", labelKey: "card.hem_occlusion", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 990, y: 820, width: 410 },
-  { kind: "dxf_frame", labelKey: "card.dxf_frame", gate: "pattern", jevSharePct: 12.3, jevConf: 0.90, x: 990, y: 220, width: 440 },
-  { kind: "sleeve_armhole", labelKey: "card.sleeve_armhole", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -460, y: 560, width: 390 },
-  { kind: "strap_shoulder", labelKey: "card.strap_shoulder", gate: "trim", jevSharePct: 11.6, jevConf: 0.91, x: -1340, y: 300, width: 380 },
-  { kind: "view_pair", labelKey: "card.view_pair", gate: "views", jevSharePct: 10.4, jevConf: 0.83, x: 500, y: -180, width: 450 },
-  { kind: "silhouette_stage", labelKey: "card.silhouette_stage", gate: "silhouette", jevSharePct: 9.1, jevConf: 0.88, x: 500, y: 440, width: 410 },
-  { kind: "ruching_pleats", labelKey: "card.ruching_pleats", gate: "trim", jevSharePct: 6.7, jevConf: 0.73, x: 1480, y: 660, width: 390 },
-  { kind: "corset_shaping", labelKey: "card.corset_shaping", gate: "silhouette", jevSharePct: 4.9, jevConf: 1.0, x: -1340, y: 680, width: 380 },
-  { kind: "closure_studio", labelKey: "card.closure_studio", gate: "closure", jevSharePct: 2.4, jevConf: 0.91, x: -900, y: 540, width: 390 },
+  { kind: "color_sampling", labelKey: "card.color_sampling", gate: "color", jevSharePct: 21.8, jevConf: 0.96, x: -960, y: -180, width: 420 },
+  { kind: "landmark_pins", labelKey: "card.landmark_pins", gate: "trim", jevSharePct: 20.2, jevConf: 0.92, x: 1060, y: -180, width: 440 },
+  { kind: "fabric_drape", labelKey: "card.fabric_drape", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -490, y: -180, width: 430 },
+  { kind: "surface_splicing", labelKey: "card.surface_splicing", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -1440, y: -180, width: 420 },
+  { kind: "hem_occlusion", labelKey: "card.hem_occlusion", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 1060, y: 820, width: 430 },
+  { kind: "dxf_frame", labelKey: "card.dxf_frame", gate: "pattern", jevSharePct: 12.3, jevConf: 0.90, x: 1060, y: 220, width: 450 },
+  { kind: "sleeve_armhole", labelKey: "card.sleeve_armhole", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -490, y: 580, width: 430 },
+  { kind: "strap_shoulder", labelKey: "card.strap_shoulder", gate: "trim", jevSharePct: 11.6, jevConf: 0.91, x: -1440, y: 300, width: 420 },
+  { kind: "view_pair", labelKey: "card.view_pair", gate: "views", jevSharePct: 10.4, jevConf: 0.83, x: 520, y: -180, width: 490 },
+  { kind: "silhouette_stage", labelKey: "card.silhouette_stage", gate: "silhouette", jevSharePct: 9.1, jevConf: 0.88, x: 520, y: 480, width: 450 },
+  { kind: "ruching_pleats", labelKey: "card.ruching_pleats", gate: "trim", jevSharePct: 6.7, jevConf: 0.73, x: 1560, y: 660, width: 420 },
+  { kind: "corset_shaping", labelKey: "card.corset_shaping", gate: "silhouette", jevSharePct: 4.9, jevConf: 1.0, x: -1440, y: 680, width: 420 },
+  { kind: "closure_studio", labelKey: "card.closure_studio", gate: "closure", jevSharePct: 2.4, jevConf: 0.91, x: -960, y: 560, width: 420 },
 ];
 
 const PRESET_ORDER: FixedPresetKind[] = [
@@ -147,15 +147,15 @@ const ELEMENT_LAYOUT: Record<
     ]),
   ),
   image_approval: {
-    x: 1480,
+    x: 1560,
     y: 0,
-    width: 560,
+    width: 600,
     labelKey: "card.image_approval",
   },
   ready_seal: {
-    x: 2090,
+    x: 2210,
     y: 0,
-    width: 490,
+    width: 530,
     labelKey: "card.ready_seal",
   },
 } as Record<
@@ -193,7 +193,7 @@ function initialNodes(): CanvasNode[] {
       kind: "source_board",
       x: 0,
       y: 0,
-      width: 448,
+      width: 472,
       spawnedAt: Date.now(),
     },
   ];

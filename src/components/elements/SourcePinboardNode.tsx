@@ -8,6 +8,7 @@ import { motion } from "motion/react";
 import {
   useEffect,
   useReducer,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -78,6 +79,7 @@ export function SourcePinboardNode({
     createInitialPinboardState,
   );
   const { stageView, pinMode } = pinboard;
+  const [pinBarOpen, setPinBarOpen] = useState(false);
   const hasFrontImage = Boolean(garment.frontImage);
   const hasBackImage = Boolean(garment.backImage);
   const activeViewHasImage = canPlacePinOnView(
@@ -178,40 +180,51 @@ export function SourcePinboardNode({
           </SegmentedControl>
 
           {activeViewHasImage ? (
-            <div className="flex items-center gap-1 rounded-full border border-white/70 bg-[var(--surface)]/88 p-0.5 shadow-sm backdrop-blur-md">
-              {(
-                [
-                  ["craft", "pinboard.pinBtnCraft"],
-                  ["splice", "pinboard.pinBtnSplice"],
-                  ["exclude", "pinboard.pinBtnExclude"],
-                ] as const
-              ).map(([role, labelKey]) => {
-                const active =
-                  pinMode.phase === "placing" && pinMode.role === role;
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() =>
-                      dispatchPinboard({
-                        type: "TOGGLE_PIN_ROLE",
-                        role,
-                        hasActiveImage: activeViewHasImage,
-                      })
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 atelier-sm font-medium transition-colors duration-150"
-                    style={{
-                      backgroundColor: active ? "var(--ink)" : "transparent",
-                      color: active ? "#ffffff" : "var(--ink)",
-                    }}
-                  >
-                    {active ? (
-                      <MapPinPlus className="size-3.5" aria-hidden="true" />
-                    ) : null}
-                    <span>{t(labelKey)}</span>
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-1 rounded-full border border-white/70 bg-[var(--surface)]/90 p-1 shadow-sm backdrop-blur-md">
+              {pinBarOpen || pinMode.phase === "placing" ? (
+                (
+                  [
+                    ["craft", "pinboard.pinBtnCraft"],
+                    ["splice", "pinboard.pinBtnSplice"],
+                    ["exclude", "pinboard.pinBtnExclude"],
+                  ] as const
+                ).map(([role, labelKey]) => {
+                  const active =
+                    pinMode.phase === "placing" && pinMode.role === role;
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() =>
+                        dispatchPinboard({
+                          type: "TOGGLE_PIN_ROLE",
+                          role,
+                          hasActiveImage: activeViewHasImage,
+                        })
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 atelier-sm font-semibold transition-colors duration-150"
+                      style={{
+                        backgroundColor: active ? "var(--ink)" : "transparent",
+                        color: active ? "#ffffff" : "var(--ink)",
+                      }}
+                    >
+                      {active ? (
+                        <MapPinPlus className="size-3.5" aria-hidden="true" />
+                      ) : null}
+                      <span>{t(labelKey)}</span>
+                    </button>
+                  );
+                })
+              ) : null}
+              <button
+                type="button"
+                aria-label={t("pinboard.pinBtnCraft")}
+                title={t("pinboard.pinBtnCraft")}
+                onClick={() => setPinBarOpen((prev) => !prev)}
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
+              >
+                <MapPinPlus className="size-4" aria-hidden="true" />
+              </button>
             </div>
           ) : null}
         </div>
@@ -467,40 +480,30 @@ export function SourcePinboardNode({
                 transition={{ type: "spring", stiffness: 180, damping: 24 }}
               />
             </svg>
-            <div className="flex items-baseline gap-2 tabular-nums">
+            <div className="flex items-baseline gap-1.5 tabular-nums">
               <span className="atelier-body font-bold text-[var(--ink)]">
-                {readinessPct}%
-              </span>
-              <span className="atelier-sm text-[var(--ink-muted)]">
-                {t("pinboard.passedFraction", {
-                  passed: passedCount,
-                  total: GATE_LABELS.length,
-                })}
+                {passedCount}/{GATE_LABELS.length}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Compact 2-Column Gate Rail */}
-      <div className="flex flex-col gap-2.5 px-4 py-3.5">
+      {/* Big Visual 2-Column Gate Chips (No % clutter) */}
+      <div className="flex flex-col gap-3 px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           {isEvaluating ? (
             <Shimmer>{t("pinboard.evaluating")}</Shimmer>
           ) : (
-            <span className="min-w-0 truncate atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
-              {evaluation
-                ? t("pinboard.evalMeta", {
-                    count: evaluation.visionAttachedCount ?? 0,
-                  })
-                : t("pinboard.pendingEval")}
+            <span className="atelier-sm font-semibold text-[var(--ink-muted)] tabular-nums">
+              {passedCount}/{GATE_LABELS.length}
             </span>
           )}
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onExpandReview}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
             >
               <Maximize2 className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
               <span>{t("pinboard.expandReview")}</span>
@@ -509,7 +512,7 @@ export function SourcePinboardNode({
               type="button"
               onClick={onRunCheck}
               disabled={isEvaluating}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-[var(--ink)] px-3 py-1 atelier-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)] px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
               <span>{t("pinboard.recheck")}</span>
@@ -517,18 +520,17 @@ export function SourcePinboardNode({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-2">
           {GATE_LABELS.map((item) => {
             const prob = gates[item.key] ?? 0;
             const passed = prob >= 0.72;
-            const pct = Math.round(Math.max(0, Math.min(1, prob)) * 100);
             const active = activeGate === item.key;
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => onSelectGate(item.key)}
-                className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-transparent bg-[var(--bg-canvas)]/70 px-2.5 py-1.5 text-left transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]"
+                className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-transparent bg-[var(--bg-canvas)]/80 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]"
                 style={
                   active
                     ? {
@@ -538,23 +540,24 @@ export function SourcePinboardNode({
                     : undefined
                 }
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2.5">
                   <span
-                    className="size-2 shrink-0 rounded-full"
+                    className="size-2.5 shrink-0 rounded-full"
                     style={{
                       backgroundColor: passed ? "var(--pass)" : "var(--accent)",
                     }}
                   />
-                  <span className="truncate atelier-sm font-medium text-[var(--ink)]">
+                  <span className="truncate atelier-body font-semibold text-[var(--ink)]">
                     {t(item.labelKey)}
                   </span>
                 </span>
-                <span
-                  className="shrink-0 atelier-sm font-semibold tabular-nums"
-                  style={{ color: passed ? "var(--pass)" : "var(--ink-muted)" }}
-                >
-                  {pct}%
-                </span>
+                {passed ? (
+                  <Check
+                    className="size-4 shrink-0 text-[var(--pass)]"
+                    strokeWidth={2.8}
+                    aria-hidden="true"
+                  />
+                ) : null}
               </button>
             );
           })}

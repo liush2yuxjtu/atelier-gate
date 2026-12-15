@@ -3,13 +3,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from "@ui-sdk/react/slider";
 import { Check, ExternalLink, FileUp, FolderArchive, GripHorizontal, Images, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { useMemo, type PointerEvent as ReactPointerEvent } from "react";
@@ -61,10 +54,18 @@ function NodeHeader({
       <h3 className="atelier-heading truncate">{title}</h3>
       <div className="flex shrink-0 items-center gap-2.5">
         <span
-          className="atelier-sm font-semibold tabular-nums"
-          style={{ color: passed ? "var(--pass)" : "var(--accent)" }}
+          className="inline-flex size-6 items-center justify-center rounded-full"
+          style={{
+            backgroundColor: passed ? "var(--pass-soft)" : "var(--accent-soft)",
+            color: passed ? "var(--pass)" : "var(--accent)",
+          }}
+          aria-hidden="true"
         >
-          {Math.round(probability * 100)}%
+          {passed ? (
+            <Check className="size-3.5" strokeWidth={3} />
+          ) : (
+            <span className="size-2 rounded-full bg-[var(--accent)]" />
+          )}
         </span>
         <GripHorizontal className="size-4 text-[var(--ink-muted)]" aria-hidden="true" />
       </div>
@@ -733,66 +734,6 @@ export function DxfPatternNode({
           ))}
         </SegmentedControl>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Slider
-            min={38}
-            max={135}
-            step={1}
-            value={garment.garmentLengthCm ?? 58}
-            onValueChange={(val) =>
-              onConfirm(
-                {
-                  sizeBase: garment.sizeBase ?? "M",
-                  garmentLengthCm: Array.isArray(val) ? val[0] : val,
-                  patternConfirmed: true,
-                },
-                t("pattern.triggerLength"),
-              )
-            }
-            className="ui-slider"
-          >
-            <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-              <span>{t("pattern.lengthLabel")}</span>
-              <span>{garment.garmentLengthCm ?? 58} cm</span>
-            </div>
-            <SliderControl className="ui-slider-control">
-              <SliderTrack className="ui-slider-track">
-                <SliderIndicator className="ui-slider-indicator" />
-              </SliderTrack>
-              <SliderThumb aria-label={t("pattern.lengthAria")} className="ui-slider-thumb" />
-            </SliderControl>
-          </Slider>
-
-          <Slider
-            min={0}
-            max={24}
-            step={1}
-            value={garment.chestEaseCm ?? 6}
-            onValueChange={(val) =>
-              onConfirm(
-                {
-                  sizeBase: garment.sizeBase ?? "M",
-                  chestEaseCm: Array.isArray(val) ? val[0] : val,
-                  patternConfirmed: true,
-                },
-                t("pattern.triggerChestEase"),
-              )
-            }
-            className="ui-slider"
-          >
-            <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-              <span>{t("pattern.chestEaseLabel")}</span>
-              <span>+{garment.chestEaseCm ?? 6} cm</span>
-            </div>
-            <SliderControl className="ui-slider-control">
-              <SliderTrack className="ui-slider-track">
-                <SliderIndicator className="ui-slider-indicator" />
-              </SliderTrack>
-              <SliderThumb aria-label={t("pattern.chestEaseAria")} className="ui-slider-thumb" />
-            </SliderControl>
-          </Slider>
-        </div>
-
         <button
           type="button"
           onClick={() =>
@@ -801,9 +742,9 @@ export function DxfPatternNode({
               t("pattern.triggerLock"),
             )
           }
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-3 atelier-body font-semibold text-white transition-opacity duration-150 hover:opacity-90"
         >
-          <Check className="size-3.5" aria-hidden="true" />
+          <Check className="size-4" aria-hidden="true" />
           <span>{t("pattern.lockButton")}</span>
         </button>
       </div>
@@ -840,14 +781,8 @@ export function ReadySealNode({
   onOpenImageApproval: () => void;
   onTriggerBatchGenerate?: () => void;
 }) {
-  const { locale, t, displayGarmentTitle, displayColorName } = useI18n();
+  const { locale, t, displayGarmentTitle } = useI18n();
   const garmentTitle = displayGarmentTitle(garment);
-  const silhouetteLabel = garment.silhouette
-    ? t(`silhouette.${garment.silhouette}` as MessageKey)
-    : t("readySeal.tbd");
-  const fabricLabel = garment.fabric
-    ? t(`fabric.${garment.fabric}.name` as MessageKey)
-    : t("readySeal.tbd");
 
   const dxfThumbUrl = useMemo(
     () => (garment.dxfPreview ? renderDxfToPngDataUrl(garment.dxfPreview) : null),
@@ -974,14 +909,8 @@ export function ReadySealNode({
           </span>
         </div>
 
-        {/* BIG Design Spec Image Set Grid (Reference + Zoom-In + Different Angle — all plates visible) */}
-        <div
-          className={
-            packThumbs.length > 4
-              ? "grid grid-cols-3 gap-2"
-              : "grid grid-cols-2 gap-2.5"
-          }
-        >
+        {/* BIG Design Spec Image Set Grid (2-col large editorial plates) */}
+        <div className="grid grid-cols-2 gap-2.5">
           {packThumbs.map((thumb, idx) => {
             const badgeText =
               thumb.role === "zoom_in"
@@ -998,7 +927,7 @@ export function ReadySealNode({
             return (
               <div
                 key={`${thumb.src}-${idx}`}
-                className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]"
+                className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]"
               >
                 <img
                   src={thumb.src}
@@ -1007,64 +936,14 @@ export function ReadySealNode({
                   draggable={false}
                 />
                 <span
-                  className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                  className="pointer-events-none absolute top-2 left-2 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                   style={{ backgroundColor: badgeBg }}
                 >
                   {badgeText}
                 </span>
-                <span className="pointer-events-none absolute right-2 bottom-2 left-2 truncate rounded-full bg-[var(--surface)]/92 px-2.5 py-0.5 atelier-sm font-medium text-[var(--ink)] backdrop-blur-xs">
-                  {thumb.label}
-                </span>
               </div>
             );
           })}
-        </div>
-
-        {/* Minimal Spec Strip */}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-y border-[var(--border)] py-2.5 atelier-sm">
-          <div className="flex justify-between gap-2">
-            <span className="text-[var(--ink-muted)]">{t("readySeal.specColor")}</span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)]">
-              <span
-                className="size-3 rounded-full border border-black/15"
-                style={{ backgroundColor: garment.baseColorHex || "#16151a" }}
-              />
-              <span>
-                {displayColorName(
-                  garment.baseColorName,
-                  "readySeal.sampledFallback",
-                )}
-              </span>
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span className="text-[var(--ink-muted)]">{t("readySeal.specFabric")}</span>
-            <span className="truncate font-medium text-[var(--ink)]">
-              {fabricLabel}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span className="text-[var(--ink-muted)]">{t("readySeal.specSilhouette")}</span>
-            <span className="truncate font-medium text-[var(--ink)]">
-              {silhouetteLabel}
-            </span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span className="text-[var(--ink-muted)]">{t("readySeal.specSignoff")}</span>
-            <span
-              className="font-semibold"
-              style={{
-                color:
-                  approvedVisual && !batchStaleAfterEdit
-                    ? "var(--pass)"
-                    : "var(--accent)",
-              }}
-            >
-              {approvedVisual
-                ? t("readySeal.approvedCount", { count: detailPlateCount })
-                : t("readySeal.referenceOnly")}
-            </span>
-          </div>
         </div>
 
         {isBatchGenerating ? (

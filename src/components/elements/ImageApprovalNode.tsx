@@ -263,34 +263,6 @@ export function ImageApprovalNode({
       ? garment.backImage
       : garment.frontImage;
 
-  const followRef = t("approval.trait.followRef");
-  const traitPairs: Array<[string, string]> = [
-    [
-      t("approval.trait.silhouette"),
-      garment.silhouette
-        ? t(`silhouette.${garment.silhouette}` as MessageKey)
-        : followRef,
-    ],
-    [
-      t("approval.trait.fabric"),
-      garment.fabric
-        ? t(`fabric.${garment.fabric}.name` as MessageKey)
-        : followRef,
-    ],
-    [
-      t("approval.trait.neckline"),
-      garment.neckline
-        ? t(`neckline.${garment.neckline}` as MessageKey)
-        : followRef,
-    ],
-    [
-      t("approval.trait.back"),
-      garment.closure
-        ? t(`closure.${garment.closure}` as MessageKey)
-        : followRef,
-    ],
-  ];
-
   const artifactFocusLabel = artifact
     ? t(`approval.preset.${artifact.presetId}` as MessageKey) ||
       artifact.focusLabel
@@ -371,53 +343,112 @@ export function ImageApprovalNode({
         </div>
       ) : null}
 
-      <SegmentedControl
-        value={activeGroup}
-        onValueChange={(value) => {
-          const nextGroup = value as ApprovalGroup;
-          const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
-            (p) => p.group === nextGroup,
-          );
-          onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
-        }}
-        className="ui-segmented w-full justify-between"
-      >
-        <SegmentedControlIndicator className="ui-segmented-indicator" />
-        {APPROVAL_GROUP_OPTIONS.map((grp) => (
-          <SegmentedControlItem
-            key={grp.id}
-            value={grp.id}
-            className="ui-segmented-item flex-1 text-center"
-          >
-            {t(grp.labelKey)}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-
-      <div className="grid grid-cols-2 gap-1.5">
-        {groupPresets.map((opt) => {
-          const selected = activePreset === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={isGenerating}
-              onClick={() => onSelectPreset(opt.id)}
-              className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
-              style={{
-                borderColor: selected ? "var(--ink)" : "var(--border)",
-                backgroundColor: selected
-                  ? "var(--surface-subtle)"
-                  : "var(--surface)",
-                color: "var(--ink)",
-                fontWeight: selected ? 600 : 400,
+      {artifact || candidates.length >= 2 ? (
+        <details className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]/60 px-3 py-2">
+          <summary className="cursor-pointer select-none atelier-sm font-semibold text-[var(--ink-muted)]">
+            {currentPresetLabel}
+          </summary>
+          <div className="mt-2.5 flex flex-col gap-2">
+            <SegmentedControl
+              value={activeGroup}
+              onValueChange={(value) => {
+                const nextGroup = value as ApprovalGroup;
+                const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
+                  (p) => p.group === nextGroup,
+                );
+                onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
               }}
+              className="ui-segmented w-full justify-between"
             >
-              <span className="truncate">{t(opt.labelKey)}</span>
-            </button>
-          );
-        })}
-      </div>
+              <SegmentedControlIndicator className="ui-segmented-indicator" />
+              {APPROVAL_GROUP_OPTIONS.map((grp) => (
+                <SegmentedControlItem
+                  key={grp.id}
+                  value={grp.id}
+                  className="ui-segmented-item flex-1 text-center"
+                >
+                  {t(grp.labelKey)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {groupPresets.map((opt) => {
+                const selected = activePreset === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => onSelectPreset(opt.id)}
+                    className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                    style={{
+                      borderColor: selected ? "var(--ink)" : "var(--border)",
+                      backgroundColor: selected
+                        ? "var(--surface)"
+                        : "var(--surface)",
+                      color: "var(--ink)",
+                      fontWeight: selected ? 600 : 500,
+                    }}
+                  >
+                    <span className="truncate">{t(opt.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </details>
+      ) : (
+        <>
+          <SegmentedControl
+            value={activeGroup}
+            onValueChange={(value) => {
+              const nextGroup = value as ApprovalGroup;
+              const firstInGroup = APPROVAL_PRESET_OPTIONS.find(
+                (p) => p.group === nextGroup,
+              );
+              onSelectGroup(nextGroup, firstInGroup?.id ?? activePreset);
+            }}
+            className="ui-segmented w-full justify-between"
+          >
+            <SegmentedControlIndicator className="ui-segmented-indicator" />
+            {APPROVAL_GROUP_OPTIONS.map((grp) => (
+              <SegmentedControlItem
+                key={grp.id}
+                value={grp.id}
+                className="ui-segmented-item flex-1 text-center"
+              >
+                {t(grp.labelKey)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {groupPresets.map((opt) => {
+              const selected = activePreset === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => onSelectPreset(opt.id)}
+                  className="flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left atelier-sm transition-colors duration-150 disabled:opacity-60"
+                  style={{
+                    borderColor: selected ? "var(--ink)" : "var(--border)",
+                    backgroundColor: selected
+                      ? "var(--surface-subtle)"
+                      : "var(--surface)",
+                    color: "var(--ink)",
+                    fontWeight: selected ? 600 : 500,
+                  }}
+                >
+                  <span className="truncate">{t(opt.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* Single-View Approval Stage */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
@@ -524,19 +555,19 @@ export function ImageApprovalNode({
                         draggable={false}
                       />
                       <span
-                        className="pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        className="pointer-events-none absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                         style={{
                           backgroundColor: isLockedCand
                             ? "var(--pass)"
                             : isPicked
                               ? "var(--ink)"
-                              : "rgba(17,18,20,0.72)",
+                              : "rgba(17,18,20,0.75)",
                         }}
                       >
                         {t("approval.optionBadge", { label: optLabel })}
                       </span>
                       <span
-                        className="pointer-events-none absolute top-2 right-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                        className="pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                         style={{
                           backgroundColor:
                             cand.specRole === "zoom_in"
@@ -580,10 +611,10 @@ export function ImageApprovalNode({
                 <img
                   src={referenceImage}
                   alt={t("approval.refAlt")}
-                  className="h-[320px] w-full object-cover object-top"
+                  className="h-[380px] w-full object-cover object-top"
                   draggable={false}
                 />
-                <div className="px-2.5 py-1.5 text-center atelier-sm text-[var(--ink-muted)]">
+                <div className="px-3 py-2 text-center atelier-sm font-semibold text-[var(--ink-muted)]">
                   {t("approval.originalLabel")}
                 </div>
               </div>
@@ -591,10 +622,10 @@ export function ImageApprovalNode({
                 <img
                   src={artifact.imageUrl}
                   alt={artifactFocusLabel}
-                  className="h-[320px] w-full object-cover object-top"
+                  className="h-[380px] w-full object-cover object-top"
                   draggable={false}
                 />
-                <div className="px-2.5 py-1.5 text-center atelier-sm font-medium text-[var(--ink)]">
+                <div className="px-3 py-2 text-center atelier-sm font-semibold text-[var(--ink)]">
                   {artifactFocusLabel}
                 </div>
               </div>
@@ -603,13 +634,13 @@ export function ImageApprovalNode({
             <img
               src={artifact.imageUrl}
               alt={artifactFocusLabel}
-              className="block h-[360px] w-full bg-[var(--bg-canvas)] object-contain"
+              className="block h-[420px] w-full bg-[var(--bg-canvas)] object-contain"
               draggable={false}
             />
           )
         ) : (
           <div className="flex flex-col">
-            <div className="relative h-[240px] w-full overflow-hidden bg-[var(--bg-canvas)]">
+            <div className="relative h-[320px] w-full overflow-hidden bg-[var(--bg-canvas)]">
               {referenceImage ? (
                 <img
                   src={referenceImage}
@@ -622,25 +653,15 @@ export function ImageApprovalNode({
                   {t("approval.noRef")}
                 </div>
               )}
-              <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-full bg-[var(--surface)]/90 px-3 py-1 atelier-sm font-semibold text-[var(--ink)] backdrop-blur-xs">
+              <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-[var(--surface)]/92 px-3.5 py-1 atelier-body font-bold text-[var(--ink)] backdrop-blur-xs">
                 {currentPresetLabel}
               </span>
-            </div>
-            <div className="grid grid-cols-4 gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 atelier-sm">
-              {traitPairs.map(([k, v]) => (
-                <div key={k} className="flex min-w-0 flex-col">
-                  <span className="text-[var(--ink-muted)]">{k}</span>
-                  <span className="truncate font-medium text-[var(--ink)]">
-                    {v}
-                  </span>
-                </div>
-              ))}
             </div>
           </div>
         )}
       </div>
 
-      {!hasBatchSlots ? (
+      {!hasBatchSlots && !artifact ? (
         <input
           type="text"
           value={revisionNote}
@@ -648,7 +669,7 @@ export function ImageApprovalNode({
           disabled={isGenerating}
           placeholder={t("approval.notePlaceholder")}
           aria-label={t("approval.noteAria")}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
+          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 atelier-sm text-[var(--ink)] outline-none transition-colors duration-150 placeholder:text-[var(--ink-muted)] focus:border-[var(--ink)] disabled:opacity-60"
         />
       ) : null}
 
@@ -953,7 +974,7 @@ export function ImageApprovalNode({
 
                       {/* Role Badge */}
                       <span
-                        className="pointer-events-none absolute top-1.5 left-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                        className="pointer-events-none absolute top-2 left-2 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                         style={{
                           backgroundColor:
                             slot.specRole === "zoom_in"
@@ -1026,9 +1047,9 @@ export function ImageApprovalNode({
                     </div>
 
                     {/* Plate Footer */}
-                    <div className="flex items-center justify-between gap-1.5 border-t border-[var(--border)] px-2 py-1.5">
+                    <div className="flex items-center justify-between gap-1.5 border-t border-[var(--border)] px-2.5 py-2">
                       <span
-                        className="truncate text-[12px] font-medium text-[var(--ink)]"
+                        className="truncate atelier-sm font-semibold text-[var(--ink)]"
                         title={slotTitle}
                       >
                         {slotTitle}

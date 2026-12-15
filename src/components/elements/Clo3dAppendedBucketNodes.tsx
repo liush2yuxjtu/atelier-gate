@@ -3,13 +3,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from "@ui-sdk/react/slider";
 import { Check, GripHorizontal, Layers, Pipette, Scissors } from "lucide-react";
 import { motion } from "motion/react";
 import {
@@ -64,10 +57,18 @@ function AppendedNodeHeader({
       </div>
       <div className="flex shrink-0 items-center gap-2.5">
         <span
-          className="atelier-sm font-semibold tabular-nums"
-          style={{ color: passed ? "var(--pass)" : "var(--accent)" }}
+          className="inline-flex size-6 items-center justify-center rounded-full"
+          style={{
+            backgroundColor: passed ? "var(--pass-soft)" : "var(--accent-soft)",
+            color: passed ? "var(--pass)" : "var(--accent)",
+          }}
+          aria-hidden="true"
         >
-          {Math.round(probability * 100)}%
+          {passed ? (
+            <Check className="size-3.5" strokeWidth={3} />
+          ) : (
+            <span className="size-2 rounded-full bg-[var(--accent)]" />
+          )}
         </span>
         <GripHorizontal
           className="size-4 text-[var(--ink-muted)]"
@@ -99,15 +100,6 @@ const FINISH_OPTS: Array<{ id: SurfaceFinishChoice; labelKey: MessageKey }> = [
   { id: "glossy_satin", labelKey: "color.finish.glossy_satin" },
   { id: "washed_vintage", labelKey: "color.finish.washed_vintage" },
 ];
-
-function hexToRgbLabel(hex: string): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return "RGB(22,21,26)";
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `RGB(${r},${g},${b})`;
-}
 
 export function ColorSamplingNode({
   garment,
@@ -201,7 +193,7 @@ export function ColorSamplingNode({
           tabIndex={0}
           aria-label={t("color.eyedropperAria")}
           onClick={handleEyedropperClick}
-          className="group relative aspect-[4/3] w-full cursor-crosshair overflow-hidden bg-[var(--surface-subtle)]"
+          className="group relative aspect-[3/4] w-full cursor-crosshair overflow-hidden bg-[var(--surface-subtle)]"
         >
           <img
             ref={imgRef}
@@ -249,12 +241,9 @@ export function ColorSamplingNode({
             />
             <span className="block size-full" style={{ backgroundColor: hex }} />
           </label>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="truncate atelier-sm font-semibold text-[var(--ink)]">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="truncate atelier-body font-bold text-[var(--ink)]">
               {name}
-            </div>
-            <div className="atelier-sm tabular-nums text-[var(--ink-muted)]">
-              {hex.toUpperCase()} · {hexToRgbLabel(hex)}
             </div>
           </div>
 
@@ -359,7 +348,7 @@ export function ColorSamplingNode({
           </SegmentedControl>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-8 gap-2">
           {COLOR_SWATCHES.map((sw) => {
             const selected = hex.toLowerCase() === sw.hex.toLowerCase();
             const swatchLabel = t(sw.nameKey);
@@ -367,6 +356,8 @@ export function ColorSamplingNode({
               <button
                 key={sw.hex}
                 type="button"
+                title={swatchLabel}
+                aria-label={swatchLabel}
                 onClick={() =>
                   onConfirm(
                     {
@@ -377,21 +368,15 @@ export function ColorSamplingNode({
                     t("color.triggerSwatch", { label: swatchLabel }),
                   )
                 }
-                className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border px-1.5 py-1.5 transition-colors duration-150"
+                className="flex aspect-square cursor-pointer items-center justify-center rounded-full border-2 p-0.5 transition-transform duration-150 hover:scale-110"
                 style={{
-                  borderColor: selected ? "var(--ink)" : "var(--border)",
-                  backgroundColor: selected
-                    ? "var(--surface-subtle)"
-                    : "var(--surface)",
+                  borderColor: selected ? "var(--ink)" : "transparent",
                 }}
               >
                 <span
-                  className="size-5 rounded-full border border-black/15"
+                  className="block size-full rounded-full border border-black/15 shadow-inner"
                   style={{ backgroundColor: sw.hex }}
                 />
-                <span className="truncate atelier-sm font-medium text-[var(--ink)]">
-                  {swatchLabel}
-                </span>
               </button>
             );
           })}
@@ -836,35 +821,6 @@ export function SurfaceSplicingNode({
           </div>
         </div>
 
-        <Slider
-          min={0}
-          max={85}
-          step={5}
-          value={garment.sheerOpacity ?? 0}
-          onValueChange={(val) =>
-            onConfirm(
-              {
-                sheerOpacity: Array.isArray(val) ? val[0] : val,
-                fabric: garment.fabric ?? "lace_mesh",
-                fabricConfirmed: true,
-              },
-              t("splicing.triggerSheer"),
-            )
-          }
-          className="ui-slider"
-        >
-          <div className="flex justify-between atelier-sm text-[var(--ink-muted)] tabular-nums">
-            <span>{t("splicing.sheerLabel")}</span>
-            <span>{garment.sheerOpacity ?? 0}%</span>
-          </div>
-          <SliderControl className="ui-slider-control">
-            <SliderTrack className="ui-slider-track">
-              <SliderIndicator className="ui-slider-indicator" />
-            </SliderTrack>
-            <SliderThumb aria-label={t("splicing.sheerAria")} className="ui-slider-thumb" />
-          </SliderControl>
-        </Slider>
-
         <button
           type="button"
           onClick={() =>
@@ -877,7 +833,7 @@ export function SurfaceSplicingNode({
               t("splicing.triggerConfirm"),
             )
           }
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2.5 atelier-body font-semibold text-white transition-opacity duration-150 hover:opacity-90"
         >
           <Check className="size-3.5" aria-hidden="true" />
           <span>{t("splicing.confirmButton")}</span>

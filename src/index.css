@@ -25,10 +25,10 @@
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
 
-  /* Strict 3-size body scale (hero/brand wordmark exempt) */
-  --text-heading: 1.125rem;
-  --text-body: 0.9375rem;
-  --text-sm: 0.8125rem;
+  /* Bold editorial 3-size scale: Big Type · Few Words · Big Visuals */
+  --text-heading: 1.375rem;
+  --text-body: 1.0625rem;
+  --text-sm: 0.9375rem;
 
   --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
   --shadow-node: 0 1px 2px rgba(17, 18, 20, 0.04), 0 14px 34px -14px rgba(17, 18, 20, 0.14);
@@ -68,9 +68,9 @@ body {
 .atelier-heading {
   font-family: var(--font-display);
   font-size: var(--text-heading);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.22;
   color: var(--ink);
 }
 
@@ -122,8 +122,8 @@ body {
   color: var(--ink-muted);
   font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-weight: 500;
-  padding: 6px 13px;
+  font-weight: 600;
+  padding: 8px 12px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
