@@ -257,23 +257,28 @@ with sync_playwright() as p:
     page.wait_for_timeout(150)
 
     page.wait_for_function("() => Boolean(window.__ATELIER_SCROLL_WORLD__)", timeout=10000)
+    page.wait_for_function("() => window.__ATELIER_SCROLL_WORLD__.getState().loadedBlobClips >= 1", timeout=15000)
     sw_start = page.evaluate("() => window.__ATELIER_SCROLL_WORLD__.getState()")
     page.evaluate("""() => {
-        const sec = document.getElementById('scroll-world');
-        if (sec) window.scrollTo(0, sec.offsetTop + sec.offsetHeight * 0.55);
+        const track = document.querySelector('#world .sw-track');
+        if (track) window.scrollTo(0, track.offsetHeight * 0.52);
     }""")
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(500)
     sw_mid = page.evaluate("() => window.__ATELIER_SCROLL_WORLD__.getState()")
     sw_video_rect = page.evaluate("""() => {
-        const el = document.getElementById('scroll-world-video');
+        const scenes = Array.from(document.querySelectorAll('#world .sw-scene'));
+        const vis = scenes.find(s => Number(s.style.opacity || 0) > 0.5) || scenes[0];
+        const el = vis ? (vis.querySelector('video') || vis.querySelector('img')) : null;
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return { top: r.top, bottom: r.bottom, width: r.width, height: r.height };
     }""")
+    assert sw_mid["engine"] == "oso95/scroll-world", f"expected oso95/scroll-world engine: {sw_mid}"
+    assert sw_mid["segmentCount"] == 11, f"expected 11 segments (6 scenes + 5 connectors): {sw_mid}"
     assert sw_mid["activeStep"] > sw_start["activeStep"], f"scroll-world did not advance step: {sw_start} -> {sw_mid}"
-    assert sw_mid["targetTime"] > sw_start["targetTime"] + 1.0, f"scroll-world targetTime did not scrub forward: {sw_start} -> {sw_mid}"
+    assert sw_mid["loadedBlobClips"] >= 2, f"scroll-world did not lazy-load Blob clips: {sw_mid}"
     assert sw_video_rect and 40 <= sw_video_rect["top"] <= 260 and sw_video_rect["width"] >= 500, (
-        f"scroll-world sticky video not pinned in viewport at mid-scroll: {sw_video_rect}"
+        f"scroll-world scene stage not pinned cleanly in viewport at mid-scroll: {sw_video_rect}"
     )
 
     home_overflow_issues = []
@@ -429,9 +434,10 @@ with sync_playwright() as p:
         "restoredApprovalPhase": restored_snap["visualApproval"]["phase"],
         "responsiveViewportsChecked": 7,
         "responsiveIssues": len(responsive_issues),
+        "scrollWorldEngine": sw_mid["engine"],
         "scrollWorldStartStep": sw_start["activeStep"],
         "scrollWorldMidStep": sw_mid["activeStep"],
-        "scrollWorldMidTargetS": sw_mid["targetTime"],
+        "scrollWorldLoadedClips": sw_mid["loadedBlobClips"],
         "scrollWorldVideoTop": round(sw_video_rect["top"], 1),
         "homeOverflowIssues": len(home_overflow_issues),
         "pageErrors": len(errors),
@@ -491,12 +497,13 @@ with sync_playwright() as p:
   );
   check(
     "chromium_scroll_world_scrub",
-    summary.scrollWorldMidStep > summary.scrollWorldStartStep &&
-      summary.scrollWorldMidTargetS > 1 &&
+    summary.scrollWorldEngine === "oso95/scroll-world" &&
+      summary.scrollWorldMidStep > summary.scrollWorldStartStep &&
+      summary.scrollWorldLoadedClips >= 2 &&
       summary.scrollWorldVideoTop >= 40 &&
       summary.scrollWorldVideoTop <= 260 &&
       summary.homeOverflowIssues === 0,
-    `step=${summary.scrollWorldStartStep}->${summary.scrollWorldMidStep} targetS=${summary.scrollWorldMidTargetS} stickyTop=${summary.scrollWorldVideoTop}px homeOverflows=${summary.homeOverflowIssues}`,
+    `engine=${summary.scrollWorldEngine} step=${summary.scrollWorldStartStep}->${summary.scrollWorldMidStep} blobClips=${summary.scrollWorldLoadedClips} stageTop=${summary.scrollWorldVideoTop}px homeOverflows=${summary.homeOverflowIssues}`,
   );
 }
 
@@ -558,8 +565,10 @@ try {
   for (const staticPath of [
     "/telemetry.js",
     "/styles.css",
+    "/scrub-engine.js",
     "/scroll-world.js",
     "/scroll-chapters.json",
+    "/scroll-world/scene1.jpg",
     "/llms.txt",
     "/robots.txt",
     "/sitemap.xml",
@@ -572,7 +581,10 @@ try {
     );
   }
   for (const videoPath of [
-    "/videos/atelier-gate-v9-en-scroll.mp4",
+    "/scroll-world/scene1.mp4",
+    "/scroll-world/conn1.mp4",
+    "/scroll-world/scene1-m.mp4",
+    "/scroll-world/scene6.mp4",
     "/videos/atelier-gate-v9-en-full-lifecycle.mp4",
   ]) {
     const res = await sendHttp({ port, method: "HEAD", path: videoPath });
