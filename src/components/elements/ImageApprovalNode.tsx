@@ -1089,40 +1089,50 @@ export function ImageApprovalNode({
             {activeBatchSlot?.artifact ? (
               <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)]">
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      data-batch-view-mode="generated"
                       onClick={() => setBatchViewMode("generated")}
-                      className="cursor-pointer rounded-full px-2 py-0.5 text-[12px] font-medium transition-colors duration-150"
+                      className="cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold transition-colors duration-150"
                       style={{
                         backgroundColor:
                           batchViewMode === "generated"
                             ? "var(--ink)"
-                            : "transparent",
+                            : "var(--surface-subtle)",
+                        borderColor:
+                          batchViewMode === "generated"
+                            ? "var(--ink)"
+                            : "var(--border)",
                         color:
                           batchViewMode === "generated"
                             ? "#ffffff"
-                            : "var(--ink-muted)",
+                            : "var(--ink)",
                       }}
                     >
                       {t("approval.viewGenerated")}
                     </button>
                     <button
                       type="button"
+                      data-batch-view-mode="compare"
                       onClick={() => setBatchViewMode("compare")}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium transition-colors duration-150"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-semibold transition-colors duration-150"
                       style={{
                         backgroundColor:
                           batchViewMode === "compare"
                             ? "var(--ink)"
-                            : "transparent",
+                            : "var(--surface-subtle)",
+                        borderColor:
+                          batchViewMode === "compare"
+                            ? "var(--ink)"
+                            : "var(--border)",
                         color:
                           batchViewMode === "compare"
                             ? "#ffffff"
-                            : "var(--ink-muted)",
+                            : "var(--ink)",
                       }}
                     >
-                      <Columns2 className="size-3" aria-hidden="true" />
+                      <Columns2 className="size-3.5" aria-hidden="true" />
                       <span>{t("approval.viewCompare")}</span>
                     </button>
                   </div>
@@ -1191,14 +1201,33 @@ export function ImageApprovalNode({
                           : activeBatchSlot.reasonZhOverride ||
                             t(activeBatchSlot.reasonKey)}
                       </p>
-                      {activeBatchSlot.artifact.optionTitle ? (
-                        <span className="text-[12px] font-medium text-[var(--ink)]">
-                          {locale === "en"
+                      {(() => {
+                        const slotHeading = (
+                          locale === "en"
+                            ? activeBatchSlot.titleEnOverride ||
+                              t(activeBatchSlot.titleKey)
+                            : activeBatchSlot.titleZhOverride ||
+                              t(activeBatchSlot.titleKey)
+                        ).trim();
+                        const optLabel = (
+                          locale === "en"
                             ? activeBatchSlot.artifact.optionTitleEn ||
-                              activeBatchSlot.artifact.optionTitle
-                            : activeBatchSlot.artifact.optionTitle}
-                        </span>
-                      ) : null}
+                              activeBatchSlot.artifact.optionTitle ||
+                              ""
+                            : activeBatchSlot.artifact.optionTitle || ""
+                        ).trim();
+                        if (
+                          !optLabel ||
+                          optLabel.toLowerCase() === slotHeading.toLowerCase()
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <span className="text-[12px] font-medium text-[var(--ink)]">
+                            {optLabel}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

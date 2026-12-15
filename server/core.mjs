@@ -1873,17 +1873,26 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
   const excludeLower = garment.excludeLowerGarment !== false;
   const excludeAccessories = garment.excludeAccessories !== false;
 
+  const isFullFigurePreset =
+    presetId === "missing_back" ||
+    presetId === "unoccluded_front" ||
+    presetId === "front_straighten" ||
+    presetId === "final_signoff" ||
+    presetId === "style3d_target" ||
+    presetId === "fabric_silhouette" ||
+    presetId === "length_slit" ||
+    presetId === "size_base_fit";
+
   const framingNote =
-    scopeTarget === "top_only" &&
-    (presetId === "missing_back" ||
-      presetId === "unoccluded_front" ||
-      presetId === "front_straighten" ||
-      presetId === "final_signoff" ||
-      presetId === "style3d_target")
+    scopeTarget === "top_only" && isFullFigurePreset
       ? excludeLower
-        ? "Framing for TOP ONLY: frame cleanly from head/shoulders to mid-thigh just below the top's true hem (or pair with an unobtrusive neutral fitted studio under-layer if full figure is shown) so the top hem silhouette is unmistakable and clearly a separate upper-body top, NEVER a bare-leg dress."
-        : "Framing for TOP ONLY: strictly preserve the exact top hem length and proportions shown in the front reference; NEVER lengthen the top into a dress."
-      : null;
+        ? "Framing for TOP ONLY: strictly preserve the exact separate upper-body top hem and any exposed midriff/waist boundary shown in the front reference (or pair with an unobtrusive neutral lower garment); NEVER merge or lengthen a separate top into a one-piece dress."
+        : "Framing for TOP ONLY: strictly preserve the exact separate top hem length and exposed midriff/lower boundary shown in the front reference; NEVER merge or lengthen the top into a one-piece dress."
+      : scopeTarget === "full_set" && isFullFigurePreset
+        ? "Framing for TWO-PIECE SET: strictly preserve the exact two-piece construction (separate top hem and separate bottom waistband with any exposed midriff gap exactly as shown in the front reference photo); NEVER merge the top and skirt/bottom into a continuous one-piece dress."
+        : isFullFigurePreset
+          ? "Construction fidelity: strictly preserve the exact garment piece count and waist separation shown in the attached front reference photo (if the reference shows a separate cropped top and bottom with bare midriff, keep them strictly separated as a two-piece set; NEVER merge separate pieces into a one-piece dress)."
+          : null;
 
   const weightCue =
     fabricReady && typeof garment.gsmWeight === "number" && garment.gsmWeight > 0

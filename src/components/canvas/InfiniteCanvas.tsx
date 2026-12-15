@@ -354,7 +354,7 @@ export function InfiniteCanvas({
         data-canvas-ui="true"
         className="pointer-events-auto fixed right-5 bottom-5 z-30 hidden flex-col items-end gap-2.5 lg:flex"
       >
-        {nodes.length > 2 ? (
+        {nodes.length > 2 && !nodes.some((n) => n.kind === "ready_seal") ? (
           <div
             className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-2 backdrop-blur-md"
             style={{ boxShadow: "var(--shadow-float)" }}

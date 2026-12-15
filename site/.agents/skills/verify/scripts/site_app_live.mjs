@@ -252,6 +252,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     toggled_lang = page.locator("html").get_attribute("lang") or ""
     assert toggled_lang != initial_lang, f"lang did not toggle: {initial_lang} -> {toggled_lang}"
+    # Switch back to English before /app checks so P0-1 & P0-3 English guards execute in en locale
+    toggle.click()
+    page.wait_for_timeout(150)
 
     # 2. /app?dev=1 React SPA mount + dev claim persistence & URL strip + flow-first multi-thread check
     resp_app = page.goto(f"{base}/app?dev=1", wait_until="networkidle", timeout=25000)
@@ -267,17 +270,25 @@ with sync_playwright() as p:
     # 3. Flow-first default: zero background multi-thread pill on initial single-thread load
     initial_bg_pill_count = page.locator('[data-bg-threads-pill="true"]').count()
     assert initial_bg_pill_count == 0, f"expected 0 bg pills in default flow, got {initial_bg_pill_count}"
+    # P0-3 regression check: draped-maxi collapsed scope pill must show Dress (not Top Only)
+    page.locator('button:has-text("Front & Back")').first.click()
+    page.wait_for_timeout(150)
+    settings_pill_text = page.locator('[data-views-action="edit_settings"]').first.inner_text()
+    assert "Dress" in settings_pill_text and "Top Only" not in settings_pill_text, (
+        f"P0-3 regression: draped-maxi scope pill showed wrong scope: {settings_pill_text!r}"
+    )
 
     def trigger_single_gen():
         page.locator('button[aria-label*="细节"], button[aria-label*="detail image"]').first.click()
         page.wait_for_timeout(120)
-        details_summary = page.locator('[data-canvas-node="true"] details summary').first
+        approval_node = page.locator('[data-canvas-node="true"]').filter(
+            has=page.locator("h3", has_text="Detail Visual Sign-Off").or_(page.locator("h3", has_text="细节视觉定稿"))
+        ).first
+        details_summary = approval_node.locator("details summary").first
         if details_summary.count() > 0:
             details_summary.click()
             page.wait_for_timeout(80)
-        gen_btn = page.locator('[data-canvas-node="true"] button').filter(
-            has_text="生成"
-        ).or_(page.locator('[data-canvas-node="true"] button').filter(has_text="Generate")).first
+        gen_btn = approval_node.locator('button[class*="w-full"][class*="bg-[var(--ink)]"], button[class*="w-full"][class*="bg-[var(--pass)]"]').first
         gen_btn.click()
 
     # 4. Trigger generation on Project A (draped-maxi), immediately switch to Project B while A is in-flight
@@ -312,6 +323,14 @@ with sync_playwright() as p:
     page.wait_for_function(
         "() => window.__ATELIER_MACHINES__?.snapshot()?.threads?.activeThreadId?.startsWith('ivory-corset__dir-b-')",
         timeout=5000,
+    )
+    # P0-1 regression check: forked direction in English mode must never leak raw Chinese sample title
+    forked_card_title = page.evaluate("""() => {
+        const h = document.querySelector('[data-canvas-node="true"] h3, [data-canvas-node="true"] h2');
+        return (h?.innerText || '').trim();
+    }""")
+    assert not any("\\u4e00" <= ch <= "\\u9fff" for ch in forked_card_title), (
+        f"P0-1 regression: CJK leaked in forked English card title: {forked_card_title!r}"
     )
     sibling_count = page.evaluate(
         "() => window.__ATELIER_MACHINES__.snapshot().threads.siblingDirectionCount"

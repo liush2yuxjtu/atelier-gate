@@ -200,7 +200,7 @@ function initialNodes(): CanvasNode[] {
 function nodeHeightEstimate(kind: ElementKind): number {
   if (kind === "source_board") return 910;
   if (kind === "image_approval") return 690;
-  if (kind === "ready_seal") return 640;
+  if (kind === "ready_seal") return 1080;
   if (kind === "view_pair") return 500;
   if (kind === "dxf_frame") return 480;
   if (kind === "fabric_drape") return 530;
@@ -257,12 +257,13 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
     maxX = Math.max(maxX, n.x + n.width);
     maxY = Math.max(maxY, n.y + nodeHeightEstimate(n.kind));
   }
+  const hasReadySeal = nodes.some((n) => n.kind === "ready_seal");
   const topReserve = vw < 640 ? 68 : 78;
-  const bottomReserve = vw < 768 ? 228 : 132;
-  const sideReserve = vw < 640 ? 16 : vw < 1024 ? 36 : 84;
+  const bottomReserve = vw < 768 ? 228 : hasReadySeal ? 148 : 132;
+  const sideReserve = vw < 640 ? 16 : vw < 1024 ? 36 : hasReadySeal ? 108 : 84;
   const availW = Math.max(240, vw - sideReserve * 2);
   const availH = Math.max(240, vh - topReserve - bottomReserve);
-  const minScale = vw < 640 ? 0.24 : vw < 1024 ? 0.34 : 0.42;
+  const minScale = vw < 640 ? 0.24 : vw < 1024 ? 0.34 : hasReadySeal ? 0.36 : 0.42;
   const scale = Math.min(
     0.94,
     Math.max(minScale, Math.min(availW / (maxX - minX), availH / (maxY - minY))),

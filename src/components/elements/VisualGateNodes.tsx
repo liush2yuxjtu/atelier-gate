@@ -105,7 +105,9 @@ export function ViewPairNode({
   const { t } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scopeHint = optionHints?.scopeTarget;
-  const scopeCurrent = garment.scopeTarget ?? "top_only";
+  const inferredScope =
+    (scopeHint?.top?.[0]?.value as ScopeTargetChoice | undefined) ?? "top_only";
+  const scopeCurrent = garment.scopeTarget ?? inferredScope;
   const scopeConfirmed = Boolean(garment.viewsConfirmed && garment.scopeTarget);
   const scopeConfirmedValue = scopeConfirmed ? scopeCurrent : null;
   const labelForScope = (val: string) => {

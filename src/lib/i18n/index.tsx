@@ -113,11 +113,12 @@ export function resolveGarmentTitle(
   garment: Pick<GarmentPackage, "id" | "title">,
   locale: Locale,
 ): string {
-  if (BUILTIN_SAMPLE_IDS.has(garment.id)) {
-    const zhDefault = zhCNMessages[`sample.${garment.id}.title` as MessageKey];
-    const enDefault = enMessages[`sample.${garment.id}.title` as MessageKey];
+  const baseSampleId = garment.id.split("__dir-")[0];
+  if (BUILTIN_SAMPLE_IDS.has(baseSampleId)) {
+    const zhDefault = zhCNMessages[`sample.${baseSampleId}.title` as MessageKey];
+    const enDefault = enMessages[`sample.${baseSampleId}.title` as MessageKey];
     if (garment.title === zhDefault || garment.title === enDefault) {
-      return translate(locale, `sample.${garment.id}.title` as MessageKey);
+      return translate(locale, `sample.${baseSampleId}.title` as MessageKey);
     }
   }
   const customZhMatch = garment.title.match(/^新建自定义项目 (\d+)$/);
@@ -149,8 +150,9 @@ export function resolvePinDisplayLabel(
   pin: LandmarkPin,
   locale: Locale,
 ): string {
-  if (BUILTIN_SAMPLE_IDS.has(garmentId)) {
-    const sampleKey = `sample.${garmentId}.pin.${pin.id}` as MessageKey;
+  const baseSampleId = garmentId.split("__dir-")[0];
+  if (BUILTIN_SAMPLE_IDS.has(baseSampleId)) {
+    const sampleKey = `sample.${baseSampleId}.pin.${pin.id}` as MessageKey;
     if (Object.prototype.hasOwnProperty.call(enMessages, sampleKey)) {
       return translate(locale, sampleKey);
     }
