@@ -245,9 +245,61 @@ async function blobUrlToDataUrl(url: string): Promise<string | null> {
   }
 }
 
-function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
+type ReadingMode = "normal" | "large";
+
+function readInitialReadingMode(): ReadingMode {
+  if (typeof window === "undefined") return "normal";
+  try {
+    return window.localStorage.getItem("ag_reading_mode") === "large"
+      ? "large"
+      : "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+function centerCameraForNodes(
+  nodes: CanvasNode[],
+  readingMode: ReadingMode = "normal",
+): CameraState {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  const hasReadySeal = nodes.some((n) => n.kind === "ready_seal");
+  const topReserve = vw < 640 ? 68 : 78;
+  const bottomReserve = vw < 768 ? 200 : hasReadySeal ? 142 : 128;
+  const sideReserve = vw < 640 ? 16 : vw < 1024 ? 32 : 76;
+  const availW = Math.max(240, vw - sideReserve * 2);
+  const availH = Math.max(240, vh - topReserve - bottomReserve);
+
+  if (nodes.length === 1) {
+    const solo = nodes[0];
+    const soloH = nodeHeightEstimate(solo.kind);
+    const minReadable =
+      readingMode === "large"
+        ? vw < 640
+          ? 0.78
+          : 1.0
+        : vw < 640
+          ? 0.72
+          : vw < 1024
+            ? 0.8
+            : 0.86;
+    const maxReadable = readingMode === "large" ? 1.08 : 1.0;
+    const fitted = Math.min(availW / solo.width, availH / Math.min(soloH, 680));
+    const scale = Math.min(maxReadable, Math.max(minReadable, fitted));
+    const cx = solo.x + solo.width / 2;
+    const scaledH = soloH * scale;
+    const y =
+      scaledH > availH
+        ? Math.round(topReserve + 18 - solo.y * scale)
+        : Math.round(topReserve + availH / 2 - (solo.y + soloH / 2) * scale);
+    return {
+      scale,
+      x: Math.round(vw / 2 - cx * scale),
+      y,
+    };
+  }
+
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -258,15 +310,19 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
     maxX = Math.max(maxX, n.x + n.width);
     maxY = Math.max(maxY, n.y + nodeHeightEstimate(n.kind));
   }
-  const hasReadySeal = nodes.some((n) => n.kind === "ready_seal");
-  const topReserve = vw < 640 ? 68 : 78;
-  const bottomReserve = vw < 768 ? 228 : hasReadySeal ? 148 : 132;
-  const sideReserve = vw < 640 ? 16 : vw < 1024 ? 36 : hasReadySeal ? 108 : 84;
-  const availW = Math.max(240, vw - sideReserve * 2);
-  const availH = Math.max(240, vh - topReserve - bottomReserve);
-  const minScale = vw < 640 ? 0.24 : vw < 1024 ? 0.34 : hasReadySeal ? 0.36 : 0.42;
+  const minScale =
+    readingMode === "large"
+      ? vw < 640
+        ? 0.62
+        : 0.8
+      : vw < 640
+        ? 0.52
+        : vw < 1024
+          ? 0.62
+          : 0.72;
+  const maxScale = readingMode === "large" ? 1.08 : 1.0;
   const scale = Math.min(
-    0.94,
+    maxScale,
     Math.max(minScale, Math.min(availW / (maxX - minX), availH / (maxY - minY))),
   );
   const cx = (minX + maxX) / 2;
@@ -276,6 +332,76 @@ function centerCameraForNodes(nodes: CanvasNode[]): CameraState {
     scale,
     x: Math.round(vw / 2 - cx * scale),
     y: Math.round(targetCenterY - cy * scale),
+  };
+}
+
+function focusCameraOnNode(
+  nodes: CanvasNode[],
+  targetId: string,
+  readingMode: ReadingMode = "normal",
+): CameraState {
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  const target =
+    nodes.find((n) => n.id === targetId || n.kind === targetId) ??
+    nodes[nodes.length - 1];
+  if (!target) return centerCameraForNodes(nodes, readingMode);
+
+  const topReserve = vw < 640 ? 72 : 84;
+  const bottomReserve = vw < 768 ? 196 : 132;
+  const sideReserve = vw < 640 ? 18 : vw < 1024 ? 36 : 76;
+  const availW = Math.max(240, vw - sideReserve * 2);
+  const availH = Math.max(240, vh - topReserve - bottomReserve);
+
+  const pairFloor = readingMode === "large" ? 0.94 : 0.82;
+  if (nodes.length === 2) {
+    const minX = Math.min(nodes[0].x, nodes[1].x);
+    const maxX = Math.max(nodes[0].x + nodes[0].width, nodes[1].x + nodes[1].width);
+    const minY = Math.min(nodes[0].y, nodes[1].y);
+    const maxY = Math.max(
+      nodes[0].y + Math.min(nodeHeightEstimate(nodes[0].kind), 680),
+      nodes[1].y + Math.min(nodeHeightEstimate(nodes[1].kind), 680),
+    );
+    const pairFit = Math.min(availW / (maxX - minX), availH / (maxY - minY));
+    if (pairFit >= pairFloor) {
+      const scale = Math.min(readingMode === "large" ? 1.06 : 0.98, pairFit);
+      const cx = (minX + maxX) / 2;
+      const y = Math.round(topReserve + 22 - minY * scale);
+      return {
+        scale,
+        x: Math.round(vw / 2 - cx * scale),
+        y,
+      };
+    }
+  }
+
+  const targetH = nodeHeightEstimate(target.kind);
+  const desiredMin =
+    readingMode === "large"
+      ? vw < 640
+        ? 0.8
+        : 1.0
+      : vw < 640
+        ? 0.74
+        : vw < 1024
+          ? 0.84
+          : 0.92;
+  const desiredMax = readingMode === "large" ? 1.08 : 1.0;
+  const widthScale = availW / (target.width + 24);
+  const scale = Math.min(
+    desiredMax,
+    Math.max(Math.min(desiredMin, widthScale), Math.min(widthScale, desiredMax)),
+  );
+  const cx = target.x + target.width / 2;
+  const scaledH = targetH * scale;
+  const y =
+    scaledH > availH
+      ? Math.round(topReserve + 20 - target.y * scale)
+      : Math.round(topReserve + availH / 2 - (target.y + targetH / 2) * scale);
+  return {
+    scale,
+    x: Math.round(vw / 2 - cx * scale),
+    y,
   };
 }
 
@@ -304,7 +430,31 @@ export function App() {
   const [customProjects, setCustomProjects] = useState<SamplePreset[]>([]);
   const [resetNonce, setResetNonce] = useState<number>(0);
   const [threadPopoverOpen, setThreadPopoverOpen] = useState<boolean>(false);
+  const [readingMode, setReadingMode] = useState<ReadingMode>(readInitialReadingMode);
+  const [readerOpen, setReaderOpen] = useState<boolean>(false);
+  const readingModeRef = useRef<ReadingMode>(readingMode);
+  readingModeRef.current = readingMode;
   const provider: ProviderId = "luna-decisions";
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.readingMode = readingMode;
+    }
+    try {
+      window.localStorage.setItem("ag_reading_mode", readingMode);
+    } catch {
+      // Ignore storage errors inside sandboxed iframes
+    }
+  }, [readingMode]);
+
+  useEffect(() => {
+    if (!readerOpen) return;
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setReaderOpen(false);
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [readerOpen]);
 
   // Per-thread isolated state store: default flow stays calm and single-thread,
   // while switching projects or forking a direction keeps background image-gen alive.
@@ -319,7 +469,7 @@ export function App() {
           basePresetId: sample.id,
           garment: sample.garment,
           nodes: base,
-          camera: centerCameraForNodes(base),
+          camera: centerCameraForNodes(base, readInitialReadingMode()),
         }),
       );
     },
@@ -693,7 +843,10 @@ export function App() {
                 },
               ];
         },
-        computeCamera: autoFrame ? centerCameraForNodes : undefined,
+        computeCamera: autoFrame
+          ? (nextNodes) =>
+              focusCameraOnNode(nextNodes, kind, readingModeRef.current)
+          : undefined,
       });
       setFocusedNodeId(kind, targetThreadId);
       if (kind !== "ready_seal" && kind !== "image_approval") {
@@ -1163,7 +1316,7 @@ export function App() {
               basePresetId: found!.id,
               garment: sourceGarment,
               nodes: base,
-              camera: centerCameraForNodes(base),
+              camera: centerCameraForNodes(base, readingModeRef.current),
               optionHints: optionHintsCacheRef.current.get(visionKey) ?? {},
               statusNotice:
                 !sourceGarment.frontImage && !sourceGarment.dxfPreview
@@ -1200,7 +1353,7 @@ export function App() {
           forkLetter: existingThread?.forkLetter ?? null,
           garment: resetGarment,
           nodes: base,
-          camera: centerCameraForNodes(base),
+          camera: centerCameraForNodes(base, readingModeRef.current),
           statusNotice:
             !resetGarment.frontImage && !resetGarment.dxfPreview
               ? { key: "status.blankProject" }
@@ -1360,7 +1513,7 @@ export function App() {
           basePresetId: id,
           garment: blankGarment,
           nodes: base,
-          camera: centerCameraForNodes(base),
+          camera: centerCameraForNodes(base, readingModeRef.current),
           statusNotice: { key: "status.blankProject" },
         }),
     });
@@ -2437,6 +2590,46 @@ export function App() {
     [multiThreadSurface.backgroundRunning, multiThreadSurface.backgroundUnread],
   );
 
+  const getNodeLabel = useCallback(
+    (node: CanvasNode): string => {
+      if (node.kind === "source_board") return displayGarmentTitle(garment);
+      const spec = ELEMENT_LAYOUT[node.kind];
+      return spec ? t(spec.labelKey) : node.kind;
+    },
+    [displayGarmentTitle, garment, t],
+  );
+
+  const handleToggleReadingMode = useCallback(() => {
+    const next: ReadingMode = readingModeRef.current === "large" ? "normal" : "large";
+    setReadingMode(next);
+    if (next === "large") {
+      const targetId = focusedNodeId ?? nodes[nodes.length - 1]?.id ?? "source_board";
+      setCamera((prev) =>
+        prev.scale < 0.96 ? focusCameraOnNode(nodes, targetId, "large") : prev,
+      );
+    }
+  }, [focusedNodeId, nodes, setCamera]);
+
+  const handleToggleReader = useCallback(
+    (nodeId?: string) => {
+      if (nodeId) {
+        setFocusedNodeId(nodeId);
+        setReaderOpen(true);
+        return;
+      }
+      setReaderOpen((open) => !open);
+    },
+    [setFocusedNodeId],
+  );
+
+  const handleZoomToNode = useCallback(
+    (nodeId: string) => {
+      setFocusedNodeId(nodeId);
+      setCamera(focusCameraOnNode(nodes, nodeId, readingModeRef.current));
+    },
+    [nodes, setCamera, setFocusedNodeId],
+  );
+
   return (
     <div
       data-eval-phase={evalMachine.phase}
@@ -2445,6 +2638,8 @@ export function App() {
       data-handoff-phase={handoffMachine.phase}
       data-overlay-phase={chromeMachine.activeOverlay}
       data-active-thread={presetId}
+      data-reading-mode={readingMode}
+      data-reader-open={readerOpen ? "true" : "false"}
       data-bg-running-count={multiThreadSurface.backgroundRunning.length}
       data-bg-unread-count={multiThreadSurface.backgroundUnread.length}
       className="relative h-full w-full overflow-hidden"
@@ -2571,7 +2766,7 @@ export function App() {
                 >
                   {backgroundItems.length > 0 ? (
                     <div className="mb-2">
-                      <div className="px-2 pb-1.5 text-[12px] font-semibold tracking-wide text-[var(--ink-muted)]">
+                      <div className="px-2 pb-1.5 text-[13px] font-semibold tracking-wide text-[var(--ink-muted)]">
                         {t("thread.popoverRunningSection")}
                       </div>
                       <div className="flex flex-col gap-1">
@@ -2645,7 +2840,7 @@ export function App() {
 
                   {multiThreadSurface.siblingDirections.length > 1 ? (
                     <div>
-                      <div className="px-2 pb-1.5 text-[12px] font-semibold tracking-wide text-[var(--ink-muted)]">
+                      <div className="px-2 pb-1.5 text-[13px] font-semibold tracking-wide text-[var(--ink-muted)]">
                         {t("thread.popoverDirectionsSection")}
                       </div>
                       <div className="flex flex-col gap-1">
@@ -2672,7 +2867,7 @@ export function App() {
                                   : t("thread.mainDirection")}
                               </span>
                               <span
-                                className="shrink-0 text-[12px] font-semibold tabular-nums"
+                                className="shrink-0 text-[13px] font-semibold tabular-nums"
                                 style={{
                                   color: dir.isGenerating
                                     ? "var(--hint)"
@@ -2991,6 +3186,8 @@ export function App() {
         gates={gates}
         humanApproved={detailSetFinalized}
         camera={camera}
+        readingMode={readingMode}
+        readerOpen={readerOpen}
         onCameraChange={setCamera}
         onNodeMove={(id, x, y) => {
           setNodes((prev) =>
@@ -3004,7 +3201,11 @@ export function App() {
           }
           setFocusedNodeId(id);
         }}
-        onFitView={() => setCamera(centerCameraForNodes(nodes))}
+        onFitView={() => setCamera(centerCameraForNodes(nodes, readingModeRef.current))}
+        onZoomToNode={handleZoomToNode}
+        onToggleReadingMode={handleToggleReadingMode}
+        onToggleReader={handleToggleReader}
+        getNodeLabel={getNodeLabel}
         renderNode={(node, dragHandleProps) => {
           const confirm = (patch: Partial<GarmentPackage>, label: string) => {
             const kind = node.kind;

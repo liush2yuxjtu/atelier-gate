@@ -25,10 +25,11 @@
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
 
-  /* Bold editorial 3-size scale: Big Type · Few Words · Big Visuals */
-  --text-heading: 1.375rem;
-  --text-body: 1.0625rem;
-  --text-sm: 0.9375rem;
+  /* Bold editorial 3-size scale: Big Type · Few Words · Big Visuals (CJK PingFang SC optimized) */
+  --text-heading: clamp(1.375rem, 1.32rem + 0.25vw, 1.5rem);
+  --text-body: clamp(1.0625rem, 1.03rem + 0.15vw, 1.125rem);
+  --text-sm: clamp(0.9375rem, 0.91rem + 0.1vw, 0.96875rem);
+  --text-micro: 0.875rem;
 
   --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
   --shadow-node: 0 1px 2px rgba(17, 18, 20, 0.04), 0 14px 34px -14px rgba(17, 18, 20, 0.14);
@@ -53,8 +54,16 @@ body,
   background-color: var(--bg-canvas);
   color: var(--ink);
   font-family: var(--font-body);
-  line-height: 1.45;
+  line-height: 1.52;
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-reading-mode="large"],
+[data-reading-mode="large"] {
+  --text-heading: 1.625rem;
+  --text-body: 1.25rem;
+  --text-sm: 1.0625rem;
+  --text-micro: 0.9375rem;
 }
 
 body {
@@ -77,13 +86,13 @@ body {
 
   .atelier-body {
     font-size: var(--text-body);
-    line-height: 1.45;
+    line-height: 1.54;
     color: var(--ink);
   }
 
   .atelier-sm {
     font-size: var(--text-sm);
-    line-height: 1.35;
+    line-height: 1.44;
   }
 }
 
@@ -223,6 +232,31 @@ body {
 .canvas-node[data-passed="true"][data-focused="true"] {
   border-color: var(--pass);
   box-shadow: 0 2px 8px rgba(15, 123, 79, 0.14), 0 22px 48px -16px rgba(17, 18, 20, 0.2);
+}
+
+/* Semantic Zoom (LOD): declutter micro-annotations at macro zoom while keeping counter-scaled header pills crisp */
+[data-zoom-lod="macro"] .canvas-node {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+}
+
+[data-zoom-lod="macro"] .luna-opt-prob,
+[data-zoom-lod="macro"] .luna-opt-bar {
+  opacity: 0.22;
+}
+
+.canvas-node-lod-pill {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  transform-origin: bottom left;
+  z-index: 30;
+}
+
+/* 1:1 Screen-Space Focus Reader Side-Sheet host */
+.reader-sheet-node-host > div {
+  box-shadow: none !important;
+  border-radius: 16px;
 }
 
 /* Animated basting stitch edge */
@@ -396,8 +430,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  line-height: 1.1;
+  font-size: 13px;
+  line-height: 1.2;
   font-weight: 600;
   color: var(--ink-muted);
 }

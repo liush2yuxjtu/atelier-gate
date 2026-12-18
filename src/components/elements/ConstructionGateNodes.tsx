@@ -526,7 +526,7 @@ export function LandmarkPinsNode({
                       strokeLinejoin="round"
                     />
                   </svg>
-                  <span className="truncate text-[12px] font-medium text-[var(--ink)]">
+                  <span className="truncate text-[14px] font-medium text-[var(--ink)]">
                     {label}
                   </span>
                   <OptionHintProb visual={visual} />
@@ -904,7 +904,7 @@ export function ReadySealNode({
               angle: angleCount,
             })}
           </span>
-          <span className="rounded-full bg-[var(--pass)] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+          <span className="rounded-full bg-[var(--pass)] px-2.5 py-0.5 text-[13px] font-semibold text-white">
             {t("readySeal.noJsonBadge")}
           </span>
         </div>

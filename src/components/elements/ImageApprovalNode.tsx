@@ -308,7 +308,7 @@ export function ImageApprovalNode({
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
+                      className="shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold text-white"
                       style={{
                         backgroundColor:
                           spot.specRole === "zoom_in"
@@ -855,7 +855,7 @@ export function ImageApprovalNode({
                   <span>{t("batch.heading")}</span>
                 </div>
                 <span
-                  className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums"
+                  className="rounded-full px-2.5 py-0.5 text-[13px] font-semibold text-white tabular-nums"
                   style={{
                     backgroundColor: isBatchFinalized
                       ? "var(--pass)"
@@ -1032,7 +1032,7 @@ export function ImageApprovalNode({
                                   e.stopPropagation();
                                   onSelectBatchCandidate(slot.id, cand.id);
                                 }}
-                                className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur-xs transition-colors duration-150 disabled:opacity-50"
+                                className="cursor-pointer rounded-full px-2.5 py-0.5 text-[13px] font-semibold backdrop-blur-xs transition-colors duration-150 disabled:opacity-50"
                                 style={{
                                   backgroundColor: activeCand
                                     ? "var(--ink)"
@@ -1064,7 +1064,7 @@ export function ImageApprovalNode({
                           onClick={() =>
                             onRegenBatchSlot(slot.id, 1, revisionNote)
                           }
-                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-50"
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)] disabled:opacity-50"
                         >
                           <RefreshCw className="size-2.5" aria-hidden="true" />
                           <span>{t("batch.plateRegen")}</span>
@@ -1076,7 +1076,7 @@ export function ImageApprovalNode({
                           onClick={() =>
                             onRegenBatchSlot(slot.id, 2, revisionNote)
                           }
-                          className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-50"
+                          className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-50"
                         >
                           {t("batch.plateAb")}
                         </button>
@@ -1144,7 +1144,7 @@ export function ImageApprovalNode({
                       activeBatchSlot.artifact &&
                       openImageInNewTab(activeBatchSlot.artifact.imageUrl)
                     }
-                    className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    className="inline-flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[14px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   >
                     <span>{t("approval.openOriginal")}</span>
                     <ExternalLink className="size-3" aria-hidden="true" />
@@ -1160,7 +1160,7 @@ export function ImageApprovalNode({
                         className="h-[220px] w-full object-cover object-top"
                         draggable={false}
                       />
-                      <div className="px-2 py-1 text-center text-[11px] text-[var(--ink-muted)]">
+                      <div className="px-2 py-1 text-center text-[13px] text-[var(--ink-muted)]">
                         {t("approval.originalLabel")}
                       </div>
                     </div>
@@ -1171,7 +1171,7 @@ export function ImageApprovalNode({
                         className={`h-[220px] w-full ${activeBatchSlot.specRole === "zoom_in" ? "object-contain" : "object-cover object-top"}`}
                         draggable={false}
                       />
-                      <div className="truncate px-2 py-1 text-center text-[11px] font-medium text-[var(--ink)]">
+                      <div className="truncate px-2 py-1 text-center text-[13px] font-medium text-[var(--ink)]">
                         {locale === "en"
                           ? activeBatchSlot.titleEnOverride ||
                             t(activeBatchSlot.titleKey)
@@ -1196,7 +1196,7 @@ export function ImageApprovalNode({
                           : activeBatchSlot.titleZhOverride ||
                             t(activeBatchSlot.titleKey)}
                       </span>
-                      <p className="m-0 text-[12px] leading-snug text-[var(--ink-muted)]">
+                      <p className="m-0 text-[14px] leading-relaxed text-[var(--ink-muted)]">
                         {locale === "en"
                           ? activeBatchSlot.reasonEnOverride ||
                             t(activeBatchSlot.reasonKey)
@@ -1225,7 +1225,7 @@ export function ImageApprovalNode({
                           return null;
                         }
                         return (
-                          <span className="text-[12px] font-medium text-[var(--ink)]">
+                          <span className="text-[14px] font-medium text-[var(--ink)]">
                             {optLabel}
                           </span>
                         );

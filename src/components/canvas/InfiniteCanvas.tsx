@@ -1,4 +1,4 @@
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { BookOpen, Focus, Maximize2, Minus, Plus, X } from "lucide-react";
 import { motion } from "motion/react";
 import {
   useCallback,
@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -29,16 +30,27 @@ interface InfiniteCanvasProps {
   gates: GateProbabilities;
   humanApproved: boolean;
   camera: CameraState;
+  readingMode: "normal" | "large";
+  readerOpen: boolean;
   onCameraChange: (next: CameraState) => void;
   onNodeMove: (id: string, x: number, y: number) => void;
   onFocusNode: (id: string) => void;
   onFitView: () => void;
+  onZoomToNode: (id: string) => void;
+  onToggleReadingMode: () => void;
+  onToggleReader: (nodeId?: string) => void;
+  getNodeLabel: (node: CanvasNode) => string;
   renderNode: (node: CanvasNode, dragHandleProps: {
     onPointerDown: (event: ReactPointerEvent) => void;
   }) => ReactNode;
 }
 
 const NODE_HEIGHT_ESTIMATE = 420;
+const MIN_CANVAS_SCALE = 0.45;
+const MAX_CANVAS_SCALE = 2.0;
+const NOOP_DRAG_HANDLE = {
+  onPointerDown: (_event: ReactPointerEvent) => {},
+};
 
 export function InfiniteCanvas({
   nodes,
@@ -46,10 +58,16 @@ export function InfiniteCanvas({
   gates,
   humanApproved,
   camera,
+  readingMode,
+  readerOpen,
   onCameraChange,
   onNodeMove,
   onFocusNode,
   onFitView,
+  onZoomToNode,
+  onToggleReadingMode,
+  onToggleReader,
+  getNodeLabel,
   renderNode,
 }: InfiniteCanvasProps) {
   const { t } = useI18n();
@@ -122,6 +140,29 @@ export function InfiniteCanvas({
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
 
+  const zoomAroundCenter = useCallback(
+    (nextScaleRaw: number) => {
+      const nextScale = Math.min(
+        MAX_CANVAS_SCALE,
+        Math.max(MIN_CANVAS_SCALE, nextScaleRaw),
+      );
+      const cam = cameraRef.current;
+      const el = viewportRef.current;
+      const vw = el ? el.clientWidth : window.innerWidth;
+      const vh = el ? el.clientHeight : window.innerHeight;
+      const cx = vw / 2;
+      const cy = vh / 2;
+      const worldX = (cx - cam.x) / cam.scale;
+      const worldY = (cy - cam.y) / cam.scale;
+      onCameraChange({
+        scale: nextScale,
+        x: Math.round(cx - worldX * nextScale),
+        y: Math.round(cy - worldY * nextScale),
+      });
+    },
+    [onCameraChange],
+  );
+
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -134,7 +175,10 @@ export function InfiniteCanvas({
       const isPinchOrZoom = event.ctrlKey || event.metaKey || event.deltaX === 0;
       if (isPinchOrZoom && Math.abs(event.deltaY) >= 2) {
         const factor = Math.exp(-event.deltaY * 0.0014);
-        const nextScale = Math.min(1.65, Math.max(0.38, cam.scale * factor));
+        const nextScale = Math.min(
+          MAX_CANVAS_SCALE,
+          Math.max(MIN_CANVAS_SCALE, cam.scale * factor),
+        );
         const cursorX = event.clientX - rect.left;
         const cursorY = event.clientY - rect.top;
         const worldX = (cursorX - cam.x) / cam.scale;
@@ -159,18 +203,24 @@ export function InfiniteCanvas({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "0") {
         onFitView();
+      } else if (event.key === "1") {
+        zoomAroundCenter(1);
       } else if (event.key === "=" || event.key === "+") {
-        onCameraChange({ ...camera, scale: Math.min(1.65, camera.scale * 1.12) });
+        zoomAroundCenter(cameraRef.current.scale * 1.12);
       } else if (event.key === "-") {
-        onCameraChange({ ...camera, scale: Math.max(0.38, camera.scale * 0.88) });
+        zoomAroundCenter(cameraRef.current.scale * 0.88);
+      } else if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        onToggleReader();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [camera, onCameraChange, onFitView]);
+  }, [onFitView, onToggleReader, zoomAroundCenter]);
 
   const sourceNode = useMemo(
     () => nodes.find((n) => n.kind === "source_board") ?? nodes[0],
@@ -224,6 +274,18 @@ export function InfiniteCanvas({
     return { minX, minY, width: maxX - minX, height: maxY - minY };
   }, [nodes]);
 
+  const zoomLod =
+    camera.scale < 0.65 ? "macro" : camera.scale < 0.85 ? "mid" : "detail";
+  const counterScale = Math.min(1.85, Math.max(1, 1 / Math.max(MIN_CANVAS_SCALE, camera.scale)));
+  const readerNode = useMemo(
+    () =>
+      nodes.find((n) => n.id === focusedNodeId) ??
+      nodes[nodes.length - 1] ??
+      nodes[0] ??
+      null,
+    [focusedNodeId, nodes],
+  );
+
   return (
     <div
       ref={viewportRef}
@@ -232,6 +294,8 @@ export function InfiniteCanvas({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       data-pointer-phase={pointerMachine.phase}
+      data-zoom-lod={zoomLod}
+      data-canvas-scale={camera.scale.toFixed(2)}
       className="relative h-full w-full overflow-hidden select-none"
       style={{
         cursor: pointerMachine.phase === "panning" ? "grabbing" : "grab",
@@ -244,10 +308,13 @@ export function InfiniteCanvas({
       {/* Transformed World Layer */}
       <div
         className="absolute top-0 left-0 origin-top-left"
-        style={{
-          transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
-          willChange: "transform",
-        }}
+        style={
+          {
+            transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+            willChange: "transform",
+            "--canvas-scale": camera.scale,
+          } as CSSProperties
+        }
       >
         {/* Animated Tailor Basting-Stitch Connectors */}
         <svg
@@ -320,6 +387,61 @@ export function InfiniteCanvas({
                 zIndex: isFocused ? 20 : node.kind === "source_board" ? 10 : 12,
               }}
             >
+              {/* Counter-scaled zoom-invariant node chrome (stays >=14px screen-space when zoomed out or focused) */}
+              {camera.scale < 0.9 || isFocused ? (
+                <div
+                  data-node-lod-pill="true"
+                  className="canvas-node-lod-pill pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/96 px-2.5 py-1 backdrop-blur-md"
+                  style={{
+                    transform: `scale(${counterScale})`,
+                    boxShadow: "var(--shadow-float)",
+                  }}
+                >
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: isPassed
+                        ? "var(--pass)"
+                        : isFocused
+                          ? "var(--accent)"
+                          : "var(--border-strong)",
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-[180px] truncate text-[13px] font-semibold text-[var(--ink)]">
+                    {getNodeLabel(node)}
+                  </span>
+                  {camera.scale < 0.92 ? (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onZoomToNode(node.id);
+                      }}
+                      aria-label={t("canvas.zoomToCardAria", {
+                        label: getNodeLabel(node),
+                      })}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--ink)] hover:text-white"
+                    >
+                      <Focus className="size-3" aria-hidden="true" />
+                      <span>100%</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleReader(node.id);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-[13px] font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+                  >
+                    <BookOpen className="size-3" aria-hidden="true" />
+                    <span>{t("canvas.focusCardAction")}</span>
+                  </button>
+                </div>
+              ) : null}
               {renderNode(node, {
                 onPointerDown: (event: ReactPointerEvent) => {
                   if (event.button !== 0) return;
@@ -349,7 +471,65 @@ export function InfiniteCanvas({
         })}
       </div>
 
-      {/* Bottom-Right Canvas Controls (Shown from lg/1024px+ so centered bottom dock never collides on tablets/phones) */}
+      {/* Top-Right Readability Capsule (Consistent across all viewports including <1024px embedded iframes; zero header or bottom-dock collision) */}
+      <div
+        data-canvas-ui="true"
+        data-readability-bar="true"
+        className="pointer-events-auto fixed top-[68px] right-3 z-20 flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1 backdrop-blur-md sm:right-5"
+        style={{ boxShadow: "var(--shadow-float)" }}
+      >
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(1)}
+          aria-label={t("canvas.resetZoom100Aria")}
+          title={t("canvas.resetZoom100Title")}
+          className="cursor-pointer rounded-full px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)] hover:bg-[var(--surface-subtle)] lg:hidden"
+        >
+          {Math.round(camera.scale * 100)}%
+        </button>
+        <span className="h-3.5 w-px bg-[var(--border)] lg:hidden" />
+        <button
+          type="button"
+          data-reading-mode-toggle="true"
+          onClick={onToggleReadingMode}
+          aria-pressed={readingMode === "large"}
+          aria-label={
+            readingMode === "large"
+              ? t("canvas.readingModeOnAria")
+              : t("canvas.readingModeOffAria")
+          }
+          title={t("canvas.readingModeTitle")}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-semibold transition-colors duration-150"
+          style={{
+            backgroundColor:
+              readingMode === "large" ? "var(--ink)" : "transparent",
+            color: readingMode === "large" ? "#ffffff" : "var(--ink)",
+          }}
+        >
+          <span>A+</span>
+          <span className="hidden sm:inline">{t("canvas.readingModeLabel")}</span>
+        </button>
+        <button
+          type="button"
+          data-focus-reader-toggle="true"
+          onClick={() => onToggleReader()}
+          aria-pressed={readerOpen}
+          aria-label={t("canvas.focusReaderAria")}
+          title={t("canvas.focusReaderTitle")}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold transition-colors duration-150"
+          style={{
+            backgroundColor: readerOpen
+              ? "var(--accent)"
+              : "var(--surface-subtle)",
+            color: readerOpen ? "#ffffff" : "var(--ink)",
+          }}
+        >
+          <BookOpen className="size-3.5" aria-hidden="true" />
+          <span>{t("canvas.focusReaderLabel")}</span>
+        </button>
+      </div>
+
+      {/* Bottom-Right Compact Canvas Zoom Controls (Shown from lg/1024px+ with tight width so centered bottom dock never collides) */}
       <div
         data-canvas-ui="true"
         className="pointer-events-auto fixed right-5 bottom-5 z-30 hidden flex-col items-end gap-2.5 lg:flex"
@@ -393,7 +573,7 @@ export function InfiniteCanvas({
                     }
                     opacity={isFocus || n.kind === "source_board" ? 0.95 : 0.65}
                     className="cursor-pointer"
-                    onClick={() => onFocusNode(n.id)}
+                    onClick={() => onZoomToNode(n.id)}
                   />
                 );
               })}
@@ -407,22 +587,24 @@ export function InfiniteCanvas({
         >
           <button
             type="button"
-            onClick={() =>
-              onCameraChange({ ...camera, scale: Math.max(0.38, camera.scale * 0.86) })
-            }
+            onClick={() => zoomAroundCenter(camera.scale * 0.86)}
             aria-label={t("canvas.zoomOutAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Minus className="size-3.5" />
           </button>
-          <span className="w-12 text-center atelier-sm tabular-nums text-[var(--ink)]">
-            {Math.round(camera.scale * 100)}%
-          </span>
           <button
             type="button"
-            onClick={() =>
-              onCameraChange({ ...camera, scale: Math.min(1.65, camera.scale * 1.15) })
-            }
+            onClick={() => zoomAroundCenter(1)}
+            aria-label={t("canvas.resetZoom100Aria")}
+            title={t("canvas.resetZoom100Title")}
+            className="w-12 cursor-pointer rounded-full text-center atelier-sm font-semibold tabular-nums text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+          >
+            {Math.round(camera.scale * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(camera.scale * 1.15)}
             aria-label={t("canvas.zoomInAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
@@ -433,12 +615,106 @@ export function InfiniteCanvas({
             type="button"
             onClick={onFitView}
             aria-label={t("canvas.fitViewAria")}
+            title={t("canvas.fitViewAria")}
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Maximize2 className="size-3.5" />
           </button>
         </div>
       </div>
+
+      {/* 1:1 Screen-Space Focus Reader Side-Sheet (Heptabase / Linear pattern: read & edit any card at crisp 100% scale) */}
+      {readerOpen && readerNode ? (
+        <aside
+          data-canvas-ui="true"
+          data-reader-sheet="true"
+          aria-label={t("reader.titleBadge")}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-auto fixed top-[68px] right-4 bottom-4 z-40 flex w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-[24px] border border-[var(--border-strong)] bg-[var(--surface)]/98 backdrop-blur-md"
+          style={{ boxShadow: "var(--shadow-node-active)" }}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[13px] font-semibold text-[var(--accent)]">
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                <span>{t("reader.titleBadge")}</span>
+              </span>
+              <span className="truncate atelier-sm font-semibold text-[var(--ink)]">
+                {getNodeLabel(readerNode)}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onZoomToNode(readerNode.id)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[13px] font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+              >
+                <Focus className="size-3.5" aria-hidden="true" />
+                <span>{t("reader.zoomCardBtn")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleReadingMode}
+                aria-pressed={readingMode === "large"}
+                aria-label={
+                  readingMode === "large"
+                    ? t("canvas.readingModeOnAria")
+                    : t("canvas.readingModeOffAria")
+                }
+                className="cursor-pointer rounded-full border border-[var(--border)] px-2.5 py-1 text-[13px] font-semibold transition-colors duration-150"
+                style={{
+                  backgroundColor:
+                    readingMode === "large" ? "var(--ink)" : "var(--surface)",
+                  color: readingMode === "large" ? "#ffffff" : "var(--ink)",
+                }}
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleReader()}
+                aria-label={t("reader.closeAria")}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {nodes.length > 1 ? (
+            <div
+              className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg-canvas)]/70 px-4 py-2"
+              data-scrollable="true"
+            >
+              {nodes.map((item) => {
+                const active = item.id === readerNode.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onFocusNode(item.id)}
+                    className="shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[13px] font-semibold transition-colors duration-150"
+                    style={{
+                      borderColor: active ? "var(--ink)" : "var(--border)",
+                      backgroundColor: active ? "var(--ink)" : "var(--surface)",
+                      color: active ? "#ffffff" : "var(--ink)",
+                    }}
+                  >
+                    {getNodeLabel(item)}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div
+            className="reader-sheet-node-host min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]/45 p-3"
+            data-scrollable="true"
+          >
+            {renderNode(readerNode, NOOP_DRAG_HANDLE)}
+          </div>
+        </aside>
+      ) : null}
     </div>
   );
 }

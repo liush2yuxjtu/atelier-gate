@@ -186,9 +186,31 @@ async function handleStandardHealth(req, res) {
   });
 }
 
+const LOOPBACK_ORIGIN_RE = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
+
 const server = http.createServer(async (req, res) => {
   attachVercelResHelpers(res);
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader(
+    "Content-Security-Policy",
+    "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
+  );
+
+  const reqOrigin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+  if (reqOrigin && LOOPBACK_ORIGIN_RE.test(reqOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Accept, Accept-Language, X-Atelier-Dev, Mcp-Session-Id",
+    );
+  }
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
 
   const parsedUrl = new URL(req.url || "/", `http://${OPTS.host}`);
   const pathname = parsedUrl.pathname;
