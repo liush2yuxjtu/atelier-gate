@@ -41,12 +41,14 @@ export type ApprovalPresetId =
   | "sleeve_proportion"
   | "length_slit"
   | "neckline_strap_edit"
-  // C: High-craft key-part zoom-in macro approval (US-09..US-12 + ZS-01..ZS-02)
+  // C: High-craft key-part zoom-in macro approval (US-09..US-14 + ZS-01..ZS-02)
   | "collar_shoulder_zoom"
   | "back_neck_hairup_zoom"
   | "ruching_knot_macro"
   | "corset_boning_macro"
   | "lace_sheer_macro"
+  | "front_closure_macro"
+  | "side_closure_macro"
   | "back_closure_macro"
   // E: Final sign-off & 2D/3D handoff (US-17..US-20)
   | "final_signoff"

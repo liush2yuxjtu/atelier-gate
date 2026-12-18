@@ -56,12 +56,14 @@ export const APPROVAL_GROUP_OPTIONS: Array<{
 ];
 
 export const APPROVAL_PRESET_OPTIONS: ApprovalPresetOption[] = [
-  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-12)
+  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-14)
   { id: "collar_shoulder_zoom", group: "part_macro", specRole: "zoom_in", code: "ZS-01", labelKey: "approval.preset.collar_shoulder_zoom" },
   { id: "back_neck_hairup_zoom", group: "part_macro", specRole: "zoom_in", code: "ZS-02", labelKey: "approval.preset.back_neck_hairup_zoom" },
   { id: "ruching_knot_macro", group: "part_macro", specRole: "zoom_in", code: "US-09", labelKey: "approval.preset.ruching_knot_macro" },
   { id: "corset_boning_macro", group: "part_macro", specRole: "zoom_in", code: "US-10", labelKey: "approval.preset.corset_boning_macro" },
   { id: "lace_sheer_macro", group: "part_macro", specRole: "zoom_in", code: "US-11", labelKey: "approval.preset.lace_sheer_macro" },
+  { id: "front_closure_macro", group: "part_macro", specRole: "zoom_in", code: "US-13", labelKey: "approval.preset.front_closure_macro" },
+  { id: "side_closure_macro", group: "part_macro", specRole: "zoom_in", code: "US-14", labelKey: "approval.preset.side_closure_macro" },
   { id: "back_closure_macro", group: "part_macro", specRole: "zoom_in", code: "US-12", labelKey: "approval.preset.back_closure_macro" },
   // A: Different angles, missing view & de-occlusion (VA-01 + US-01..US-04)
   { id: "untucked_hem_angle", group: "missing_view", specRole: "different_angle", code: "VA-01", labelKey: "approval.preset.untucked_hem_angle" },
@@ -248,20 +250,18 @@ export function ImageApprovalNode({
       ? "var(--ink-muted)"
       : "var(--accent)";
 
-  const referenceImage =
-    (activePreset === "back_closure_macro" ||
-      activePreset === "back_neck_hairup_zoom") &&
-    garment.backImage
-      ? garment.backImage
-      : garment.frontImage;
-
-  const batchCompareReference =
-    activeBatchSlot &&
-    (activeBatchSlot.presetId === "back_closure_macro" ||
-      activeBatchSlot.presetId === "back_neck_hairup_zoom") &&
-    garment.backImage
-      ? garment.backImage
-      : garment.frontImage;
+  const referenceForPreset = (presetId: ApprovalPresetId | undefined) => {
+    if (presetId === "back_closure_macro" || presetId === "back_neck_hairup_zoom") {
+      return garment.backImage || garment.frontImage;
+    }
+    if (presetId === "front_closure_macro" || presetId === "missing_back") {
+      return garment.frontImage;
+    }
+    return garment.frontImage || garment.backImage || undefined;
+  };
+  const referenceImage = referenceForPreset(activePreset);
+  const batchCompareReference = referenceForPreset(activeBatchSlot?.presetId);
+  const artifactIsMacro = (artifact?.specRole ?? currentPresetMeta.specRole) === "zoom_in";
 
   const artifactFocusLabel = artifact
     ? t(`approval.preset.${artifact.presetId}` as MessageKey) ||
@@ -527,8 +527,9 @@ export function ImageApprovalNode({
                   locale === "en"
                     ? cand.optionTitleEn || cand.focusLabel
                     : cand.optionTitle || cand.focusLabel;
+                const isMacro = (cand.specRole ?? currentPresetMeta.specRole) === "zoom_in";
                 const candRole =
-                  cand.specRole === "zoom_in"
+                  isMacro
                     ? t("approval.role.zoom_in")
                     : t("approval.role.different_angle");
                 return (
@@ -547,11 +548,11 @@ export function ImageApprovalNode({
                           : "var(--border)",
                     }}
                   >
-                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-canvas)]">
+                    <div className={`relative w-full overflow-hidden bg-[var(--bg-canvas)] ${isMacro ? "aspect-square" : "aspect-[3/4]"}`}>
                       <img
                         src={cand.imageUrl}
                         alt={optTitle}
-                        className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
+                        className={`h-full w-full transition-transform duration-200 group-hover:scale-[1.02] ${isMacro ? "object-contain" : "object-cover object-top"}`}
                         draggable={false}
                       />
                       <span
@@ -570,7 +571,7 @@ export function ImageApprovalNode({
                         className="pointer-events-none absolute top-2.5 right-2.5 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                         style={{
                           backgroundColor:
-                            cand.specRole === "zoom_in"
+                            isMacro
                               ? "var(--accent)"
                               : "var(--pass)",
                         }}
@@ -622,7 +623,7 @@ export function ImageApprovalNode({
                 <img
                   src={artifact.imageUrl}
                   alt={artifactFocusLabel}
-                  className="h-[380px] w-full object-cover object-top"
+                  className={`h-[380px] w-full ${artifactIsMacro ? "object-contain" : "object-cover object-top"}`}
                   draggable={false}
                 />
                 <div className="px-3 py-2 text-center atelier-sm font-semibold text-[var(--ink)]">
@@ -888,8 +889,9 @@ export function ImageApprovalNode({
                   locale === "en"
                     ? slot.titleEnOverride || t(slot.titleKey)
                     : slot.titleZhOverride || t(slot.titleKey);
+                const isMacro = slot.specRole === "zoom_in";
                 const roleLabel =
-                  slot.specRole === "zoom_in"
+                  isMacro
                     ? t("approval.role.zoom_in")
                     : t("approval.role.different_angle");
                 const isLockedPlate =
@@ -920,7 +922,7 @@ export function ImageApprovalNode({
                           onSelectBatchSlot(slot.id);
                         }
                       }}
-                      className="relative aspect-[3/4] w-full cursor-pointer overflow-hidden bg-[var(--bg-canvas)]"
+                      className={`relative w-full cursor-pointer overflow-hidden bg-[var(--bg-canvas)] ${isMacro ? "aspect-square" : "aspect-[3/4]"}`}
                     >
                       {slot.status === "generating" ? (
                         <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center">
@@ -967,7 +969,7 @@ export function ImageApprovalNode({
                         <img
                           src={slot.artifact.imageUrl}
                           alt={slotTitle}
-                          className="h-full w-full object-cover object-top"
+                          className={`h-full w-full ${isMacro ? "object-contain" : "object-cover object-top"}`}
                           draggable={false}
                         />
                       ) : null}
@@ -977,7 +979,7 @@ export function ImageApprovalNode({
                         className="pointer-events-none absolute top-2 left-2 rounded-full px-2.5 py-0.5 atelier-sm font-semibold text-white"
                         style={{
                           backgroundColor:
-                            slot.specRole === "zoom_in"
+                            isMacro
                               ? "var(--accent)"
                               : "var(--pass)",
                         }}
@@ -1166,7 +1168,7 @@ export function ImageApprovalNode({
                       <img
                         src={activeBatchSlot.artifact.imageUrl}
                         alt={t("batch.selectedInspector")}
-                        className="h-[220px] w-full object-cover object-top"
+                        className={`h-[220px] w-full ${activeBatchSlot.specRole === "zoom_in" ? "object-contain" : "object-cover object-top"}`}
                         draggable={false}
                       />
                       <div className="truncate px-2 py-1 text-center text-[11px] font-medium text-[var(--ink)]">
@@ -1183,7 +1185,7 @@ export function ImageApprovalNode({
                     <img
                       src={activeBatchSlot.artifact.imageUrl}
                       alt={t("batch.selectedInspector")}
-                      className="h-[156px] w-[112px] shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] object-cover object-top"
+                      className={`w-[112px] shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] ${activeBatchSlot.specRole === "zoom_in" ? "h-[112px] object-contain" : "h-[156px] object-cover object-top"}`}
                       draggable={false}
                     />
                     <div className="flex min-w-0 flex-col gap-1">

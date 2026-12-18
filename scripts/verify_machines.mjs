@@ -48,6 +48,8 @@ import {
   resolveOptionHintVisual,
 } from "../src/lib/optionHints.ts";
 import {
+  APPROVAL_PRESETS,
+  buildApprovalPrompt,
   buildOptionHintQuestionBatches,
   parseOptionHintsFromAnswers,
 } from "../server/core.mjs";
@@ -462,6 +464,45 @@ function testDetailBatchMachine() {
   assert.ok(plan.every((slot) => slot.presetId !== "missing_back"));
   assert.ok(plan.some((slot) => slot.specRole === "zoom_in"));
   assert.ok(plan.some((slot) => slot.specRole === "different_angle"));
+
+  const closureCases = [
+    [{ closure: "button_placket", closureLocation: "center_front", neckline: "stand_collar" }, "front_closure_macro"],
+    [{ closure: "invisible_zip", closureLocation: "front" }, "front_closure_macro"],
+    [{ closure: "front_half_zip", closureLocation: "none" }, "front_closure_macro"],
+    [{ closure: "side_zip" }, "side_closure_macro"],
+    [{ closure: "invisible_zip", closureLocation: "left_side" }, "side_closure_macro"],
+    [{ closure: "invisible_zip", closureLocation: "center_back", neckline: "stand_collar" }, "back_closure_macro"],
+    [{ closure: "lace_up" }, "back_closure_macro"],
+    [{ closure: "pull_on", closureLocation: "center_back" }, "back_neck_hairup_zoom"],
+  ];
+  for (const [patch, expected] of closureCases) {
+    const closurePlate = buildDetailBatchPlan({ ...customBlouse, ...patch }).at(-1);
+    assert.equal(closurePlate.presetId, expected);
+    assert.equal(closurePlate.group, "part_macro");
+    assert.equal(closurePlate.specRole, "zoom_in");
+  }
+
+  const detailedBlouse = { ...customBlouse, hemFinish: "twin_needle", cuffFinish: "button_cuff" };
+  for (const [presetId, preset] of Object.entries(APPROVAL_PRESETS)) {
+    if (preset.specRole !== "zoom_in") continue;
+    const result = buildApprovalPrompt(detailedBlouse, presetId, "Preserve the visible edge");
+    assert.match(result.prompt, /100mm macro lens/);
+    assert.match(result.prompt, /Strictly exclude the model's face, eyes, head, forearms, hands, waist outline, hips, and lower body/);
+    assert.match(result.prompt, /Preserve the visible edge/);
+    assert.doesNotMatch(result.prompt, /Target scope:|Silhouette:|Length:|Hem contour:|Sleeves:|shirt cuff|tie hair|earrings|waist-up front studio/i);
+  }
+  const neckline = buildApprovalPrompt(detailedBlouse, "neckline_strap_edit");
+  assert.match(neckline.prompt, /V-neckline/);
+  assert.match(neckline.prompt, /Local edge finish:.*lace/);
+  const closure = buildApprovalPrompt(
+    { ...detailedBlouse, closure: "button_placket", hardwareFinish: "antique_brass" },
+    "front_closure_macro",
+  );
+  assert.match(closure.prompt, /button placket.*antique brass/);
+  assert.doesNotMatch(closure.prompt, /V-neckline|lace border trim/);
+  const full = buildApprovalPrompt(detailedBlouse, "final_signoff");
+  assert.equal(full.specRole, "different_angle");
+  assert.match(full.prompt, /Target scope:.*Silhouette:.*Length:.*Hem contour:.*Sleeves:/);
 
   const sig1 = computeGarmentDetailSignature(customBlouse);
   const sig2 = computeGarmentDetailSignature({

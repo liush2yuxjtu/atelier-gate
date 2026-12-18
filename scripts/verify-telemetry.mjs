@@ -112,6 +112,15 @@ test("sanitization rejects forged results and removes unstructured personal and 
     properties: { approvalPreset: "missing_back", decision: "approved", revisionNote: media },
   });
   assert.deepEqual(approval.properties, { approvalPreset: "missing_back", decision: "approved" });
+  for (const approvalPreset of [
+    "front_closure_macro", "side_closure_macro", "back_closure_macro",
+    "collar_shoulder_zoom", "back_neck_hairup_zoom",
+  ]) {
+    const macro = entry(3, "approval_image_requested", 0, {
+      properties: { approvalPreset },
+    });
+    assert.equal(macro.properties.approvalPreset, approvalPreset);
+  }
   const scored = entry(4, "eval_completed", 0, {
     properties: { gates: { views: 0.72, fabric: Infinity, closure: "-5", extra: media }, gatesPassed: 8 },
   }, "server");

@@ -51,6 +51,7 @@ export default async function handler(req, res) {
           ? LEGACY_FOCUS_TO_PRESET[body.focusPart] || body.focusPart
           : "final_signoff";
     presetId = Object.hasOwn(APPROVAL_PRESETS, rawPreset) ? rawPreset : "final_signoff";
+    const presetMeta = APPROVAL_PRESETS[presetId];
     let codexAuth = await resolvePiCodexOAuth();
     if (!codexAuth?.access) {
       return reply(503, {
@@ -82,8 +83,6 @@ export default async function handler(req, res) {
         ? body.referenceImageDataUrl
         : null;
 
-    const isBackMacro =
-      presetId === "back_closure_macro" || presetId === "back_neck_hairup_zoom";
     const wantsBothViews =
       presetId === "final_signoff" ||
       presetId === "style3d_target" ||
@@ -100,10 +99,9 @@ export default async function handler(req, res) {
       }
     };
 
-    if (isBackMacro) {
-      pushUniqueRef(backDataUrl || legacyRefDataUrl);
-      pushUniqueRef(frontDataUrl);
-    } else if (presetId === "missing_back") {
+    if (presetMeta.referenceView === "back") {
+      pushUniqueRef(backDataUrl || legacyRefDataUrl || frontDataUrl);
+    } else if (presetMeta.referenceView === "front" || presetId === "missing_back") {
       pushUniqueRef(frontDataUrl || legacyRefDataUrl);
     } else if (wantsBothViews) {
       pushUniqueRef(frontDataUrl || legacyRefDataUrl);
@@ -115,12 +113,13 @@ export default async function handler(req, res) {
       }
     }
 
-    const runOneGeneration = async (prompt) => {
+    const runOneGeneration = async (prompt, specRole) => {
       try {
         return await callCodexImageGeneration({
           codexAuth,
           prompt,
           referenceDataUrls,
+          specRole,
         });
       } catch (firstErr) {
         if (firstErr?.statusCode === 401 && codexAuth.refresh) {
@@ -133,6 +132,7 @@ export default async function handler(req, res) {
             codexAuth,
             prompt,
             referenceDataUrls,
+            specRole,
           });
         }
         throw firstErr;
@@ -160,7 +160,7 @@ export default async function handler(req, res) {
           : revisionNote;
         const { group, specRole, storyCode, focusLabel, prompt, summary } =
           buildApprovalPrompt(garment, presetId, mergedNote, locale);
-        const generated = await runOneGeneration(prompt);
+        const generated = await runOneGeneration(prompt, specRole);
         const sha256 = createHash("sha256")
           .update(generated.buffer)
           .digest("hex");
@@ -176,7 +176,6 @@ export default async function handler(req, res) {
           () => {},
         );
 
-        const presetMeta = APPROVAL_PRESETS[presetId] || APPROVAL_PRESETS.final_signoff;
         const customSlotTitle =
           typeof body.slotTitle === "string" && body.slotTitle.trim()
             ? body.slotTitle.trim()

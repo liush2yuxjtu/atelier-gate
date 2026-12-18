@@ -127,6 +127,55 @@ export function hasFinalizedDetailSet(
   return Boolean(garment.humanApproved) && countDistinctDetailPlates(garment) > 0;
 }
 
+type ClosureMacroPreset =
+  | "front_closure_macro"
+  | "side_closure_macro"
+  | "back_closure_macro"
+  | "back_neck_hairup_zoom";
+
+const closureMacroHints: Record<ClosureMacroPreset, string> = {
+  front_closure_macro:
+    "Magnify a short run of the center-front placket, the selected hardware and its stitching.",
+  side_closure_macro:
+    "Magnify the fastening and its stitching where the selected side seam opens.",
+  back_closure_macro:
+    "Magnify the center-back fastening, its hardware and the adjacent stitches from the rear.",
+  back_neck_hairup_zoom:
+    "Magnify the finished back neckline edge and entry seam with all hair outside the crop.",
+};
+
+export function getClosureMacroPreset(garment: {
+  closure?: string | null;
+  closureLocation?: string | null;
+}): ClosureMacroPreset {
+  if (garment.closure === "pull_on") return "back_neck_hairup_zoom";
+  switch (garment.closureLocation) {
+    case "center_front":
+    case "front":
+      return "front_closure_macro";
+    case "left_side":
+    case "side":
+      return "side_closure_macro";
+    case "center_back":
+    case "back":
+      return "back_closure_macro";
+  }
+  switch (garment.closure) {
+    case "button_placket":
+    case "front_half_zip":
+    case "front_full_zip":
+      return "front_closure_macro";
+    case "side_zip":
+      return "side_closure_macro";
+    case "invisible_zip":
+    case "lace_up":
+    case "open_tie":
+      return "back_closure_macro";
+    default:
+      return "back_neck_hairup_zoom";
+  }
+}
+
 /**
  * Builds a tailored 5-plate batch generation plan synthesizing ALL selected
  * garment construction details into both zoom-in macros and alternate angles.
@@ -212,7 +261,7 @@ export function buildDetailBatchPlan(garment: GarmentPackage): DetailBatchSlotPl
       titleKey: "batch.slot.collar_shoulder_zoom.title",
       reasonKey: "batch.slot.collar_shoulder_zoom.reason",
       detailHintEn:
-        "Macro zoom-in on the neckline collar construction, shoulder seam or cutout edge finish, and upper bodice fabric grain with zero hair obstruction.",
+        "Magnify the collar fold or cutout edge where it meets the shoulder seam.",
     });
   } else {
     pushSlot({
@@ -223,7 +272,7 @@ export function buildDetailBatchPlan(garment: GarmentPackage): DetailBatchSlotPl
       titleKey: "batch.slot.neckline_strap_edit.title",
       reasonKey: "batch.slot.neckline_strap_edit.reason",
       detailHintEn:
-        "Tight upper-bodice zoom-in clearly showing the chosen neckline curve, edge trim binding or lace finish, and shoulder/strap anchor seam.",
+        "Magnify one section of the neckline edge and its facing, binding or strap attachment.",
     });
   }
 
@@ -257,7 +306,7 @@ export function buildDetailBatchPlan(garment: GarmentPackage): DetailBatchSlotPl
       titleKey: "batch.slot.corset_boning_macro.title",
       reasonKey: "batch.slot.corset_boning_macro.reason",
       detailHintEn:
-        "Macro close-up on the bodice boning seam channels, sculpted bust cup darts, and clean waist seam tension.",
+        "Magnify a short section of the selected boning channel or cup dart and its stitches.",
     });
   } else if (garment.ruchingStyle && garment.ruchingStyle !== "smooth") {
     pushSlot({
@@ -294,30 +343,18 @@ export function buildDetailBatchPlan(garment: GarmentPackage): DetailBatchSlotPl
     });
   }
 
-  // Plate 5: Back closure / upper-back hair-up construction zoom-in macro
-  if (garment.neckline === "stand_collar" || garment.closure === "pull_on") {
-    pushSlot({
-      id: "batch-back_neck_hairup_zoom",
-      presetId: "back_neck_hairup_zoom",
-      group: "part_macro",
-      specRole: "zoom_in",
-      titleKey: "batch.slot.back_neck_hairup_zoom.title",
-      reasonKey: "batch.slot.back_neck_hairup_zoom.reason",
-      detailHintEn:
-        "Upper-back close-up with hair pinned completely up off the neck showing the clean back collar seam, shoulder alignment, and entry finish.",
-    });
-  } else {
-    pushSlot({
-      id: "batch-back_closure_macro",
-      presetId: "back_closure_macro",
-      group: "part_macro",
-      specRole: "zoom_in",
-      titleKey: "batch.slot.back_closure_macro.title",
-      reasonKey: "batch.slot.back_closure_macro.reason",
-      detailHintEn:
-        "Back-torso close-up magnifying the chosen closure type, placement location, hardware finish, and flat seam construction.",
-    });
-  }
+  // Plate 5: Closure construction at the chosen location, or the back entry edge
+  // for a pull-on garment.
+  const closurePreset = getClosureMacroPreset(garment);
+  pushSlot({
+    id: `batch-${closurePreset}`,
+    presetId: closurePreset,
+    group: "part_macro",
+    specRole: "zoom_in",
+    titleKey: `batch.slot.${closurePreset}.title`,
+    reasonKey: `batch.slot.${closurePreset}.reason`,
+    detailHintEn: closureMacroHints[closurePreset],
+  });
 
   return slots;
 }

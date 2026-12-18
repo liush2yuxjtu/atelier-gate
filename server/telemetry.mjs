@@ -360,7 +360,9 @@ const PRESETS = new Set([
 const APPROVAL_PRESETS = new Set([
   "missing_back", "unoccluded_front", "front_straighten", "sketch_to_real",
   "fabric_silhouette", "sleeve_proportion", "length_slit", "neckline_strap_edit",
-  "ruching_knot_macro", "corset_boning_macro", "lace_sheer_macro", "back_closure_macro",
+  "collar_shoulder_zoom", "back_neck_hairup_zoom",
+  "ruching_knot_macro", "corset_boning_macro", "lace_sheer_macro",
+  "front_closure_macro", "side_closure_macro", "back_closure_macro",
   "final_signoff", "style3d_target", "size_base_fit", "external_review_sheet",
 ]);
 const PAGES = new Set(["/", "/app", "/blog", "/changelog", "/compare"]);

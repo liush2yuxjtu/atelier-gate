@@ -43,6 +43,7 @@ import {
   buildDetailBatchPlan,
   computeGarmentDetailSignature,
   countDistinctDetailPlates,
+  getClosureMacroPreset,
   hasFinalizedDetailSet,
 } from "./lib/detailBatchPlan";
 import {
@@ -2138,8 +2139,13 @@ export function App() {
                     ? ["part_macro", "corset_boning_macro"]
                     : /蕾丝|网纱|透度|lace|sheer/i.test(message)
                       ? ["part_macro", "lace_sheer_macro"]
-                      : /后背|拉链|绑带|closure|zipper/i.test(message)
-                        ? ["part_macro", "back_closure_macro"]
+                      : /后背|拉链|绑带|门襟|纽扣|closure|zipper|placket/i.test(message)
+                        ? [
+                            "part_macro",
+                            /后背|后中|绑带|back closure/i.test(message)
+                              ? "back_closure_macro"
+                              : getClosureMacroPreset(garment),
+                          ]
                         : /3d|靶标|白底|style3d/i.test(message)
                           ? ["final_handoff", "style3d_target"]
                           : /基码|尺码|size/i.test(message)

@@ -1488,10 +1488,10 @@ export const APPROVAL_PRESETS = {
     label: "改领与肩带支撑",
     labelEn: "Neckline & Strap Support",
     framing:
-      "Waist-up front studio approval photograph emphasizing the updated neckline geometry, upper bodice support line, and shoulder strap or off-shoulder/halter anchor placement.",
+      "Front macro focused on the neckline edge: magnify a lapel fold, its hidden facing, or the point where a strap meets the neckline. Fill the frame with these construction details and adjacent fabric.",
   },
 
-  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-12)
+  // C: High-craft key-part zoom-in macro approval (ZS-01..ZS-02 + US-09..US-14)
   collar_shoulder_zoom: {
     group: "part_macro",
     specRole: "zoom_in",
@@ -1499,16 +1499,17 @@ export const APPROVAL_PRESETS = {
     label: "高领与开肩细节特写",
     labelEn: "Collar & Cutout Zoom-In",
     framing:
-      "Crisp macro zoom-in close-up cropped from chin to mid-chest showing the collar fold layers, neckline finish, fabric texture, and cold-shoulder or shoulder seam cutout edges with zero hair or jewelry obstruction.",
+      "Front macro focused where the collar fold meets the shoulder seam or cutout edge. Show the fabric grain and edge finish. Keep any hair off the fabric and out of the crop.",
   },
   back_neck_hairup_zoom: {
     group: "part_macro",
     specRole: "zoom_in",
+    referenceView: "back",
     storyCode: "ZS-02",
     label: "盘发后领穿脱特写",
     labelEn: "Hair-Up Back-Neck Zoom-In",
     framing:
-      "Crisp upper-back and neck macro close-up from behind with hair neatly tied up in a high bun completely off the neck so 100% of the back collar seam, closure entry, and upper-back cutouts are unobstructed.",
+      "Rear macro of the back neckline seam and entry edge. Magnify the adjacent collar fold or binding and its stitches. Keep hair out of the crop.",
   },
   ruching_knot_macro: {
     group: "part_macro",
@@ -1517,7 +1518,7 @@ export const APPROVAL_PRESETS = {
     label: "腰侧抽褶结饰特写",
     labelEn: "Side-Waist Ruching & Knot Macro",
     framing:
-      "Crisp mid-torso studio close-up magnifying the waist ruching folds, side-knot gather drape, elastic shirring or accordion pleat rhythm, and fabric recovery tension.",
+      "Macro of the selected gather anchor or knot, with a few adjacent folds magnified enough to see their texture and seam attachment.",
   },
   corset_boning_macro: {
     group: "part_macro",
@@ -1526,7 +1527,7 @@ export const APPROVAL_PRESETS = {
     label: "鱼骨与胸杯省道特写",
     labelEn: "Corset Boning & Cup Darts Macro",
     framing:
-      "Crisp bodice studio close-up magnifying structured corset boning seam channels, princess bust darts, cup contour shaping, and smooth waist cinching without horizontal drag.",
+      "Macro of one boning channel or cup dart. Magnify the stitched lines, fabric texture, and the construction near their junction.",
   },
   lace_sheer_macro: {
     group: "part_macro",
@@ -1535,16 +1536,36 @@ export const APPROVAL_PRESETS = {
     label: "蕾丝花边与网纱透度特写",
     labelEn: "Lace Trim & Sheer Opacity Macro",
     framing:
-      "Crisp upper-bodice studio close-up magnifying scalloped lace edge trim placement, sheer mesh overlay transparency, and clean inner lining edge alignment.",
+      "Macro of one lace motif or sheer mesh junction. Magnify the edge stitches and the boundary with the adjacent fabric or lining.",
+  },
+  front_closure_macro: {
+    group: "part_macro",
+    specRole: "zoom_in",
+    referenceView: "front",
+    storyCode: "US-13",
+    label: "前门襟开合与五金特写",
+    labelEn: "Front Closure & Hardware Macro",
+    framing:
+      "Front macro of a short section of the center-front placket. Magnify one or two fasteners, their buttonhole or zipper tape, and the adjacent placket stitching. The fabric and placket continue beyond the crop.",
+  },
+  side_closure_macro: {
+    group: "part_macro",
+    specRole: "zoom_in",
+    storyCode: "US-14",
+    label: "侧缝开合与五金特写",
+    labelEn: "Side Closure & Hardware Macro",
+    framing:
+      "Side-on macro of the selected side-seam fastening. Magnify the fastener and a short run of its seam and stitching. Keep surrounding garment panels outside the crop.",
   },
   back_closure_macro: {
     group: "part_macro",
     specRole: "zoom_in",
+    referenceView: "back",
     storyCode: "US-12",
     label: "后背绑带与拉链特写",
     labelEn: "Back Closure & Lacing Macro",
     framing:
-      "Crisp back-torso studio close-up magnifying the center-back closure construction: invisible zipper seam flatness, corset eyelet ribbon lacing rhythm, tie-back knot anchoring, or seamless pull-on back.",
+      "Rear macro focused on a short section of the center-back fastening. Magnify the selected zipper pull and seam, a few lacing eyelets, or the tie anchor. Frame only the closure and the fabric directly around it.",
   },
 
   // E: Final sign-off & 2D/3D handoff (US-17..US-20)
@@ -1622,8 +1643,26 @@ export function buildApprovalCandidateDirectives(presetId) {
             "OPTION B: Untucked cropped waist-length hem stopping crisply right at the natural waistline above the hip with a clean level hem.",
         },
       ];
-    case "back_neck_hairup_zoom":
+    case "front_closure_macro":
+    case "side_closure_macro":
     case "back_closure_macro":
+      return [
+        {
+          variantLabel: "A",
+          optionTitle: "正对开合缝",
+          optionTitleEn: "Straight-On Fastener Detail",
+          directive:
+            "OPTION A: Aim straight at the chosen fastening. Preserve the fastener, its position and finish. Highlight how the two edges meet.",
+        },
+        {
+          variantLabel: "B",
+          optionTitle: "斜光看开合缝",
+          optionTitleEn: "Fastener Detail in Raking Light",
+          directive:
+            "OPTION B: Use gentle raking light on the same fastening to reveal the edge profile, stitches and hardware texture. Preserve the fastener, its position and finish.",
+        },
+      ];
+    case "back_neck_hairup_zoom":
       return [
         {
           variantLabel: "A",
@@ -1852,12 +1891,136 @@ const QUALITATIVE_MAP = {
   },
 };
 
+const MACRO_COMPOSITION =
+  "One square extreme close-up photographed with a 100mm macro lens. Zoom into the specified construction detail until it and the fabric immediately around it fill 85–95% of the frame. Let the fabric extend past the frame edges. Resolve the weave, fold edges, individual stitches, and any fasteners at macro scale. Strictly exclude the model's face, eyes, head, forearms, hands, waist outline, hips, and lower body. Never render a waist-up, half-body, or full-body portrait.";
+
+const MACRO_CLOSURE_CONSTRUCTION = {
+  invisible_zip: "invisible zipper with a concealed coil and a flat joined seam",
+  side_zip: "invisible zipper with a concealed coil and a flat joined seam",
+  front_half_zip: "short zipper placket",
+  front_full_zip: "zipper placket",
+  button_placket: "stitched button placket with finished buttonholes",
+  lace_up: "ribbon lacing threaded through reinforced eyelets",
+  open_tie: "anchored fabric ties with a neat knot",
+  pull_on: "continuous finished stretch opening with no fastener",
+};
+
+function buildMacroConstructionNotes(garment, presetId) {
+  const edge = garment.trimConfirmed !== false && garment.edgeFinish
+    ? garment.edgeFinish === "lettuce_ruffle"
+      ? "fine lettuce-edge ruffle along the selected edge"
+      : QUALITATIVE_MAP.edgeFinish[garment.edgeFinish] || garment.edgeFinish
+    : null;
+  const edgeNote = edge ? `Local edge finish: ${edge}.` : null;
+
+  switch (presetId) {
+    case "neckline_strap_edit":
+    case "collar_shoulder_zoom":
+      return [
+        garment.trimConfirmed !== false && garment.neckline
+          ? `Neckline construction: ${QUALITATIVE_MAP.neckline[garment.neckline] || garment.neckline}.`
+          : null,
+        garment.sleeveConfirmed !== false && garment.sleeveStyle === "sleeveless" && garment.strapStyle
+          ? `Local strap attachment: ${QUALITATIVE_MAP.strap[garment.strapStyle] || garment.strapStyle}.`
+          : null,
+        edgeNote,
+      ];
+    case "back_neck_hairup_zoom":
+      return [
+        edgeNote,
+        garment.closureConfirmed !== false && garment.closure === "pull_on"
+          ? "The back entry has a continuous finished stretch edge."
+          : null,
+      ];
+    case "ruching_knot_macro":
+      if (garment.trimConfirmed === false) return [];
+      return [
+        garment.ruchingStyle && garment.ruchingStyle !== "smooth"
+          ? `Gather construction: ${QUALITATIVE_MAP.ruching[garment.ruchingStyle] || garment.ruchingStyle}.`
+          : null,
+        garment.ruchingZone && QUALITATIVE_MAP.ruchingZone[garment.ruchingZone]
+          ? `Locate the detail ${QUALITATIVE_MAP.ruchingZone[garment.ruchingZone]}. Keep only one anchor or seam patch in frame.`
+          : null,
+        typeof garment.ruchingDensity === "number"
+          ? `Gather density: ${garment.ruchingDensity >= 70 ? "dense" : garment.ruchingDensity >= 35 ? "moderate" : "light"}.`
+          : null,
+      ];
+    case "corset_boning_macro":
+      return [
+        garment.silhouetteConfirmed !== false && garment.corsetBoning && garment.corsetBoning !== "none"
+          ? `Local structure: ${QUALITATIVE_MAP.corset[garment.corsetBoning] || garment.corsetBoning}.`
+          : null,
+      ];
+    case "lace_sheer_macro":
+      return [
+        edgeNote,
+        garment.fabricConfirmed !== false && garment.lining
+          ? `Local lining: ${QUALITATIVE_MAP.lining[garment.lining] || garment.lining}. Show any lining boundary inside the crop.`
+          : null,
+        garment.fabricConfirmed !== false && typeof garment.sheerOpacity === "number" && garment.sheerOpacity > 0
+          ? `Sheer area: approximately ${Math.min(100, Math.max(5, Math.round(garment.sheerOpacity)))}% transparency.`
+          : null,
+      ];
+    case "front_closure_macro":
+    case "side_closure_macro":
+    case "back_closure_macro":
+      if (garment.closureConfirmed === false) return [];
+      return [
+        garment.closure
+          ? `Fastening construction: ${MACRO_CLOSURE_CONSTRUCTION[garment.closure] || garment.closure}.`
+          : null,
+        garment.closure !== "pull_on" && QUALITATIVE_MAP.hardwareFinish[garment.hardwareFinish]
+          ? `Hardware: ${QUALITATIVE_MAP.hardwareFinish[garment.hardwareFinish]}.`
+          : null,
+      ];
+    default:
+      return [];
+  }
+}
+
+function buildApprovalMacroPrompt(garment, presetId, preset, revisionNote) {
+  const surface = garment.colorConfirmed !== false && QUALITATIVE_MAP.surfaceFinish[garment.surfaceFinish];
+  return [
+    MACRO_COMPOSITION,
+    preset.framing,
+    "Use the attached photograph as a material and construction reference. Zoom into the target area even when the reference shows a wide view. Preserve the reference garment in that crop and apply only the specified local changes.",
+    garment.colorConfirmed !== false && garment.baseColorHex
+      ? `Base fabric color: ${garment.baseColorHex}.`
+      : null,
+    surface ? `Surface: ${surface}.` : null,
+    garment.colorConfirmed !== false && garment.secondaryColorHex
+      ? `Preserve any accent already visible in the crop in ${garment.secondaryColorHex}.`
+      : null,
+    garment.fabricConfirmed !== false && garment.fabric
+      ? `Fabric: ${QUALITATIVE_MAP.fabric[garment.fabric] || garment.fabric}.`
+      : null,
+    ...buildMacroConstructionNotes(garment, presetId),
+    revisionNote?.trim()
+      ? `Apply this revision only within the fixed macro crop: ${revisionNote.trim()}.`
+      : null,
+    "Use soft directional light with realistic material texture. Keep the frame free of unrelated objects, text, markers, logos, and watermarks.",
+  ].filter(Boolean).join(" ");
+}
+
 export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "zh-CN") {
   const resolvedLocale = normalizeServerLocale(locale, "zh-CN");
   const isEn = resolvedLocale === "en";
   const preset =
     APPROVAL_PRESETS[presetId] || APPROVAL_PRESETS.final_signoff;
   const localizedLabel = isEn ? preset.labelEn || preset.label : preset.label;
+  const specRole = preset.specRole || (preset.group === "part_macro" ? "zoom_in" : "different_angle");
+  const isZoomIn = specRole === "zoom_in";
+  if (isZoomIn) {
+    return {
+      group: preset.group,
+      specRole,
+      storyCode: preset.storyCode,
+      focusLabel: localizedLabel,
+      prompt: buildApprovalMacroPrompt(garment, presetId, preset, revisionNote),
+      summary: `${preset.storyCode} ${localizedLabel}${revisionNote?.trim() ? ` · ${isEn ? "Revision" : "修订"}: ${revisionNote.trim()}` : ""}`,
+    };
+  }
+
   const backdrop =
     presetId === "style3d_target"
       ? "Lighting and backdrop: pure seamless white studio backdrop (#ffffff), flat neutral shadowless lighting, hair neatly pinned up, zero props. Faithfully preserve garment color and identity from the attached reference photograph. Strictly zero text, zero numbers, zero measurement overlays, zero arrows, zero logos or watermarks."
@@ -2074,7 +2237,7 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
 
   return {
     group: preset.group,
-    specRole: preset.specRole || (preset.group === "part_macro" ? "zoom_in" : "different_angle"),
+    specRole,
     storyCode: preset.storyCode,
     focusLabel: localizedLabel,
     prompt: parts.join(" "),
@@ -2126,9 +2289,12 @@ export async function callCodexImageGeneration({
   codexAuth,
   prompt,
   referenceDataUrls,
+  specRole,
   useJpeg = true,
 }) {
   const startedAt = Date.now();
+  const isZoomIn = specRole === "zoom_in";
+  const requestedSize = isZoomIn ? "1024x1024" : "1024x1536";
   const content = [{ type: "input_text", text: prompt }];
   for (const dataUrl of referenceDataUrls) {
     if (typeof dataUrl === "string" && dataUrl.startsWith("data:image/")) {
@@ -2136,19 +2302,12 @@ export async function callCodexImageGeneration({
     }
   }
 
-  const toolConfig = useJpeg
-    ? {
-        type: "image_generation",
-        quality: "medium",
-        size: "1024x1536",
-        output_format: "jpeg",
-        output_compression: 88,
-      }
-    : {
-        type: "image_generation",
-        quality: "medium",
-        size: "1024x1536",
-      };
+  const toolConfig = {
+    type: "image_generation",
+    quality: "medium",
+    size: requestedSize,
+    ...(useJpeg ? { output_format: "jpeg", output_compression: 88 } : {}),
+  };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 150_000);
@@ -2165,8 +2324,9 @@ export async function callCodexImageGeneration({
       },
       body: JSON.stringify({
         model: CODEX_IMAGE_MODEL,
-        instructions:
-          "You are a couture atelier visual approval renderer. Always call the image_generation tool to render a photorealistic, text-free fashion studio approval image matching the attached garment reference and designer specifications.",
+        instructions: isZoomIn
+          ? `Always call the image_generation tool. Render a text-free textile and garment-construction photograph. ${MACRO_COMPOSITION} Carry these composition limits into the tool prompt. Use reference images for material and local construction. Keep the macro crop even if any reference or revision suggests a wider view.`
+          : "You are a couture atelier visual approval renderer. Always call the image_generation tool to render a photorealistic, text-free fashion studio approval image matching the attached garment reference and designer specifications.",
         store: false,
         stream: true,
         tools: [toolConfig],
@@ -2183,6 +2343,7 @@ export async function callCodexImageGeneration({
           codexAuth,
           prompt,
           referenceDataUrls,
+          specRole,
           useJpeg: false,
         });
       }
@@ -2196,7 +2357,7 @@ export async function callCodexImageGeneration({
     const sseText = await response.text();
     let b64 = null;
     let revisedPrompt = "";
-    let size = "1024x1536";
+    let size = requestedSize;
     let outputFormat = useJpeg ? "jpeg" : "png";
     let failedMessage = null;
 
