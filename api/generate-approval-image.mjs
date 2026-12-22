@@ -14,6 +14,7 @@ import {
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
+import { resolveReferenceViews } from "../server/images.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
@@ -42,7 +43,10 @@ export default async function handler(req, res) {
   try {
     const body = await readJsonBody(req);
     const locale = resolveRequestLocale(req, body, "zh-CN");
-    const garment = body.garment || {};
+    if (!body?.garment || typeof body.garment !== "object" || Array.isArray(body.garment)) {
+      return reply(400, { error: "Expected a garment object" });
+    }
+    const garment = body.garment;
     projectId = garment.id;
     const rawPreset =
       typeof body.presetId === "string"
@@ -67,21 +71,8 @@ export default async function handler(req, res) {
       Number(body.candidateCount) === 2 ? 2 : 1;
 
     const referenceDataUrls = [];
-    const frontDataUrl =
-      typeof body.frontImageDataUrl === "string" &&
-      body.frontImageDataUrl.startsWith("data:image/")
-        ? body.frontImageDataUrl
-        : await resolveSampleImageDataUrl(garment.frontImage);
-    const backDataUrl =
-      typeof body.backImageDataUrl === "string" &&
-      body.backImageDataUrl.startsWith("data:image/")
-        ? body.backImageDataUrl
-        : await resolveSampleImageDataUrl(garment.backImage);
-    const legacyRefDataUrl =
-      typeof body.referenceImageDataUrl === "string" &&
-      body.referenceImageDataUrl.startsWith("data:image/")
-        ? body.referenceImageDataUrl
-        : null;
+    const { front: frontDataUrl, back: backDataUrl } = await resolveReferenceViews(body, garment);
+    const legacyRefDataUrl = await resolveSampleImageDataUrl(body.referenceImageDataUrl);
 
     const wantsBothViews =
       presetId === "final_signoff" ||
@@ -149,8 +140,6 @@ export default async function handler(req, res) {
           : buildApprovalCandidateDirectives(presetId)
         : [null];
 
-    await mkdir(TMP_GENERATED_DIR, { recursive: true }).catch(() => {});
-
     const candidates = await Promise.all(
       directives.map(async (variant, idx) => {
         const mergedNote = variant?.directive
@@ -166,15 +155,9 @@ export default async function handler(req, res) {
           .digest("hex");
         const shortHash = sha256.slice(0, 10);
         const createdAt = Date.now() + idx;
-        const suffix = variant?.variantLabel
-          ? `-${String(variant.variantLabel).toLowerCase()}`
-          : "";
-        const safeId = `${createdAt}-${presetId}${suffix}-${shortHash}`;
-        const filename = `${safeId}${generated.ext}`;
-
-        await writeFile(join(TMP_GENERATED_DIR, filename), generated.buffer).catch(
-          () => {},
-        );
+        const variantLabel = String(variant?.variantLabel ?? "")
+          .toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24);
+        const safeId = [createdAt, presetId, variantLabel, shortHash].filter(Boolean).join("-");
 
         const customSlotTitle =
           typeof body.slotTitle === "string" && body.slotTitle.trim()
@@ -185,7 +168,7 @@ export default async function handler(req, res) {
             ? body.slotTitleEn.trim()
             : undefined;
         const dataUrl = `data:${generated.mime};base64,${generated.b64}`;
-        return {
+        return { buffer: generated.buffer, ext: generated.ext, artifact: {
           id: safeId,
           locale,
           group,
@@ -214,15 +197,16 @@ export default async function handler(req, res) {
           status: "pending",
           revisionNote,
           createdAt,
-        };
+        } };
       }),
     );
 
-    const primary = candidates[0];
-    return reply(200, {
-      ...primary,
-      candidates,
-    });
+    await mkdir(TMP_GENERATED_DIR, { recursive: true }).catch(() => {});
+    await Promise.all(candidates.map(({ buffer, ext, artifact }) =>
+      writeFile(join(TMP_GENERATED_DIR, artifact.id + ext), buffer).catch(() => {}),
+    ));
+    const artifacts = candidates.map(({ artifact }) => artifact);
+    return reply(200, { ...artifacts[0], candidates: artifacts });
   } catch (error) {
     return reply(500, {
       error: error instanceof Error ? error.message : String(error),

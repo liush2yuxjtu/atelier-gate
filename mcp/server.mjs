@@ -11,6 +11,7 @@ import { dispatchMcpRpc } from "../api/mcp.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 process.chdir(resolve(__dirname, ".."));
+if (process.argv.includes("--isolated")) process.env.ATELIER_GATE_ISOLATED = "1";
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
@@ -30,7 +31,16 @@ rl.on("line", async (line) => {
     );
     return;
   }
-  const response = await dispatchMcpRpc(frame);
+  let response;
+  try {
+    response = await dispatchMcpRpc(frame);
+  } catch {
+    response = {
+      jsonrpc: "2.0",
+      id: frame?.id ?? null,
+      error: { code: -32603, message: "Internal error" },
+    };
+  }
   if (response !== null) {
     process.stdout.write(`${JSON.stringify(response)}\n`);
   }

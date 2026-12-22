@@ -11,11 +11,44 @@ import {
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
+import { resolveReferenceViews } from "../server/images.mjs";
+import {
+  GATE_ORDER,
+  GATE_PASS_THRESHOLD,
+  INTENT_PATCH_CONFIDENCE_THRESHOLD,
+} from "../server/machines/gateRoutingMachine.mjs";
 import {
   createInitialGateRoutingState,
   evaluateGateRoutingTransition,
 } from "../server/machines/index.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
+
+const INTENT_QUESTIONS = buildIntentDecisionQuestions();
+const INTENT_CHOICES = Object.fromEntries(INTENT_QUESTIONS.map(({ name, choices }) => [
+  name, new Set(choices.map(({ value }) => value)),
+]));
+const INTENT_FIELDS = {
+  silhouette_value: ["silhouette", "silhouetteConfirmed"],
+  fabric_value: ["fabric", "fabricConfirmed"],
+  closure_value: ["closure", "closureConfirmed"],
+  neckline_value: ["neckline", "trimConfirmed"],
+  finish_value: ["edgeFinish", "trimConfirmed"],
+  size_value: ["sizeBase", "patternConfirmed"],
+};
+const EVALUATION_QUESTIONS = buildEvaluationDecisionQuestions();
+const NEXT_ELEMENTS = new Set(EVALUATION_QUESTIONS.find(({ name }) => name === "next_element").choices.map(({ value }) => value));
+
+function probability(value) {
+  const numeric = typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof numeric === "number" && numeric >= 0 && numeric <= 1 ? numeric : 0;
+}
+
+function validProbabilities(values, choices) {
+  if (!values || typeof values !== "object") return {};
+  return Object.fromEntries(Object.entries(values)
+    .filter(([choice]) => choices.has(choice))
+    .map(([choice, value]) => [choice, probability(value)]));
+}
 
 export default async function handler(req, res) {
   setCors(res);
@@ -44,140 +77,67 @@ export default async function handler(req, res) {
 
   try {
     const body = await readJsonBody(req);
+    if (!body?.garment || typeof body.garment !== "object" || Array.isArray(body.garment)) {
+      return reply(400, { error: "Expected a garment object" });
+    }
     const modelMeta = PROVIDER_MODELS["luna-decisions"];
     const apiKey = resolveGatewayKey();
-    const garment = { ...(body.garment || {}) };
+    const garment = { ...body.garment };
     projectId = garment.id;
     const message = typeof body.message === "string" ? body.message.trim() : "";
 
-    const visionUrls = [];
-    const frontResolved =
-      (typeof body.frontImageDataUrl === "string" &&
-      body.frontImageDataUrl.startsWith("data:image/")
-        ? body.frontImageDataUrl
-        : await resolveSampleImageDataUrl(garment.frontImage)) || null;
-    const backResolved =
-      (typeof body.backImageDataUrl === "string" &&
-      body.backImageDataUrl.startsWith("data:image/")
-        ? body.backImageDataUrl
-        : await resolveSampleImageDataUrl(garment.backImage)) || null;
-    const dxfResolved =
-      typeof body.dxfImageDataUrl === "string" &&
-      body.dxfImageDataUrl.startsWith("data:image/")
-        ? body.dxfImageDataUrl
-        : null;
-    if (frontResolved) visionUrls.push(frontResolved);
-    if (backResolved) visionUrls.push(backResolved);
-    if (dxfResolved) visionUrls.push(dxfResolved);
+    const views = await resolveReferenceViews(body, garment);
+    const { front: frontResolved, back: backResolved } = views;
+    const dxfResolved = await resolveSampleImageDataUrl(body.dxfImageDataUrl);
+    const visionUrls = [...new Set([frontResolved, backResolved, dxfResolved].filter(Boolean))];
 
     if (!apiKey) {
-      return reply(200, evaluateDeterministicFallback(garment, visionUrls.length));
+      return reply(200, evaluateDeterministicFallback(garment, views, visionUrls.length));
     }
 
-    let intentPatch = {};
+    const intentPatch = {};
     let intentMeta = null;
     let routedPreset = null;
     let routedConfidence = 0;
-    let uncertainSplit = false;
     let topCandidates = [];
 
     if (message.length > 0) {
       const intentResult = await callLunaDecisions({
         promptText: `You are Atelier Gate's intent router for garment pre-drafting verification.\nCurrent garment: ${garment.title || "Garment"}\nDesigner message: ${message}\nClassify the designer's intent and extract any explicitly stated garment attribute.`,
         imageDataUrls: frontResolved ? [frontResolved] : [],
-        questions: buildIntentDecisionQuestions(),
+        questions: INTENT_QUESTIONS,
         apiKey,
       });
       totalCostUsd += intentResult.costUsd;
       const ans = intentResult.answers;
+      const confOf = (answer) => probability(answer?.confidence ?? answer?.probability);
+      const area = ans.intent_area?.choice;
       intentMeta = {
-        area: ans.intent_area?.choice || "approve",
-        confidence: Number(
-          ans.intent_area?.confidence ?? ans.intent_area?.probability ?? 0,
-        ),
+        area: INTENT_CHOICES.intent_area.has(area) ? area : "approve",
+        confidence: confOf(ans.intent_area),
         latencyMs: intentResult.latencyMs,
       };
 
-      if (ans.route_preset?.choice) {
+      if (INTENT_CHOICES.route_preset.has(ans.route_preset?.choice)) {
         routedPreset = ans.route_preset.choice;
-        routedConfidence = Number(
-          ans.route_preset.confidence ?? ans.route_preset.probability ?? 0,
-        );
-        uncertainSplit = routedConfidence < 0.75;
-        const probs = ans.route_preset.probabilities || {};
-        topCandidates = Object.entries(probs)
-          .sort((x, y) => Number(y[1]) - Number(x[1]))
+        routedConfidence = confOf(ans.route_preset);
+        topCandidates = Object.entries(validProbabilities(ans.route_preset.probabilities, INTENT_CHOICES.route_preset))
+          .sort(([, left], [, right]) => right - left)
           .slice(0, 2)
-          .map(([preset, probability]) => ({
-            preset,
-            probability: Number(probability),
-          }));
+          .map(([preset, probability]) => ({ preset, probability }));
       }
 
-      const confOf = (a) => Number(a?.confidence ?? a?.probability ?? 0);
-      if (
-        ans.silhouette_value?.choice &&
-        ans.silhouette_value.choice !== "unchanged" &&
-        confOf(ans.silhouette_value) >= 0.45
-      ) {
-        garment.silhouette = ans.silhouette_value.choice;
-        garment.silhouetteConfirmed = true;
-        intentPatch.silhouette = ans.silhouette_value.choice;
-        intentPatch.silhouetteConfirmed = true;
+      for (const [question, [field, confirmedField]] of Object.entries(INTENT_FIELDS)) {
+        const answer = ans[question];
+        if (answer?.choice === "unchanged" || !INTENT_CHOICES[question].has(answer?.choice)) continue;
+        if (confOf(answer) < INTENT_PATCH_CONFIDENCE_THRESHOLD) continue;
+        intentPatch[field] = answer.choice;
+        intentPatch[confirmedField] = true;
       }
-      if (
-        ans.fabric_value?.choice &&
-        ans.fabric_value.choice !== "unchanged" &&
-        confOf(ans.fabric_value) >= 0.45
-      ) {
-        garment.fabric = ans.fabric_value.choice;
-        garment.fabricConfirmed = true;
-        intentPatch.fabric = ans.fabric_value.choice;
-        intentPatch.fabricConfirmed = true;
-      }
-      if (
-        ans.closure_value?.choice &&
-        ans.closure_value.choice !== "unchanged" &&
-        confOf(ans.closure_value) >= 0.45
-      ) {
-        garment.closure = ans.closure_value.choice;
-        garment.closureConfirmed = true;
-        intentPatch.closure = ans.closure_value.choice;
-        intentPatch.closureConfirmed = true;
-      }
-      if (
-        ans.neckline_value?.choice &&
-        ans.neckline_value.choice !== "unchanged" &&
-        confOf(ans.neckline_value) >= 0.45
-      ) {
-        garment.neckline = ans.neckline_value.choice;
-        garment.trimConfirmed = true;
-        intentPatch.neckline = ans.neckline_value.choice;
-        intentPatch.trimConfirmed = true;
-      }
-      if (
-        ans.finish_value?.choice &&
-        ans.finish_value.choice !== "unchanged" &&
-        confOf(ans.finish_value) >= 0.45
-      ) {
-        garment.edgeFinish = ans.finish_value.choice;
-        garment.trimConfirmed = true;
-        intentPatch.edgeFinish = ans.finish_value.choice;
-        intentPatch.trimConfirmed = true;
-      }
-      if (
-        ans.size_value?.choice &&
-        ans.size_value.choice !== "unchanged" &&
-        confOf(ans.size_value) >= 0.45
-      ) {
-        garment.sizeBase = ans.size_value.choice;
-        garment.patternConfirmed = true;
-        intentPatch.sizeBase = ans.size_value.choice;
-        intentPatch.patternConfirmed = true;
-      }
+      Object.assign(garment, intentPatch);
     }
 
-    const evalState = buildEvaluationState(garment, message);
+    const evalState = buildEvaluationState(garment, message, views);
     const evalPrompt = [
       "You are Atelier Gate's multimodal garment design intake judge.",
       `Attached visual inputs: ${visionUrls.length} (${frontResolved ? "front photo" : "no front photo"}, ${backResolved ? "back photo" : "no back photo"}, ${dxfResolved ? `2D DXF pattern render (${garment.dxfName || "uploaded.dxf"})` : "no DXF render"}).`,
@@ -193,7 +153,7 @@ export default async function handler(req, res) {
       callLunaDecisions({
         promptText: evalPrompt,
         imageDataUrls: visionUrls,
-        questions: buildEvaluationDecisionQuestions(),
+        questions: EVALUATION_QUESTIONS,
         apiKey,
       }),
       shouldScoreOptionHints
@@ -207,37 +167,29 @@ export default async function handler(req, res) {
     totalCostUsd += evalResult.costUsd + Number(optionHintsResult.costUsd || 0);
 
     const a = evalResult.answers;
-    const probOf = (ans) => Number(ans?.probability ?? ans?.noul ?? 0);
-    const gates = {
-      views: probOf(a.gate_views),
-      color: probOf(a.gate_color),
-      fabric: probOf(a.gate_fabric),
-      trim: probOf(a.gate_trim),
-      sleeve: probOf(a.gate_sleeve),
-      silhouette: probOf(a.gate_silhouette),
-      closure: probOf(a.gate_closure),
-      pattern: probOf(a.gate_pattern),
-    };
-
-    const overallReadyProb = probOf(a.overall_ready);
-    const scoreRaw = Number(a.clarity_score?.score ?? 0);
-    const nextElement = a.next_element?.choice || "view_pair";
-    const nextElementConfidence = Number(
-      a.next_element?.confidence ?? a.next_element?.probability ?? 0,
-    );
-    const nextElementProbs = a.next_element?.probabilities || {};
+    const probOf = (answer) => probability(answer?.probability ?? answer?.noul);
+    const gates = Object.fromEntries(GATE_ORDER.map(({ key }) => [key, probOf(a["gate_" + key])]));
+    if (!evalState.views_scope.views_confirmed) {
+      gates.views = Math.min(gates.views, frontResolved || backResolved ? 0.35 : 0.02);
+    }
+    const score = Number(a.clarity_score?.score);
+    const clarityScore = Number.isInteger(score) && score >= 0 && score <= 4 ? score : 0;
 
     const gateRoutingState = evaluateGateRoutingTransition(
       createInitialGateRoutingState(),
       {
-        hasInput: Boolean(garment.frontImage || garment.dxfName || visionUrls.length > 0),
+        hasInput: Boolean(garment.dxfName || visionUrls.length),
         gates,
         hasMessage: message.length > 0,
         routedPreset,
         routedConfidence,
-        nextElement,
       },
     );
+    const nextElementProbs = validProbabilities(a.next_element?.probabilities, NEXT_ELEMENTS);
+    if (gateRoutingState.nextElement !== "ready_seal") delete nextElementProbs.ready_seal;
+    const overallReadyProb = probOf(a.overall_ready);
+    const overallReady = gateRoutingState.nextElement === "ready_seal"
+      ? overallReadyProb : Math.min(overallReadyProb, GATE_PASS_THRESHOLD - 0.01);
 
     return reply(200, {
       provider: "luna-decisions",
@@ -253,10 +205,11 @@ export default async function handler(req, res) {
       latencyMs: evalResult.latencyMs + (intentMeta?.latencyMs || 0),
       usage: evalResult.usage,
       gates,
-      overallReady: overallReadyProb,
-      clarityScore: scoreRaw,
+      overallReady,
+      clarityScore,
       nextElement: gateRoutingState.nextElement,
-      nextElementConfidence,
+      nextElementConfidence: a.next_element?.choice === gateRoutingState.nextElement
+        ? probability(a.next_element.confidence ?? a.next_element.probability) : 1,
       nextElementProbs,
       routedPreset: gateRoutingState.routedPreset,
       routedConfidence: gateRoutingState.routedConfidence,

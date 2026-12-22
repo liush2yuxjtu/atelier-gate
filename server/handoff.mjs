@@ -1,4 +1,23 @@
 import { createHash } from "node:crypto";
+import { identifyRasterImage } from "./images.mjs";
+
+const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
+  const brief = document.getElementById("brief-md");
+  try {
+    await navigator.clipboard.writeText(brief.textContent);
+  } catch {
+    brief.closest("details").open = true;
+    const range = document.createRange();
+    range.selectNodeContents(brief);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    if (!document.execCommand("copy")) return;
+  }
+  currentTarget.textContent = currentTarget.dataset.copied;
+});`;
+const scriptHash = createHash("sha256").update(GALLERY_SCRIPT).digest("base64");
+const INLINE_GALLERY_CSP = `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${scriptHash}'; base-uri 'none'; form-action 'none'`;
+export const GALLERY_CSP = `${INLINE_GALLERY_CSP}; frame-ancestors 'none'; sandbox allow-scripts allow-downloads allow-popups`;
 import { deflateRawSync } from "node:zlib";
 
 /* ------------------------------------------------------------------
@@ -748,6 +767,10 @@ export function buildOfflineGalleryHtml({
 }) {
   const resolvedLocale = normalizeHandoffLocale(locale);
   const isEn = resolvedLocale === "en";
+  const displayImages = imageEntries.filter((img) =>
+    (img.trustedTechnicalFlat === true && img.mime === "image/svg+xml") ||
+    (Buffer.isBuffer(img.buffer) && identifyRasterImage(img.buffer)?.mime === img.mime),
+  );
 
   const ui = isEn
     ? {
@@ -757,7 +780,7 @@ export function buildOfflineGalleryHtml({
         downloadZip: "Download Pack (.zip)",
         copyBrief: "Copy Image Index",
         copied: "Copied",
-        imageCount: `${imageEntries.length} ${imageEntries.length === 1 ? "image" : "images"}`,
+        imageCount: `${displayImages.length} ${displayImages.length === 1 ? "image" : "images"}`,
         approvalStatus: garment.humanApproved ? "Design Spec Image Set · Locked" : "Reference Pack",
         dateStr: new Date(createdAt).toLocaleDateString("en-US"),
         galleryAria: "Design spec image set gallery",
@@ -776,7 +799,7 @@ export function buildOfflineGalleryHtml({
         downloadZip: "下载交付包 (.zip)",
         copyBrief: "复制制版说明",
         copied: "已复制",
-        imageCount: `${imageEntries.length} 张定稿图`,
+        imageCount: `${displayImages.length} 张图片`,
         approvalStatus: garment.humanApproved ? "已确认" : "参考图",
         dateStr: new Date(createdAt).toLocaleDateString("zh-CN"),
         galleryAria: "打版规格图集画廊",
@@ -790,19 +813,21 @@ export function buildOfflineGalleryHtml({
       };
 
   const renderCard = (img, idx) => {
-    const dataUrl = `data:${img.mime};base64,${img.buffer.toString("base64")}`;
+    const dataUrl = escapeHtml(`data:${img.mime};base64,${img.buffer.toString("base64")}`);
     const roleTag =
       img.specRole === "zoom_in" || img.role === "spec_zoom_in"
         ? { text: ui.badgeZoom, cls: "badge-zoom" }
         : img.specRole === "different_angle" || img.role === "spec_different_angle"
           ? { text: ui.badgeAngle, cls: "badge-angle" }
           : { text: ui.badgeRef, cls: "badge-ref" };
+    const thumbnail = `<img src="${dataUrl}" alt="${escapeHtml(img.label)}" />
+          <span class="role-badge ${roleTag.cls}">${escapeHtml(roleTag.text)}</span>`;
+    const stage = img.trustedTechnicalFlat
+      ? `<div class="stage">${thumbnail}</div>`
+      : `<a href="${dataUrl}" target="_blank" rel="noopener noreferrer" class="stage" title="${escapeHtml(ui.clickFull)}">${thumbnail}</a>`;
     return `
       <figure class="card">
-        <a href="${dataUrl}" target="_blank" rel="noreferrer" class="stage" title="${escapeHtml(ui.clickFull)}">
-          <img src="${dataUrl}" alt="${escapeHtml(img.label)}" />
-          <span class="role-badge ${roleTag.cls}">${escapeHtml(roleTag.text)}</span>
-        </a>
+        ${stage}
         <figcaption class="caption">
           <div class="caption-top">
             <span class="idx">0${idx + 1}</span>
@@ -812,7 +837,7 @@ export function buildOfflineGalleryHtml({
       </figure>`;
   };
 
-  const indexed = imageEntries.map((img, idx) => ({ img, idx }));
+  const indexed = displayImages.map((img, idx) => ({ img, idx }));
   const zoomItems = indexed.filter(
     ({ img }) => img.specRole === "zoom_in" || img.role === "spec_zoom_in",
   );
@@ -842,7 +867,7 @@ export function buildOfflineGalleryHtml({
     .filter(Boolean)
     .join("\n");
 
-  const downloadBtnHtml = zipDownloadHref
+  const downloadBtnHtml = /^\/api\/handoff\/[a-zA-Z0-9_-]+\/download\.zip$/.test(zipDownloadHref || "")
     ? `<a class="btn-primary" href="${escapeHtml(zipDownloadHref)}" download>${escapeHtml(ui.downloadZip)}</a>`
     : "";
 
@@ -850,6 +875,7 @@ export function buildOfflineGalleryHtml({
 <html lang="${ui.htmlLang}">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="${escapeHtml(INLINE_GALLERY_CSP)}" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(ui.docTitle)}</title>
 <style>
@@ -1007,7 +1033,7 @@ export function buildOfflineGalleryHtml({
       </div>
       <div class="actions">
         ${downloadBtnHtml}
-        <button class="btn-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('brief-md').textContent); this.textContent='${escapeHtml(ui.copied)}';">${escapeHtml(ui.copyBrief)}</button>
+        <button id="copy-brief" class="btn-secondary" type="button" data-copied="${escapeHtml(ui.copied)}">${escapeHtml(ui.copyBrief)}</button>
       </div>
     </header>
 
@@ -1022,6 +1048,7 @@ export function buildOfflineGalleryHtml({
       </details>
     </section>
   </main>
+  <script>${GALLERY_SCRIPT}</script>
 </body>
 </html>`;
 }

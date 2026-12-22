@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TMP_HANDOFFS_DIR, setCors } from "../server/core.mjs";
+import { GALLERY_CSP } from "../server/handoff.mjs";
 import { readHandoffAssetFromStore } from "../server/handoffStore.mjs";
 
 function parsePackAndAsset(req) {
@@ -28,6 +29,11 @@ function parsePackAndAsset(req) {
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD, OPTIONS");
+    return res.status(405).send("Method not allowed");
+  }
+  res.setHeader("X-Content-Type-Options", "nosniff");
   const { packId, asset } = parsePackAndAsset(req);
 
   if (!/^[a-zA-Z0-9_-]+$/.test(packId)) {
@@ -60,5 +66,6 @@ export default async function handler(req, res) {
   }
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Security-Policy", GALLERY_CSP);
   return res.status(200).send(buf);
 }

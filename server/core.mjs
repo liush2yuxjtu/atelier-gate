@@ -1,7 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { basename, extname, join, normalize, resolve } from "node:path";
+import { decodeRasterBase64, TMP_CODEX_AUTH_CACHE } from "./images.mjs";
+import { isIsolatedRuntime } from "./runtime.mjs";
+import { responseEvents } from "./responseEvents.mjs";
+export { resolveLocalImageBuffer, resolveSampleImageDataUrl, TMP_GENERATED_DIR, TMP_HANDOFFS_DIR } from "./images.mjs";
 import {
   SERVER_STATE_MACHINES,
+  evaluateGateRoutingTransition,
   classifyCredentialFreshness,
   createInitialOAuthState,
   oauthTransition,
@@ -23,9 +27,6 @@ export const CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token";
 export const CODEX_OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 export const CODEX_IMAGE_MODEL = "gpt-6-luna";
 
-export const TMP_GENERATED_DIR = "/tmp/atelier-generated";
-export const TMP_HANDOFFS_DIR = "/tmp/atelier-handoffs";
-const TMP_CODEX_AUTH_CACHE = "/tmp/pi-codex-oauth-cache.json";
 let cachedCodexAuth = null;
 
 export const PROVIDER_MODELS = {
@@ -50,6 +51,7 @@ export const MIME_TYPES = {
 };
 
 export function resolveGatewayKey() {
+  if (isIsolatedRuntime()) return null;
   const key = process.env.AI_GATEWAY_API_KEY || "";
   if (key && !key.startsWith("!")) return key;
   return null;
@@ -62,85 +64,24 @@ export function setCors(res) {
 }
 
 export async function readJsonBody(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  if (typeof req.body === "string") {
-    return req.body ? JSON.parse(req.body) : {};
+  const maxBytes = 12 * 1024 * 1024;
+  function parse(text) {
+    if (Buffer.byteLength(text) > maxBytes) throw new Error("Request body too large");
+    return text.length ? JSON.parse(text.toString()) : {};
   }
-  return await new Promise((resolveBody, rejectBody) => {
-    let data = "";
-    req.on("data", (chunk) => {
-      data += chunk;
-      if (data.length > 12 * 1024 * 1024) {
-        rejectBody(new Error("Request body too large"));
-      }
-    });
-    req.on("end", () => {
-      try {
-        resolveBody(data ? JSON.parse(data) : {});
-      } catch {
-        rejectBody(new Error("Invalid JSON body"));
-      }
-    });
-    req.on("error", rejectBody);
-  });
-}
 
-export async function resolveLocalImageBuffer(imagePath) {
-  if (typeof imagePath !== "string" || imagePath.length === 0) return null;
-  if (imagePath.startsWith("data:")) {
-    const match = imagePath.match(/^data:([^;]+);base64,(.+)$/);
-    if (!match) return null;
-    const mime = match[1];
-    const ext =
-      mime === "image/png"
-        ? ".png"
-        : mime === "image/webp"
-          ? ".webp"
-          : mime === "image/svg+xml"
-            ? ".svg"
-            : ".jpg";
-    return { buffer: Buffer.from(match[2], "base64"), mime, ext };
-  }
-  if (imagePath.startsWith("/api/generated/")) {
-    const filename = basename(imagePath.slice("/api/generated/".length));
-    if (!filename || !/^[a-zA-Z0-9._-]+\.(png|jpg|jpeg|webp)$/.test(filename)) {
-      return null;
-    }
-    try {
-      const buffer = await readFile(join(TMP_GENERATED_DIR, filename));
-      const ext = extname(filename).toLowerCase() || ".png";
-      const mime = MIME_TYPES[ext] || "image/png";
-      return { buffer, mime, ext };
-    } catch {
-      return null;
-    }
-  }
-  if (imagePath.startsWith("/samples/")) {
-    const safeRel = normalize(imagePath)
-      .replace(/^(\.\.[/\\])+/, "")
-      .replace(/^\/+/, "");
-    const candidates = [
-      join(resolve(process.cwd(), "public"), safeRel),
-      join(resolve(process.cwd(), "dist"), safeRel),
-    ];
-    for (const candidate of candidates) {
-      try {
-        const buffer = await readFile(candidate);
-        const ext = extname(candidate).toLowerCase() || ".jpg";
-        const mime = MIME_TYPES[ext] || "image/jpeg";
-        return { buffer, mime, ext };
-      } catch {
-        // try next
-      }
-    }
-  }
-  return null;
-}
+  if (typeof req.body === "string" || Buffer.isBuffer(req.body)) return parse(req.body);
+  if (req.body !== undefined) return req.body;
 
-export async function resolveSampleImageDataUrl(imagePath) {
-  const resolved = await resolveLocalImageBuffer(imagePath);
-  if (!resolved || resolved.mime === "image/svg+xml") return null;
-  return `data:${resolved.mime};base64,${resolved.buffer.toString("base64")}`;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    const buffer = Buffer.from(chunk);
+    size += buffer.length;
+    if (size > maxBytes) throw new Error("Request body too large");
+    chunks.push(buffer);
+  }
+  return parse(Buffer.concat(chunks));
 }
 
 export function criteriaToChoices(criteriaObj) {
@@ -286,13 +227,13 @@ export function buildIntentDecisionQuestions() {
   ];
 }
 
-export function buildEvaluationState(garment, message) {
+export function buildEvaluationState(garment, message, { front, back }) {
   return {
     garment_title: garment.title || "Untitled Garment",
     views_scope: {
-      has_front_photo: Boolean(garment.frontImage),
-      has_back_photo: Boolean(garment.backImage),
-      views_confirmed: Boolean(garment.viewsConfirmed),
+      has_front_photo: Boolean(front),
+      has_back_photo: Boolean(back),
+      views_confirmed: Boolean(front && back && garment.viewsConfirmed === true),
       scope_target: garment.scopeTarget || "top_only",
       exclude_lower: garment.excludeLowerGarment !== false,
       exclude_accessories: garment.excludeAccessories !== false,
@@ -994,16 +935,9 @@ export async function callLunaDecisions({
   }
 }
 
-export function evaluateDeterministicFallback(garment, visionCount) {
+export function evaluateDeterministicFallback(garment, { front, back }, visionCount) {
   const gates = {
-    views:
-      Boolean(garment.frontImage) &&
-      Boolean(garment.backImage) &&
-      Boolean(garment.viewsConfirmed)
-        ? 0.99
-        : Boolean(garment.frontImage)
-          ? 0.35
-          : 0.02,
+    views: front && back && garment.viewsConfirmed === true ? 0.99 : front || back ? 0.35 : 0.02,
     color:
       Boolean(garment.baseColorHex) && Boolean(garment.colorConfirmed)
         ? 0.99
@@ -1035,18 +969,8 @@ export function evaluateDeterministicFallback(garment, visionCount) {
         ? 0.99
         : 0.12,
   };
-  const passed = Object.values(gates).filter((v) => v >= 0.85).length;
-  const order = [
-    ["views", "view_pair"],
-    ["color", "color_sampling"],
-    ["fabric", "fabric_drape"],
-    ["trim", "landmark_pins"],
-    ["sleeve", "sleeve_armhole"],
-    ["silhouette", "silhouette_stage"],
-    ["closure", "closure_studio"],
-    ["pattern", "dxf_frame"],
-  ];
-  const nextEntry = order.find(([k]) => gates[k] < 0.85);
+  const routing = evaluateGateRoutingTransition(null, { hasInput: visionCount > 0, gates });
+  const passed = routing.passedGateCount;
   return {
     provider: "luna-decisions",
     model: "atelier-deterministic-fallback",
@@ -1066,7 +990,8 @@ export function evaluateDeterministicFallback(garment, visionCount) {
     gates,
     overallReady: passed === 8 ? 0.99 : Number((passed / 8) * 0.65),
     clarityScore: Math.round((passed / 8) * 4),
-    nextElement: nextEntry ? nextEntry[1] : "ready_seal",
+    nextElement: routing.nextElement,
+    gateRoutingPhase: routing.phase,
     nextElementConfidence: 0.94,
     nextElementProbs: {},
     routedPreset: null,
@@ -1166,24 +1091,24 @@ function readEnvCodexOAuth() {
 }
 
 let oauthMachineState = createInitialOAuthState();
-let oauthRefreshFlight = null;
+let oauthResolutionFlight = null;
 
 export function getOAuthMachinePhase() {
-  return oauthMachineState.phase;
+  return isIsolatedRuntime() ? "unconfigured" : oauthMachineState.phase;
 }
 
 export function getOAuthHealthMeta() {
-  const cred = oauthMachineState.credential || cachedCodexAuth;
+  const cred = isIsolatedRuntime() ? null : oauthMachineState.credential || cachedCodexAuth;
   const expires =
     cred && typeof cred.expires === "number" && cred.expires > 0
       ? cred.expires
       : null;
   return {
-    phase: oauthMachineState.phase,
+    phase: getOAuthMachinePhase(),
     persistenceMode: isOAuthStoreConfigured() ? "postgres" : "tmp-only",
     tokenExpiresAt: expires ? new Date(expires).toISOString() : null,
     tokenExpired: expires ? Date.now() >= expires : false,
-    lastRefreshError: oauthMachineState.lastRefreshError || null,
+    lastRefreshError: cred ? oauthMachineState.lastRefreshError || null : null,
   };
 }
 
@@ -1202,14 +1127,24 @@ function sanitizeOAuthError(status, rawText) {
   return safeCode ? `HTTP ${status} (${safeCode})` : `HTTP ${status}`;
 }
 
-export async function resolvePiCodexOAuth({
-  forceRefresh = false,
-  rejectedAccess = null,
-} = {}) {
-  if (oauthRefreshFlight) {
-    return oauthRefreshFlight;
+export function resolvePiCodexOAuth(options = {}) {
+  if (isIsolatedRuntime()) return Promise.resolve(null);
+  if (oauthResolutionFlight) {
+    const flight = oauthResolutionFlight;
+    return flight.promise.then((credential) => {
+      if (options.forceRefresh && !flight.forceRefresh &&
+          (!options.rejectedAccess || credential?.access === options.rejectedAccess)) {
+        return resolvePiCodexOAuth(options);
+      }
+      return credential;
+    });
   }
+  const promise = loadOrRefreshOAuth(options).finally(() => { oauthResolutionFlight = null; });
+  oauthResolutionFlight = { promise, forceRefresh: options.forceRefresh === true };
+  return promise;
+}
 
+async function loadOrRefreshOAuth({ forceRefresh = false, rejectedAccess = null }) {
   let diskCred = null;
   if (!cachedCodexAuth || forceRefresh) {
     try {
@@ -1221,7 +1156,7 @@ export async function resolvePiCodexOAuth({
   }
 
   const envCred = readEnvCodexOAuth();
-  let localBest = pickBestCredential(
+  const localBest = pickBestCredential(
     [cachedCodexAuth, diskCred, envCred],
     rejectedAccess,
   );
@@ -1247,7 +1182,7 @@ export async function resolvePiCodexOAuth({
   // If a newer credential was deployed via env var, seed durable Postgres store so all instances converge.
   if (
     envCred &&
-    isOAuthStoreConfigured() &&
+    needsDbRead &&
     (!dbCred || envCred.expires > (dbCred.expires || 0))
   ) {
     await writePersistedOAuthCredential(envCred, "openai-codex").catch(
@@ -1287,97 +1222,53 @@ export async function resolvePiCodexOAuth({
   });
 
   if (oauthMachineState.phase !== "refreshing") {
-    return oauthMachineState.credential;
+    return normalized.access === rejectedAccess || normalized.expires <= Date.now() ? null : normalized;
   }
 
-  oauthRefreshFlight = (async () => {
-    try {
-      return await withOAuthRefreshLock(
-        "openai-codex",
-        async ({ readLatest, saveLatest }) => {
-          const latestDb = normalizeCodexCredential(await readLatest());
-          if (
-            latestDb &&
-            classifyCredentialFreshness(latestDb, Date.now()) === "valid" &&
-            (!rejectedAccess || latestDb.access !== rejectedAccess)
-          ) {
-            cachedCodexAuth = latestDb;
-            await writeFile(
-              TMP_CODEX_AUTH_CACHE,
-              JSON.stringify(latestDb),
-              { mode: 0o600 },
-            ).catch(() => {});
-            oauthMachineState = oauthTransition(oauthMachineState, {
-              type: "REFRESH_SUCCEED",
-              credential: latestDb,
-            });
-            return oauthMachineState.credential;
-          }
+  try {
+    const refreshed = await withOAuthRefreshLock("openai-codex", async ({ readLatest, saveLatest }) => {
+      const latestDb = normalizeCodexCredential(await readLatest());
+      if (
+        classifyCredentialFreshness(latestDb, Date.now()) === "valid" &&
+        (!forceRefresh || (rejectedAccess && latestDb.access !== rejectedAccess))
+      ) return latestDb;
 
-          const sourceCred =
-            latestDb &&
-            latestDb.refresh &&
-            (latestDb.expires || 0) >= (normalized.expires || 0)
-              ? latestDb
-              : normalized;
-
-          const tokenRes = await fetch(CODEX_TOKEN_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-              grant_type: "refresh_token",
-              client_id: CODEX_OAUTH_CLIENT_ID,
-              refresh_token: sourceCred.refresh,
-            }),
-          });
-          if (tokenRes.ok) {
-            const json = await tokenRes.json();
-            if (json?.access_token && typeof json?.expires_in === "number") {
-              const nextAccountId =
-                decodeJwtAccountId(json.access_token) ||
-                sourceCred.accountId ||
-                "";
-              const refreshed = {
-                type: "oauth",
-                access: json.access_token,
-                refresh: json.refresh_token || sourceCred.refresh,
-                expires: Date.now() + json.expires_in * 1000,
-                accountId: nextAccountId,
-              };
-              await saveLatest(refreshed, { force: true }).catch(() => {});
-              cachedCodexAuth = refreshed;
-              await writeFile(
-                TMP_CODEX_AUTH_CACHE,
-                JSON.stringify(refreshed),
-                { mode: 0o600 },
-              ).catch(() => {});
-              oauthMachineState = oauthTransition(oauthMachineState, {
-                type: "REFRESH_SUCCEED",
-                credential: refreshed,
-              });
-              return oauthMachineState.credential;
-            }
-          }
-          const errBody = await tokenRes.text().catch(() => "");
-          oauthMachineState = oauthTransition(oauthMachineState, {
-            type: "REFRESH_FAIL",
-            error: sanitizeOAuthError(tokenRes.status, errBody),
-          });
-          return oauthMachineState.credential;
-        },
-      );
-    } catch (err) {
-      oauthMachineState = oauthTransition(oauthMachineState, {
-        type: "REFRESH_FAIL",
-        error: err instanceof Error ? err.message : "refresh_network_error",
+      const source = latestDb?.refresh && latestDb.expires >= normalized.expires ? latestDb : normalized;
+      const tokenRes = await fetch(CODEX_TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: CODEX_OAUTH_CLIENT_ID,
+          refresh_token: source.refresh,
+        }),
+        signal: AbortSignal.timeout(15_000),
       });
-      return oauthMachineState.credential;
-    } finally {
-      oauthRefreshFlight = null;
-    }
-  })();
-
-  return oauthRefreshFlight;
+      const text = await tokenRes.text();
+      if (!tokenRes.ok) throw new Error(sanitizeOAuthError(tokenRes.status, text));
+      const json = JSON.parse(text);
+      if (typeof json?.access_token !== "string" || !json.access_token ||
+          !Number.isFinite(json.expires_in) || json.expires_in <= 0) {
+        throw new Error("Invalid OAuth refresh response");
+      }
+      const next = {
+        type: "oauth",
+        access: json.access_token,
+        refresh: json.refresh_token || source.refresh,
+        expires: Date.now() + json.expires_in * 1000,
+        accountId: decodeJwtAccountId(json.access_token) || source.accountId || "",
+      };
+      await saveLatest(next, { force: true });
+      return next;
+    });
+    cachedCodexAuth = refreshed;
+    await writeFile(TMP_CODEX_AUTH_CACHE, JSON.stringify(refreshed), { mode: 0o600 }).catch(() => {});
+    oauthMachineState = oauthTransition(oauthMachineState, { type: "REFRESH_SUCCEED", credential: refreshed });
+  } catch {
+    oauthMachineState = oauthTransition(oauthMachineState, { type: "REFRESH_FAIL", error: "OAuth refresh unavailable" });
+  }
+  const credential = oauthMachineState.credential;
+  return credential?.access === rejectedAccess || credential?.expires <= Date.now() ? null : credential;
 }
 
 export function normalizeServerLocale(input, fallback = "zh-CN") {
@@ -2258,33 +2149,6 @@ export function buildApprovalPrompt(garment, presetId, revisionNote, locale = "z
   };
 }
 
-function detectImageMime(buffer, declaredFormat) {
-  if (buffer.length >= 4) {
-    if (
-      buffer[0] === 0x89 &&
-      buffer[1] === 0x50 &&
-      buffer[2] === 0x4e &&
-      buffer[3] === 0x47
-    ) {
-      return { mime: "image/png", ext: ".png" };
-    }
-    if (buffer[0] === 0xff && buffer[1] === 0xd8) {
-      return { mime: "image/jpeg", ext: ".jpg" };
-    }
-    if (
-      buffer.length >= 12 &&
-      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
-      buffer.subarray(8, 12).toString("ascii") === "WEBP"
-    ) {
-      return { mime: "image/webp", ext: ".webp" };
-    }
-  }
-  const fmt = String(declaredFormat || "").toLowerCase();
-  if (fmt === "jpeg" || fmt === "jpg") return { mime: "image/jpeg", ext: ".jpg" };
-  if (fmt === "webp") return { mime: "image/webp", ext: ".webp" };
-  return { mime: "image/png", ext: ".png" };
-}
-
 export async function callCodexImageGeneration({
   codexAuth,
   prompt,
@@ -2358,67 +2222,36 @@ export async function callCodexImageGeneration({
     let b64 = null;
     let revisedPrompt = "";
     let size = requestedSize;
-    let outputFormat = useJpeg ? "jpeg" : "png";
     let failedMessage = null;
 
-    for (const line of sseText.split("\n")) {
-      if (!line.startsWith("data:")) continue;
-      const raw = line.slice(5).trim();
-      if (!raw || raw === "[DONE]") continue;
-      try {
-        const evt = JSON.parse(raw);
-        if (evt.type === "error" || evt.type === "response.failed") {
-          failedMessage =
-            evt.error?.message ||
-            evt.response?.error?.message ||
-            JSON.stringify(evt).slice(0, 240);
-        }
-        if (
-          evt.type === "response.output_item.done" &&
-          evt.item?.type === "image_generation_call" &&
-          typeof evt.item.result === "string" &&
-          evt.item.result.length > 0
-        ) {
-          b64 = evt.item.result;
-          revisedPrompt = evt.item.revised_prompt || "";
-          size = evt.item.size || size;
-          outputFormat = evt.item.output_format || outputFormat;
-        }
-        if (
-          !b64 &&
-          evt.type === "response.completed" &&
-          Array.isArray(evt.response?.output)
-        ) {
-          const imgItem = evt.response.output.find(
-            (o) => o?.type === "image_generation_call" && typeof o.result === "string",
-          );
-          if (imgItem) {
-            b64 = imgItem.result;
-            revisedPrompt = imgItem.revised_prompt || revisedPrompt;
-            size = imgItem.size || size;
-            outputFormat = imgItem.output_format || outputFormat;
-          }
-        }
-      } catch {
-        // ignore partial keepalive SSE lines
+    for (const evt of responseEvents(sseText)) {
+      if (["error", "response.failed", "response.incomplete"].includes(evt.type)) {
+        failedMessage = evt.error?.message || evt.response?.error?.message || "Image generation failed.";
+      }
+      const item = evt.type === "response.output_item.done" ? evt.item :
+        evt.type === "response.completed" && Array.isArray(evt.response?.output)
+          ? evt.response.output.find((output) => output?.type === "image_generation_call" && output.result)
+          : null;
+      if (item?.type === "image_generation_call" && typeof item.result === "string" && item.result) {
+        b64 = item.result;
+        revisedPrompt = item.revised_prompt || revisedPrompt;
+        size = item.size || size;
       }
     }
 
-    if (!b64) {
+    if (failedMessage || !b64) {
       throw new Error(
         failedMessage ||
           "Pi Codex image_generation finished without returning image bytes.",
       );
     }
 
-    const buffer = Buffer.from(b64, "base64");
-    const { mime, ext } = detectImageMime(buffer, outputFormat);
+    const image = decodeRasterBase64(b64);
+    if (!image) throw new Error("Pi Codex image_generation returned invalid raster image bytes.");
 
     return {
-      buffer,
+      ...image,
       b64,
-      mime,
-      ext,
       revisedPrompt,
       size,
       latencyMs: Date.now() - startedAt,

@@ -7,8 +7,9 @@
 import { Readable } from "node:stream";
 import healthHandler from "./health.mjs";
 import evaluateHandler from "./evaluate.mjs";
+import generateApprovalImageHandler from "./generate-approval-image.mjs";
 import exportHandoffHandler from "./export-handoff-pack.mjs";
-import { readJsonBody, setCors } from "../server/core.mjs";
+import { readJsonBody } from "../server/core.mjs";
 
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
 export const MCP_SUPPORTED_VERSIONS = new Set([
@@ -56,6 +57,7 @@ const APPROVAL_PRESET_CATALOG = [
   { id: "fabric_silhouette", group: "structure", label: "Fabric Drape & Silhouette" },
   { id: "sleeve_proportion", group: "structure", label: "Sleeve Proportion Check" },
   { id: "length_slit", group: "structure", label: "Hem Length & Slit" },
+  { id: "untucked_hem_angle", group: "structure", label: "Untucked Hem Reveal" },
   { id: "neckline_strap_edit", group: "structure", label: "Neckline & Strap Edit" },
   { id: "collar_shoulder_zoom", group: "macro", label: "Collar & Shoulder Macro" },
   { id: "back_neck_hairup_zoom", group: "macro", label: "Back Neck Hair-Up Macro" },
@@ -114,6 +116,24 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: "atelier_gate_generate_approval_image",
+    description: "Generate pending visual approval candidates for a garment using a visual approval preset. Requires a configured image provider.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        garment: { type: "object" },
+        presetId: { type: "string", enum: APPROVAL_PRESET_CATALOG.map(({ id }) => id) },
+        frontImageDataUrl: { type: "string" },
+        backImageDataUrl: { type: "string" },
+        revisionNote: { type: "string" },
+        candidateCount: { type: "integer", enum: [1, 2] },
+        locale: { type: "string", enum: ["zh-CN", "en"] },
+      },
+      required: ["garment"],
+      additionalProperties: true,
+    },
+  },
+  {
     name: "atelier_gate_export_handoff_pack",
     description: "Export a real Zero-Context Handoff Pack (HTML gallery + downloadable ZIP + packId) via `api/export-handoff-pack.mjs`.",
     inputSchema: {
@@ -121,7 +141,7 @@ export const MCP_TOOLS = [
       properties: {
         garment: { type: "object" },
         evaluation: { type: "object" },
-        approvedImages: { type: "array", items: { type: "object" } },
+        mode: { type: "string", enum: ["draft", "final"], description: "Use draft explicitly for an unsealed reference pack." },
         locale: { type: "string", enum: ["zh-CN", "en"] },
       },
       required: ["garment"],
@@ -253,6 +273,19 @@ export async function callMcpTool(name, args = {}) {
     return out.data;
   }
 
+  if (name === "atelier_gate_generate_approval_image") {
+    if (!params.garment || typeof params.garment !== "object" || Array.isArray(params.garment)) {
+      throw new Error("Missing required object argument: garment");
+    }
+    const out = await invokeVercelHandler(generateApprovalImageHandler, {
+      method: "POST",
+      url: "/api/generate-approval-image",
+      body: params,
+    });
+    if (out.status >= 400) throw new Error(out.data?.error || "Approval image generation failed");
+    return out.data;
+  }
+
   if (name === "atelier_gate_handoff_routes") {
     const spu = typeof params.spu === "string" ? params.spu.trim() : "";
     if (!spu) throw new Error("Missing required string argument: spu");
@@ -281,15 +314,17 @@ export async function callMcpTool(name, args = {}) {
 }
 
 export async function dispatchMcpRpc(frame) {
-  if (!frame || typeof frame !== "object" || frame.jsonrpc !== "2.0" || typeof frame.method !== "string") {
+  const isRecord = frame !== null && typeof frame === "object" && !Array.isArray(frame);
+  const id = isRecord && Object.hasOwn(frame, "id") ? frame.id : undefined;
+  const validId = id == null || typeof id === "string" || Number.isFinite(id);
+  if (!isRecord || !validId || frame.jsonrpc !== "2.0" || typeof frame.method !== "string") {
     return {
       jsonrpc: "2.0",
-      id: frame && "id" in frame ? frame.id : null,
+      id: validId ? id ?? null : null,
       error: { code: -32600, message: "Invalid JSON-RPC 2.0 request" },
     };
   }
 
-  const id = "id" in frame ? frame.id : undefined;
   const method = frame.method;
   const params = frame.params && typeof frame.params === "object" ? frame.params : {};
 
@@ -360,9 +395,34 @@ export async function dispatchMcpRpc(frame) {
   };
 }
 
-export default async function handler(req, res) {
-  setCors(res);
+const TRUSTED_ORIGINS = new Set(["https://atelier-gate.vercel.app", "https://atelier.inkwellnote.com"]);
+
+function isAllowedOrigin(origin, allowLoopback) {
+  if (typeof origin !== "string") return false;
+  let url;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (url.origin !== origin || !["http:", "https:"].includes(url.protocol)) return false;
+  if (allowLoopback && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return true;
+  return TRUSTED_ORIGINS.has(origin) ||
+    (process.env.ATELIER_MCP_ALLOWED_ORIGINS || "").split(",").some((configured) => configured.trim() === origin);
+}
+
+export default async function handler(req, res, { allowLoopback = false } = {}) {
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Vary", "Origin");
+  const origin = req.headers?.origin;
+  if (origin !== undefined) {
+    if (!isAllowedOrigin(origin, allowLoopback)) {
+      return res.status(403).json({ error: "Origin not allowed" });
+    }
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Session-Id, X-Atelier-Dev");
+  }
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST, OPTIONS");

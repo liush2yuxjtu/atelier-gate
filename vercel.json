@@ -37,6 +37,10 @@
   ],
   "rewrites": [
     {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
       "source": "/api/handoff/:packId/:asset",
       "destination": "/api/handoff-asset?packId=:packId&asset=:asset"
     },

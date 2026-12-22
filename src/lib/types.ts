@@ -79,6 +79,7 @@ export interface ApprovalArtifact {
   revisionNote: string;
   createdAt: number;
   approvedAt?: number;
+  designSignature?: string;
 }
 
 export interface SpecBlindSpot {

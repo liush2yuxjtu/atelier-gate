@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { workspacePresetId, workspaceProjectId } from "../site/preset-ids.js";
+import { isIsolatedRuntime, postgresUrl } from "./runtime.mjs";
 import { GATE_PASS_THRESHOLD } from "./machines/gateRoutingMachine.mjs";
 
 export const TELEMETRY_SCHEMA_SQL = `-- Keep this migration in sync with TELEMETRY_SCHEMA_SQL in server/telemetry.mjs.
@@ -353,13 +355,9 @@ const CARDS = {
   ready_seal: "Handoff pack",
 };
 
-const PRESETS = new Set([
-  "draped-maxi", "ivory-corset", "clo-fuz0473", "clo-sya0942",
-  "honey-halter", "pink-mermaid", "charcoal-knit", "custom",
-]);
 const APPROVAL_PRESETS = new Set([
   "missing_back", "unoccluded_front", "front_straighten", "sketch_to_real",
-  "fabric_silhouette", "sleeve_proportion", "length_slit", "neckline_strap_edit",
+  "fabric_silhouette", "sleeve_proportion", "length_slit", "untucked_hem_angle", "neckline_strap_edit",
   "collar_shoulder_zoom", "back_neck_hairup_zoom",
   "ruching_knot_macro", "corset_boning_macro", "lace_sheer_macro",
   "front_closure_macro", "side_closure_macro", "back_closure_macro",
@@ -367,7 +365,6 @@ const APPROVAL_PRESETS = new Set([
 ]);
 const PAGES = new Set(["/", "/app", "/blog", "/changelog", "/compare"]);
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
-const CUSTOM_PROJECT = /^custom-\d{13}$/;
 const RANGE_MS = { "24h": 86_400_000, "7d": 604_800_000, "30d": 2_592_000_000, all: 0 };
 const TRAFFIC_MODES = new Set(["external", "developer", "all"]);
 const DEFAULT_PRODUCTION_HOSTS = new Set(["atelier-gate.vercel.app", "atelier.inkwellnote.com"]);
@@ -392,11 +389,6 @@ const opaqueId = (value) => typeof value === "string" && UUID.test(value) ? valu
 const finite = (value, min, max) =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
 const integer = (value, min, max) => Number.isInteger(value) ? finite(value, min, max) : null;
-
-function presetOf(value) {
-  if (PRESETS.has(value)) return value;
-  return typeof value === "string" && CUSTOM_PROJECT.test(value) ? "custom" : null;
-}
 
 function pageOf(value) {
   if (typeof value !== "string" || value.length > 2048 || !value.startsWith("/")) return null;
@@ -642,8 +634,8 @@ export function sanitizeEvent(raw, {
     : typeof time === "string" && time.length <= 40 ? Date.parse(time) : NaN;
   const validTime = Number.isFinite(timestamp) && timestamp >= now - RANGE_MS["30d"] && timestamp <= now + 60_000;
   const rawProject = raw.projectId ?? raw.project_id;
-  const preset = presetOf(raw.presetId ?? raw.preset_id) ?? presetOf(rawProject);
-  const project = typeof rawProject === "string" && CUSTOM_PROJECT.test(rawProject) ? rawProject : preset;
+  const preset = workspacePresetId(raw.presetId ?? raw.preset_id) ?? workspacePresetId(rawProject);
+  const project = workspaceProjectId(rawProject) ?? preset;
   const latency = server ? integer(raw.latencyMs ?? raw.latency_ms, 0, 900_000) : null;
   const cost = server ? finite(raw.costUsd ?? raw.cost_usd, 0, 10_000) : null;
   const gate = raw.gateKey ?? raw.gate_key;
@@ -682,8 +674,7 @@ let restClient;
 let connectionPool;
 let schemaReady;
 
-const postgresUrl = () => process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL;
-const restConfigured = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+const restConfigured = () => !isIsolatedRuntime() && Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 export function isTelemetryConfigured() {
   return restConfigured() || Boolean(postgresUrl());
@@ -880,7 +871,7 @@ function windowOf(range, preset, traffic, now) {
   const validTraffic = TRAFFIC_MODES.has(traffic) ? traffic : "external";
   return {
     range: validRange,
-    preset: presetOf(preset) ?? "all",
+    preset: workspacePresetId(preset) ?? "all",
     traffic: validTraffic,
     since: RANGE_MS[validRange] ? new Date(now - RANGE_MS[validRange]).toISOString() : null,
     generatedAt: new Date(now).toISOString(),
@@ -957,7 +948,7 @@ export function computeFunnelMetrics(events = [], {
       devSessions.add(event.session_id);
       if (event.visitor_id) devVisitors.add(event.visitor_id);
     }
-    windowRows.push({ event, eventPreset: presetOf(event.preset_id), time });
+    windowRows.push({ event, eventPreset: workspacePresetId(event.preset_id), time });
   }
 
   const allSessionIds = new Set();

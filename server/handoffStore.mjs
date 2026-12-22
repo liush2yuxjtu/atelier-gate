@@ -1,4 +1,5 @@
 import pg from "pg";
+import { postgresUrl } from "./runtime.mjs";
 
 export const HANDOFF_SCHEMA_SQL = `-- Keep this migration in sync with HANDOFF_SCHEMA_SQL in server/handoffStore.mjs.
 CREATE TABLE IF NOT EXISTS public.handoff_packs (
@@ -20,20 +21,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.handoff_packs TO service_role;
 let pool = null;
 let schemaReadyPromise = null;
 
-function resolvePostgresUrl() {
-  return (
-    process.env.POSTGRES_URL_NON_POOLING ||
-    process.env.POSTGRES_URL ||
-    ""
-  ).trim();
-}
-
 export function isHandoffStoreConfigured() {
-  return Boolean(resolvePostgresUrl());
+  return Boolean(postgresUrl());
 }
 
 function getPool() {
-  const rawUrl = resolvePostgresUrl();
+  const rawUrl = postgresUrl();
   if (!rawUrl) return null;
   if (!pool) {
     const uri = new URL(rawUrl);
@@ -56,6 +49,7 @@ function getPool() {
       idleTimeoutMillis: 15_000,
       allowExitOnIdle: true,
     });
+    pool.on("error", () => console.error("Atelier Gate handoff store lost an idle PostgreSQL connection."));
   }
   return pool;
 }
@@ -77,21 +71,19 @@ export async function saveHandoffPackToStore({
   zipBuffer,
   galleryHtml,
 }) {
-  const pgPool = getPool();
-  if (!pgPool) return false;
   let client;
   try {
+    const pgPool = getPool();
+    if (!pgPool) return false;
     client = await pgPool.connect();
     await ensureSchema(client);
-    await client.query(
+    const inserted = await client.query(
       `INSERT INTO public.handoff_packs (pack_id, zip_bytes, gallery_html, created_at)
        VALUES ($1, $2, $3, now())
-       ON CONFLICT (pack_id) DO UPDATE SET
-         zip_bytes = EXCLUDED.zip_bytes,
-         gallery_html = EXCLUDED.gallery_html,
-         created_at = now()`,
+       ON CONFLICT (pack_id) DO NOTHING`,
       [packId, zipBuffer, galleryHtml],
     );
+    if (!inserted.rowCount) return false;
     // Prune expired packs older than 7 days to keep storage bounded.
     await client
       .query(
@@ -107,8 +99,6 @@ export async function saveHandoffPackToStore({
 }
 
 export async function readHandoffAssetFromStore(packId, asset) {
-  const pgPool = getPool();
-  if (!pgPool) return null;
   const column =
     asset === "download.zip"
       ? "zip_bytes"
@@ -118,6 +108,8 @@ export async function readHandoffAssetFromStore(packId, asset) {
   if (!column) return null;
   let client;
   try {
+    const pgPool = getPool();
+    if (!pgPool) return null;
     client = await pgPool.connect();
     await ensureSchema(client);
     const res = await client.query(

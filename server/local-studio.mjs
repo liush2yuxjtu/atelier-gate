@@ -12,6 +12,7 @@ import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveLocalApiPort } from "./localStudioConfig.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, "..");
@@ -19,34 +20,20 @@ const DIST_DIR = join(APP_ROOT, "dist");
 const STARTED_AT = Date.now();
 
 function parseArgs(argv) {
-  const opts = { host: "127.0.0.1", port: 8901, isolated: false };
+  const opts = { host: "127.0.0.1", port: undefined, isolated: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--host" && argv[i + 1]) opts.host = argv[++i];
-    else if (a === "--port" && argv[i + 1]) opts.port = Number(argv[++i]);
+    else if (a === "--port" && argv[i + 1]) opts.port = argv[++i];
     else if (a === "--isolated") opts.isolated = true;
   }
-  if (!Number.isInteger(opts.port) || opts.port < 0 || opts.port > 65535) {
-    throw new Error(`Invalid --port: ${opts.port}`);
-  }
+  opts.port = resolveLocalApiPort(opts.port);
   return opts;
 }
 
 const OPTS = parseArgs(process.argv.slice(2));
 
-if (OPTS.isolated) {
-  for (const key of [
-    "SUPABASE_URL",
-    "SUPABASE_SERVICE_ROLE_KEY",
-    "POSTGRES_URL",
-    "POSTGRES_URL_NON_POOLING",
-    "AI_GATEWAY_API_KEY",
-    "PI_CODEX_OAUTH_JSON",
-    "VERCEL_ENV",
-  ]) {
-    delete process.env[key];
-  }
-}
+if (OPTS.isolated) process.env.ATELIER_GATE_ISOLATED = "1";
 
 process.chdir(APP_ROOT);
 
@@ -123,7 +110,7 @@ async function resolveStaticFile(pathname) {
   } catch {
     return null;
   }
-  if (decoded.includes("\0") || decoded.includes("..")) {
+  if (decoded.includes("\0") || decoded.split("/").some((segment) => segment.startsWith("."))) {
     return null;
   }
 
@@ -196,8 +183,16 @@ const server = http.createServer(async (req, res) => {
     "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
   );
 
+  const parsedUrl = new URL(req.url || "/", "http://localhost");
+  const pathname = parsedUrl.pathname;
+  const query = Object.fromEntries(parsedUrl.searchParams.entries());
+  req.query = query;
+
+  const isMcp = pathname === "/mcp" || pathname === "/api/mcp";
+  const isFunnel = pathname === "/api/telemetry/funnel";
+  const privateCors = isMcp || isFunnel;
   const reqOrigin = typeof req.headers.origin === "string" ? req.headers.origin : "";
-  if (reqOrigin && LOOPBACK_ORIGIN_RE.test(reqOrigin)) {
+  if (!privateCors && reqOrigin && LOOPBACK_ORIGIN_RE.test(reqOrigin)) {
     res.setHeader("Access-Control-Allow-Origin", reqOrigin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS");
@@ -206,16 +201,11 @@ const server = http.createServer(async (req, res) => {
       "Content-Type, Accept, Accept-Language, X-Atelier-Dev, Mcp-Session-Id",
     );
   }
-  if (req.method === "OPTIONS") {
+  if (!privateCors && req.method === "OPTIONS") {
     res.statusCode = 204;
     res.end();
     return;
   }
-
-  const parsedUrl = new URL(req.url || "/", `http://${OPTS.host}`);
-  const pathname = parsedUrl.pathname;
-  const query = Object.fromEntries(parsedUrl.searchParams.entries());
-  req.query = query;
 
   try {
     if (pathname === "/health") {
@@ -226,8 +216,8 @@ const server = http.createServer(async (req, res) => {
       await healthHandler(req, res);
       return;
     }
-    if (pathname === "/mcp" || pathname === "/api/mcp") {
-      await mcpHandler(req, res);
+    if (isMcp) {
+      await mcpHandler(req, res, { allowLoopback: true });
       return;
     }
     if (pathname === "/api/evaluate") {
@@ -265,7 +255,7 @@ const server = http.createServer(async (req, res) => {
       await telemetryIngestHandler(req, res);
       return;
     }
-    if (pathname === "/api/telemetry/funnel") {
+    if (isFunnel) {
       await telemetryFunnelHandler(req, res);
       return;
     }
@@ -310,6 +300,7 @@ process.on("SIGINT", shutdown);
 server.listen(OPTS.port, OPTS.host, () => {
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : OPTS.port;
+  process.send?.({ port: actualPort });
   console.log(`ATELIER_GATE_LOCAL_STUDIO http://${OPTS.host}:${actualPort}`, {
     app: `http://${OPTS.host}:${actualPort}/app`,
     mcp: `http://${OPTS.host}:${actualPort}/mcp`,

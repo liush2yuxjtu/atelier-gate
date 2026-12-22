@@ -691,6 +691,7 @@ export const zhCNMessages: MessageDict = {
   "batch.btnRegenAll": "全部重新批量生成（{count} 张）",
   "batch.btnFinalizeAll": "全部定稿进入图集（{count} 张）",
   "batch.btnFinalizeDisabled": "请至少勾选 1 张细节图定稿",
+  "batch.confirmGatesBeforeFinalize": "通过全部 8 道验证后再定稿",
   "batch.singleToolsToggle": "单张视角 / 补背图工具",
   "batch.selectedInspector": "当前细节图预览",
   "batch.slot.final_signoff.title": "整体工艺定稿总图",

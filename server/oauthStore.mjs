@@ -1,4 +1,5 @@
 import pg from "pg";
+import { postgresUrl } from "./runtime.mjs";
 
 export const OAUTH_SCHEMA_SQL = `-- Keep this migration in sync with OAUTH_SCHEMA_SQL in server/oauthStore.mjs.
 CREATE TABLE IF NOT EXISTS public.oauth_credentials (
@@ -19,20 +20,12 @@ GRANT SELECT, INSERT, UPDATE ON public.oauth_credentials TO service_role;
 let pool = null;
 let schemaReadyPromise = null;
 
-function resolvePostgresUrl() {
-  return (
-    process.env.POSTGRES_URL_NON_POOLING ||
-    process.env.POSTGRES_URL ||
-    ""
-  ).trim();
-}
-
 export function isOAuthStoreConfigured() {
-  return Boolean(resolvePostgresUrl());
+  return Boolean(postgresUrl());
 }
 
 function getPool() {
-  const rawUrl = resolvePostgresUrl();
+  const rawUrl = postgresUrl();
   if (!rawUrl) return null;
   if (!pool) {
     const uri = new URL(rawUrl);
@@ -53,8 +46,10 @@ function getPool() {
       max: 2,
       connectionTimeoutMillis: 8_000,
       idleTimeoutMillis: 15_000,
+      statement_timeout: 8_000,
       allowExitOnIdle: true,
     });
+    pool.on("error", () => console.error("Atelier Gate OAuth store lost an idle PostgreSQL connection."));
   }
   return pool;
 }
@@ -134,10 +129,10 @@ async function writeWithClient(client, cred, provider, { force = false } = {}) {
 }
 
 export async function readPersistedOAuthCredential(provider = "openai-codex") {
-  const pgPool = getPool();
-  if (!pgPool) return null;
   let client;
   try {
+    const pgPool = getPool();
+    if (!pgPool) return null;
     client = await pgPool.connect();
     await ensureSchema(client);
     return await readWithClient(client, provider);
@@ -153,10 +148,10 @@ export async function writePersistedOAuthCredential(
   provider = "openai-codex",
   { force = false } = {},
 ) {
-  const pgPool = getPool();
-  if (!pgPool) return false;
   let client;
   try {
+    const pgPool = getPool();
+    if (!pgPool) return false;
     client = await pgPool.connect();
     await ensureSchema(client);
     return await writeWithClient(client, cred, provider, { force });
@@ -177,38 +172,34 @@ export async function withOAuthRefreshLock(provider = "openai-codex", fn) {
     });
   }
 
-  let client;
-  let lockAcquired = false;
-  const lockKey = `atelier_gate_oauth:${provider}`;
+  const client = await pgPool.connect();
+  let transactionStarted = false;
+  let discardConnection = false;
   try {
-    client = await pgPool.connect();
     await ensureSchema(client);
-    await client.query("SELECT pg_advisory_lock(hashtext($1))", [lockKey]);
-    lockAcquired = true;
-    return await fn({
+    await client.query("BEGIN");
+    transactionStarted = true;
+    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("SET LOCAL statement_timeout = '8s'");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["atelier_gate_oauth:" + provider]);
+    const result = await fn({
       locked: true,
-      readLatest: async () => await readWithClient(client, provider),
-      saveLatest: async (cred, opts) =>
-        await writeWithClient(client, cred, provider, opts),
+      readLatest: () => readWithClient(client, provider),
+      saveLatest: (cred, opts) => writeWithClient(client, cred, provider, opts),
     });
-  } catch (err) {
-    if (!lockAcquired) {
-      return await fn({
-        locked: false,
-        readLatest: async () => null,
-        saveLatest: async () => false,
-      });
-    }
-    throw err;
-  } finally {
-    if (client) {
-      if (lockAcquired) {
-        await client
-          .query("SELECT pg_advisory_unlock(hashtext($1))", [lockKey])
-          .catch(() => {});
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        discardConnection = true;
       }
-      client.release();
     }
+    throw error;
+  } finally {
+    client.release(discardConnection);
   }
 }
 

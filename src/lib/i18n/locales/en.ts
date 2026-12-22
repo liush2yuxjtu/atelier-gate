@@ -690,6 +690,7 @@ export const enMessages = {
   "batch.btnRegenAll": "Regenerate All ({count})",
   "batch.btnFinalizeAll": "Finalize Into Image Set ({count} Plates)",
   "batch.btnFinalizeDisabled": "Select at least 1 plate to finalize",
+  "batch.confirmGatesBeforeFinalize": "Complete all 8 gates to finalize",
   "batch.singleToolsToggle": "Single-View / Missing-Back Studio",
   "batch.selectedInspector": "Selected Plate Preview",
   "batch.slot.final_signoff.title": "Full-Garment Final Sign-Off",

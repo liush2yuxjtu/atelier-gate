@@ -26,5 +26,5 @@ Run all commands from `deploy/app/` with Node 22+ and `pnpm`. After any edit und
 ## Evidence & boundaries
 
 - Local `dist/` loopback + headless Chromium verification proves routing, bundle loading, DOM rendering, i18n toggle, and `?dev=1` developer-claim persistence — for layout/visual sign-off on UI polish changes, capture matched BEFORE/AFTER PNGs and build D2 via `node .verify/before-after.mjs`.
-- Pass `--no-browser` only when running in an environment without Playwright Chromium (and note browser checks as unverified in the report).
+- Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.

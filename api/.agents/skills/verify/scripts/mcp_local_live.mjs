@@ -68,7 +68,7 @@ async function runStdioMcpCheck() {
     ]) {
       delete env[k];
     }
-    const child = spawn(process.execPath, [join(APP_ROOT, "mcp/server.mjs")], {
+    const child = spawn(process.execPath, [join(APP_ROOT, "mcp/server.mjs"), "--isolated"], {
       cwd: APP_ROOT,
       env,
       stdio: ["pipe", "pipe", "pipe"],
@@ -127,7 +127,7 @@ try {
   const hJson = await hRes.json();
   check(
     "local_health_200",
-    hRes.status === 200 && hJson.ok === true && hJson.service === "atelier-gate" && hJson.tools === 5 && hJson.mcp_endpoint === "/mcp",
+    hRes.status === 200 && hJson.ok === true && hJson.service === "atelier-gate" && hJson.tools === 6 && hJson.mcp_endpoint === "/mcp",
     `status=${hRes.status} tools=${hJson.tools}`,
   );
   check("nosniff_header", hRes.headers.get("x-content-type-options") === "nosniff");
@@ -177,7 +177,7 @@ try {
   });
   const listJson = await listRes.json();
   const toolNames = (listJson.result?.tools || []).map((t) => t.name);
-  check("mcp_tools_list_5", listRes.status === 200 && toolNames.length === 5, `tools=${toolNames.join(",")}`);
+  check("mcp_tools_list_6", listRes.status === 200 && toolNames.length === 6 && toolNames.includes("atelier_gate_generate_approval_image"), `tools=${toolNames.join(",")}`);
 
   const evalRes = await fetch(`${baseUrl}/mcp`, {
     method: "POST",
@@ -229,10 +229,19 @@ try {
   const unknownToolJson = await unknownToolRes.json();
   check("probe_mcp_unknown_tool", unknownToolJson.error?.code === -32602);
 
+  for (const route of ["/mcp", "/api/mcp"]) {
+    const rejected = await fetch(baseUrl + route, {
+      method: "OPTIONS",
+      headers: { Origin: "https://untrusted.invalid", "Access-Control-Request-Method": "POST" },
+    });
+    check("probe_origin_" + route, rejected.status === 403 &&
+      !rejected.headers.has("access-control-allow-origin"));
+  }
+
   // 4. Stdio MCP live roundtrip
   const stdioReplies = await runStdioMcpCheck();
   check("stdio_mcp_init", stdioReplies[0]?.result?.serverInfo?.name === "atelier-gate");
-  check("stdio_mcp_tools_list", (stdioReplies[1]?.result?.tools || []).length === 5);
+  check("stdio_mcp_tools_list", (stdioReplies[1]?.result?.tools || []).length === 6);
   check(
     "stdio_mcp_handoff_routes",
     stdioReplies[2]?.result?.isError === false &&

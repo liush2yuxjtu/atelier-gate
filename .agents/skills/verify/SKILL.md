@@ -8,15 +8,25 @@ license: MIT
 
 **Verification is runtime observation.** Build or launch the changed service/app/CLI, drive it to where the changed code executes, and capture what you see. That capture is your evidence. Nothing else is.
 
-**Don't substitute tests or typechecks.** Running unit tests or `tsc --noEmit` proves CI passes, not that the change works at the real boundary. List supplementary build, lint, TLA+, or unit test results separately if run at all.
+## Required offline checks
 
-**Don't import-and-call.** Calling an internal helper in a scratch script is a unit test you wrote. Follow the caller to the real surface: loopback HTTP API endpoints, built `dist/` marketing site & `/app` SPA in a real browser, or CLI command.
+From the Atelier Gate repo root, run the following command before a deploy or a runtime verdict.
+
+```bash
+npm run verify:shift-left
+```
+
+The command runs `npm test` first. The Node suite exercises the API handlers, Stdio MCP, model and database fixtures, workspace reducer, and site assembly. It uses no network. The command then runs TypeScript, state-machine conformance, TLC, the production build, and i18n checks. Stop on the first failure. Read back the test totals, pass count, and failure count.
+
+Run `npm run verify` for the offline checks followed by the isolated loopback API, MCP, and static site verifiers. Report those runtime results separately. Use the built-site verifier with `--no-browser` on the MacBook Air. Run any needed Chromium checks on a Boat VM. Report browser rendering and live provider behavior as unverified unless you observed them directly.
+
+For runtime evidence, drive the changed entry point over loopback HTTP or Stdio MCP. Use the browser surface when the claim depends on rendering or interaction.
 
 **`atelier-gate` (`deploy/app`) runtime boundaries:**
 - Never read, print, grep, or commit `.env.local` or secret/credential values (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `AI_GATEWAY_API_KEY`, `PI_CODEX_OAUTH_JSON`).
 - Never delete historical Supabase telemetry rows. Always pass `-H "X-Atelier-Dev: 1"` (or `Cookie: ag_dev=1`, or `?dev=1` in browsers) on verification requests; local loopback verifiers must unset Supabase and paid-gateway env vars so isolated runs make zero production DB writes and zero paid LLM calls.
-- Never expose `/funnel` on the public frontend; public requests to `/api/telemetry/funnel` without a developer claim must return HTTP `404`.
-- Never use computer-use tools or steal user focus; use loopback HTTP sockets, headless Playwright/Chromium, or CLI harnesses.
+- Never expose `/funnel` on the public frontend; requests to `/api/telemetry/funnel` without a valid `Authorization: Bearer` credential must return HTTP `404`. The server checks `TELEMETRY_ADMIN_TOKEN`. Use developer headers to tag traffic.
+- Use loopback HTTP or CLI harnesses on the MacBook Air. Use Boat for headless Chromium.
 - Keep developer verification skills in `.agents/skills/` and `<module>/.agents/skills/verify/`.
 
 ## Find the change
@@ -39,8 +49,8 @@ The surface is where a user — human or programmatic — meets the change:
 | Change reaches | Surface | You |
 |---|---|---|
 | Vercel serverless API & backend (`api/**`, `server/**`, `supabase/**`) | loopback HTTP server mounting real `api/*.mjs` handlers | launch the loopback API harness on an ephemeral port (`127.0.0.1:0`), send real HTTP requests (`GET /api/health`, `POST /api/evaluate`, `POST /api/export-handoff-pack`, `GET /api/handoff/<id>/*`, `POST /api/telemetry/ingest`, `GET /api/telemetry/funnel`), capture status codes, headers, and bodies, and clean up `/tmp/atelier-handoffs/<id>` |
-| Local Studio + Streamable HTTP / Stdio MCP (`api/mcp.mjs`, `mcp/server.mjs`, `server/local-studio.mjs`, `DESIGN.md`) | real loopback full-stack studio (`--port 0 --isolated`) + real stdio MCP pipe | run `node api/.agents/skills/verify/scripts/mcp_local_live.mjs` (`npm run verify:mcp`), verify `GET /health` (`tools: 5`, `mcp_endpoint: "/mcp"`), `dist/` `/` & `/app` SPA, public `/funnel` `404`, `POST /mcp` & `POST /api/mcp` JSON-RPC (`initialize`, `tools/list`, `tools/call` for `atelier_gate_evaluate` & `atelier_gate_list_presets`), stdio `node mcp/server.mjs` roundtrip, and off-happy-path probes (`GET /mcp` `405`, bad JSON `-32700`, unknown tool `-32602`, static traversal `404`) |
-| Marketing site & `/app` React SPA (`site/**`, `src/**`, `index.html`, `vite.config.ts`, `vercel.json`, `scripts/assemble-site.mjs`, `public/samples/**`) | built `dist/` loopback HTTP + headless Chromium | run `pnpm build`, serve `dist/` on an ephemeral loopback port honoring `vercel.json` cleanUrls and `/app/*` rewrites, verify HTTP routes, assets, `/funnel` `404`, and headless Chromium DOM/locale/`?dev=1` behavior, then tear down temporary processes |
+| Local Studio + Streamable HTTP / Stdio MCP (`api/mcp.mjs`, `mcp/server.mjs`, `server/local-studio.mjs`, `DESIGN.md`) | real loopback full-stack studio (`--port 0 --isolated`) + real stdio MCP pipe | run `node api/.agents/skills/verify/scripts/mcp_local_live.mjs` (`npm run verify:mcp`), verify `GET /health` (`tools: 6`, `mcp_endpoint: "/mcp"`), `dist/` `/` & `/app` SPA, public `/funnel` `404`, `POST /mcp` & `POST /api/mcp` JSON-RPC (`initialize`, `tools/list`, `tools/call` for `atelier_gate_evaluate` & `atelier_gate_list_presets`), stdio `node mcp/server.mjs --isolated` roundtrip, and off-happy-path probes (`GET /mcp` `405`, bad JSON `-32700`, rejected browser Origin `403`, unknown tool `-32602`, static traversal `404`) |
+| Marketing site & `/app` React SPA (`site/**`, `src/**`, `index.html`, `vite.config.ts`, `vercel.json`, `scripts/assemble-site.mjs`, `public/samples/**`) | built `dist/` loopback HTTP and Boat Chromium when needed | run `node site/.agents/skills/verify/scripts/site_app_live.mjs --no-browser` after the build. Verify routes, assets, and `/funnel` `404`. Use Boat for DOM and locale checks. |
 | State machines, TLA+ specs & contracts (`tla/**`, `src/lib/machines/**`, `server/machines/**`, `scripts/verify*.mjs`) | TLC model checker + conformance CLI + live surface | run `verify_tla.mjs`, `verify_machines.mjs`, `verify-i18n.mjs`, `verify-telemetry.mjs`, AND drive the affected API/UI surface whenever runtime behavior changed |
 
 **Internal function? Not a surface.** Follow the caller to one of the rows above.
@@ -76,7 +86,7 @@ Resolution order for each touched subtree:
 
 Exercise the smallest representative path that makes the changed code run end-to-end through the real interface:
 - Changed `api/**` or `server/**`? Launch the real loopback HTTP handler harness (`node api/.agents/skills/verify/scripts/api_live.mjs`), send real HTTP requests over TCP, inspect status codes, headers, JSON/HTML/ZIP payloads, and verify temp file cleanup.
-- Changed `site/**`, `src/**`, `vercel.json`, or `vite.config.ts`? Build with `pnpm build`, launch the built `dist/` loopback HTTP + headless Chromium verifier (`node site/.agents/skills/verify/scripts/site_app_live.mjs`), and verify rendered pages, `/app` mount, language toggle, `?dev=1` claim, and zero console `pageerror`.
+- Changed `site/**`, `src/**`, `vercel.json`, or `vite.config.ts`? Build with `pnpm build`, launch the built `dist/` loopback HTTP and Boat Chromium when needed verifier (`node site/.agents/skills/verify/scripts/site_app_live.mjs`), and verify rendered pages, `/app` mount, language toggle, `?dev=1` claim, and zero console `pageerror`.
 - Changed `tla/**`, `src/lib/machines/**`, `server/machines/**`, or i18n/telemetry modules? Run the `tla/` verifier commands AND drive the corresponding HTTP/browser surface.
 
 **Read your plan back before running.** If every step is build, lint, or unit tests, add a check at the real surface.
@@ -87,7 +97,7 @@ Exercise the smallest representative path that makes the changed code run end-to
 
 Confirming the happy path is only the first half. Probe *around* the change at the same surface:
 - **Serverless API & handoff** → wrong HTTP method (`405`), invalid `packId` path traversal (`../etc` → `400`), unknown `packId` (`404`), malformed JSON (`400`), missing `AI_GATEWAY_API_KEY` deterministic fallback (`200` with 8 gates).
-- **Telemetry & developer isolation** → non-JSON `Content-Type` (`415`), oversized batch `> 64 KB` (`413`), Vercel preview host (`200`, `accepted: 0`, `X-Atelier-Traffic: filtered`), `HeadlessChrome` UA (`200`, `accepted: 0`, `X-Atelier-Traffic: filtered`), public `GET /api/telemetry/funnel` without dev claim (`404`), developer `GET /api/telemetry/funnel` with `X-Atelier-Dev: 1` (`200`; `meta.storageMode: "unconfigured"` offline or `meta.supabaseConnected: true` with DB), `001_telemetry.sql` byte-for-byte parity with `TELEMETRY_SCHEMA_SQL`.
+- **Telemetry & developer isolation** → non-JSON `Content-Type` (`415`), oversized batch `> 64 KB` (`413`), Vercel preview host (`200`, `accepted: 0`, `X-Atelier-Traffic: filtered`), `HeadlessChrome` UA (`200`, `accepted: 0`, `X-Atelier-Traffic: filtered`), unauthenticated `GET /api/telemetry/funnel` (`404`), authenticated `GET /api/telemetry/funnel` with a fixture bearer token (`200` with `meta.storageMode: "unconfigured"` offline), absence of a CORS allow-origin header on the funnel, `001_telemetry.sql` byte-for-byte parity with `TELEMETRY_SCHEMA_SQL`.
 - **Static site & `/app` SPA** → `GET /funnel` and `GET /funnel/index.html` (`404`), `/app/unknown-subroute` SPA rewrite (`200`), path traversal `/../package.json` (`403`/`404`), zero Google Fonts CDN URLs in built HTML/CSS, headless Chromium `pageerror == 0`, `?dev=1` strips query param and writes `localStorage["ag_dev_claim"] = "1"` + `ag_dev=1` cookie.
 - **Adjacent regressions** → anything that made you pause while driving the happy path.
 

@@ -42,7 +42,6 @@ import {
 import {
   buildDetailBatchPlan,
   computeGarmentDetailSignature,
-  countDistinctDetailPlates,
   getClosureMacroPreset,
   hasFinalizedDetailSet,
 } from "./lib/detailBatchPlan";
@@ -80,6 +79,7 @@ import {
   getThreadActivitySummary,
   workspaceThreadsReducer,
   type StatusNotice,
+  type WorkspaceThreadsAction,
 } from "./lib/workspaceThreads";
 import type {
   ApprovalArtifact,
@@ -458,24 +458,28 @@ export function App() {
 
   // Per-thread isolated state store: default flow stays calm and single-thread,
   // while switching projects or forking a direction keeps background image-gen alive.
-  const [threadStore, dispatchThread] = useReducer(
-    workspaceThreadsReducer,
-    initialSample,
-    (sample) => {
-      const base = initialNodes();
-      return createInitialWorkspaceThreadsStore(
-        createWorkspaceThreadState({
-          threadId: sample.id,
-          basePresetId: sample.id,
-          garment: sample.garment,
-          nodes: base,
-          camera: centerCameraForNodes(base, readInitialReadingMode()),
-        }),
-      );
-    },
-  );
+  const [threadStore, setThreadStore] = useState(() => {
+    const base = initialNodes();
+    return createInitialWorkspaceThreadsStore(
+      createWorkspaceThreadState({
+        threadId: initialSample.id,
+        basePresetId: initialSample.id,
+        garment: initialSample.garment,
+        nodes: base,
+        camera: centerCameraForNodes(base, readInitialReadingMode()),
+      }),
+    );
+  });
   const threadStoreRef = useRef(threadStore);
-  threadStoreRef.current = threadStore;
+  const dispatchThread = useCallback((action: WorkspaceThreadsAction) => {
+    const previous = threadStoreRef.current;
+    const next = workspaceThreadsReducer(previous, action);
+    if (next !== previous) {
+      threadStoreRef.current = next;
+      setThreadStore(next);
+    }
+    return next;
+  }, []);
 
   const activeThread =
     threadStore.threads[threadStore.activeThreadId] ??
@@ -541,113 +545,88 @@ export function App() {
     createInitialWorkspaceChromeState,
   );
 
-  // Per-thread synchronous sequence counters so background image-gen stays fenced
-  // independently and never collides across projects or forked directions.
-  const threadSeqsRef = useRef(
-    new Map<
-      string,
-      { eval: number; approval: number; detailBatch: number; handoff: number }
-    >(),
-  );
-  const getThreadSeqs = useCallback((threadId: string) => {
-    let seqs = threadSeqsRef.current.get(threadId);
-    if (!seqs) {
-      seqs = { eval: 0, approval: 0, detailBatch: 0, handoff: 0 };
-      threadSeqsRef.current.set(threadId, seqs);
-    }
-    return seqs;
-  }, []);
-
-  const setGarmentFor = useCallback(
+  const setGarment = useCallback(
     (
       updater: GarmentPackage | ((prev: GarmentPackage) => GarmentPackage),
       threadId?: string,
+      expectedRevision?: number,
     ) => {
-      dispatchThread({ type: "UPDATE_GARMENT", threadId, updater });
+      const target = threadId ?? threadStoreRef.current.activeThreadId;
+      return dispatchThread({ type: "UPDATE_GARMENT", threadId: target, updater, expectedRevision }).threads[target]?.garment;
     },
-    [],
-  );
-  const setGarment = useCallback(
-    (updater: GarmentPackage | ((prev: GarmentPackage) => GarmentPackage)) => {
-      dispatchThread({ type: "UPDATE_GARMENT", updater });
-    },
-    [],
+    [dispatchThread],
   );
   const setNodes = useCallback(
     (updater: CanvasNode[] | ((prev: CanvasNode[]) => CanvasNode[])) => {
       dispatchThread({ type: "UPDATE_NODES", updater });
     },
-    [],
+    [dispatchThread],
   );
   const setCamera = useCallback(
     (updater: CameraState | ((prev: CameraState) => CameraState)) => {
       dispatchThread({ type: "SET_CAMERA", updater });
     },
-    [],
+    [dispatchThread],
   );
   const setFocusedNodeId = useCallback(
     (nodeId: string | null, threadId?: string) => {
       dispatchThread({ type: "SET_FOCUSED_NODE", threadId, nodeId });
     },
-    [],
+    [dispatchThread],
   );
   const setActivePreset = useCallback(
     (preset: FixedPresetKind, threadId?: string) => {
       dispatchThread({ type: "SET_ACTIVE_PRESET", threadId, preset });
     },
-    [],
+    [dispatchThread],
   );
   const setStatusNotice = useCallback(
     (notice: StatusNotice, threadId?: string) => {
       dispatchThread({ type: "SET_STATUS_NOTICE", threadId, notice });
     },
-    [],
+    [dispatchThread],
   );
   const setOptionHints = useCallback(
     (hints: OptionHintMap, threadId?: string) => {
       dispatchThread({ type: "SET_OPTION_HINTS", threadId, hints });
     },
-    [],
+    [dispatchThread],
   );
   const setIsEvaluatingHints = useCallback(
     (value: boolean, threadId?: string) => {
       dispatchThread({ type: "SET_EVALUATING_HINTS", threadId, value });
     },
-    [],
+    [dispatchThread],
   );
   const dispatchEval = useCallback(
     (action: EvaluationMachineEvent, threadId?: string) => {
-      dispatchThread({ type: "DISPATCH_EVAL", threadId, action });
+      const target = threadId ?? threadStoreRef.current.activeThreadId;
+      return dispatchThread({ type: "DISPATCH_EVAL", threadId: target, action }).threads[target]?.evalMachine;
     },
-    [],
+    [dispatchThread],
   );
   const dispatchApproval = useCallback(
     (action: VisualApprovalMachineEvent, threadId?: string) => {
-      dispatchThread({ type: "DISPATCH_APPROVAL", threadId, action });
+      const target = threadId ?? threadStoreRef.current.activeThreadId;
+      return dispatchThread({ type: "DISPATCH_APPROVAL", threadId: target, action }).threads[target]?.approvalMachine;
     },
-    [],
+    [dispatchThread],
   );
   const dispatchDetailBatch = useCallback(
     (action: DetailBatchMachineEvent, threadId?: string) => {
-      dispatchThread({ type: "DISPATCH_DETAIL_BATCH", threadId, action });
+      const target = threadId ?? threadStoreRef.current.activeThreadId;
+      return dispatchThread({ type: "DISPATCH_DETAIL_BATCH", threadId: target, action }).threads[target]?.detailBatch;
     },
-    [],
+    [dispatchThread],
   );
   const dispatchHandoff = useCallback(
     (action: HandoffPackMachineEvent, threadId?: string) => {
-      dispatchThread({ type: "DISPATCH_HANDOFF", threadId, action });
+      const target = threadId ?? threadStoreRef.current.activeThreadId;
+      return dispatchThread({ type: "DISPATCH_HANDOFF", threadId: target, action }).threads[target]?.handoffMachine;
     },
-    [],
+    [dispatchThread],
   );
 
-  const approvalMachineRef = useRef(approvalMachine);
-  approvalMachineRef.current = approvalMachine;
-  const detailBatchRef = useRef(detailBatch);
-  detailBatchRef.current = detailBatch;
-  const handoffMachineRef = useRef(handoffMachine);
-  handoffMachineRef.current = handoffMachine;
-  const garmentRef = useRef(garment);
-  garmentRef.current = garment;
   const workspaceStarted = useRef(false);
   const previousChrome = useRef(chromeMachine);
   const gateMilestones = useRef(new Map<string, number>());
@@ -664,12 +643,8 @@ export function App() {
   const isPackingHandoff = handoffMachine.phase === "packing";
 
   const invalidateHandoffMachine = useCallback(
-    (threadId?: string) => {
-      const targetId = threadId ?? threadStoreRef.current.activeThreadId;
-      getThreadSeqs(targetId).handoff += 1;
-      dispatchHandoff({ type: "INVALIDATE" }, targetId);
-    },
-    [dispatchHandoff, getThreadSeqs],
+    (threadId: string) => { dispatchHandoff({ type: "INVALIDATE" }, threadId); },
+    [dispatchHandoff],
   );
 
   const previousLocaleRef = useRef(locale);
@@ -680,19 +655,6 @@ export function App() {
       invalidateHandoffMachine(tid);
     }
   }, [invalidateHandoffMachine, locale]);
-
-  const markDetailBatchStale = useCallback(
-    (threadId?: string) => {
-      const targetId = threadId ?? threadStoreRef.current.activeThreadId;
-      const targetBatch = threadStoreRef.current.threads[targetId]?.detailBatch;
-      if (!targetBatch || targetBatch.phase === "idle") return;
-      if (targetBatch.phase === "generating") {
-        getThreadSeqs(targetId).detailBatch += 1;
-      }
-      dispatchDetailBatch({ type: "MARK_STALE" }, targetId);
-    },
-    [dispatchDetailBatch, getThreadSeqs],
-  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -815,6 +777,8 @@ export function App() {
       trackOpen = true,
     ) => {
       const targetThreadId = projectId ?? threadStoreRef.current.activeThreadId;
+      if (kind === "ready_seal" &&
+          threadStoreRef.current.threads[targetThreadId]?.evalMachine.passedCount !== TOTAL_GATES) return;
       const spec = ELEMENT_LAYOUT[kind];
       if (trackOpen) {
         trackWorkspace("card_opened", targetThreadId, undefined, {
@@ -853,7 +817,7 @@ export function App() {
         setActivePreset(kind, targetThreadId);
       }
     },
-    [setActivePreset, setFocusedNodeId],
+    [dispatchThread, setActivePreset, setFocusedNodeId],
   );
 
   const requestApprovalPlate = useCallback(
@@ -935,16 +899,16 @@ export function App() {
 
   const runBatchDetailGeneration = useCallback(
     async (
-      targetGarment: GarmentPackage,
+      requestedGarment: GarmentPackage,
       options: { autoTriggered: boolean; revisionNote?: string },
     ) => {
+      const targetThreadId = requestedGarment.id;
+      const targetGarment = threadStoreRef.current.threads[targetThreadId]?.garment;
+      if (!targetGarment) return;
       const plan = buildDetailBatchPlan(targetGarment);
       if (plan.length === 0) return;
-
-      const targetThreadId = targetGarment.id;
       const detailSignature = computeGarmentDetailSignature(targetGarment);
-      const seq = ++getThreadSeqs(targetThreadId).detailBatch;
-      dispatchDetailBatch(
+      const batch = dispatchDetailBatch(
         {
           type: "START_BATCH",
           detailSignature,
@@ -953,6 +917,8 @@ export function App() {
         },
         targetThreadId,
       );
+      const seq = batch?.activeSeq;
+      if (seq == null) return;
       spawnOrFocusElement("image_approval", provider, true, targetThreadId, false);
       setStatusNotice(
         {
@@ -972,7 +938,7 @@ export function App() {
           ? blobUrlToDataUrl(targetGarment.backImage)
           : Promise.resolve(null),
       ]);
-      if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+      if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
 
       const userNote = (options.revisionNote || "").trim();
       let nextIndex = 0;
@@ -982,7 +948,7 @@ export function App() {
 
       const worker = async () => {
         while (nextIndex < plan.length) {
-          if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+          if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
           const slot = plan[nextIndex++];
           const combinedNote = userNote
             ? `${slot.detailHintEn} Additional designer note: ${userNote}`
@@ -1001,7 +967,7 @@ export function App() {
               slotTitle: zhCNMessages[slot.titleKey],
               slotTitleEn: enMessages[slot.titleKey],
             });
-            if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+            if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
             readyCount += 1;
             doneCount += 1;
             dispatchDetailBatch(
@@ -1024,7 +990,7 @@ export function App() {
               );
             }
           } catch (err) {
-            if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+            if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
             doneCount += 1;
             dispatchDetailBatch(
               {
@@ -1043,7 +1009,7 @@ export function App() {
       };
 
       await Promise.all(Array.from({ length: concurrency }, () => worker()));
-      if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+      if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.batchSeq) return;
 
       if (readyCount > 0) {
         setStatusNotice(
@@ -1059,7 +1025,6 @@ export function App() {
     },
     [
       dispatchDetailBatch,
-      getThreadSeqs,
       provider,
       requestApprovalPlate,
       setStatusNotice,
@@ -1068,17 +1033,42 @@ export function App() {
     ],
   );
 
+  const syncCustomProject = useCallback(
+    (snapshot: GarmentPackage) => {
+      const thread = threadStoreRef.current.threads[snapshot.id];
+      const updated = thread?.garment ?? snapshot;
+      setCustomProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== updated.id) return p;
+          const isFork = Boolean(thread?.forkLetter);
+          return {
+            ...p,
+            shortLabel: isFork
+              ? p.shortLabel
+              : t("project.customShortLabel", {
+                  title: updated.title,
+                }),
+            garment: updated,
+          };
+        }),
+      );
+    },
+    [t],
+  );
+
   const runEvaluation = useCallback(
     async (
-      targetGarment: GarmentPackage,
+      requestedGarment: GarmentPackage,
       targetProvider: ProviderId,
       message?: string,
       triggerLabel?: string,
       forceRefreshHints = false,
     ) => {
-      const targetThreadId = targetGarment.id;
-      const seq = ++getThreadSeqs(targetThreadId).eval;
-      dispatchEval({ type: "START" }, targetThreadId);
+      const targetThreadId = requestedGarment.id;
+      const targetGarment = threadStoreRef.current.threads[targetThreadId]?.garment;
+      if (!targetGarment) return;
+      const seq = dispatchEval({ type: "START" }, targetThreadId)?.activeSeq;
+      if (seq == null) return;
       trackWorkspace("eval_started", targetThreadId);
 
       const visionKey = `${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
@@ -1135,7 +1125,7 @@ export function App() {
         if (!response.ok) {
           throw new Error(data.error || `HTTP ${response.status}`);
         }
-        if (seq !== getThreadSeqs(targetThreadId).eval) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
 
         if (shouldRequestHints) {
           const freshHints = data.optionHints ?? {};
@@ -1148,17 +1138,12 @@ export function App() {
           setOptionHints(cachedHints, targetThreadId);
         }
 
-        const effectiveGarment: GarmentPackage =
-          data.intentPatch && Object.keys(data.intentPatch).length > 0
-            ? { ...targetGarment, ...data.intentPatch }
-            : targetGarment;
-
-        if (data.intentPatch && Object.keys(data.intentPatch).length > 0) {
-          setGarmentFor((prev) => ({ ...prev, ...data.intentPatch }), targetThreadId);
-        }
-
         const hadMessage = Boolean(message);
         dispatchEval({ type: "SUCCEED", seq, response: data, hadMessage }, targetThreadId);
+        const threadAfterEvaluation = threadStoreRef.current.threads[targetThreadId];
+        if (!threadAfterEvaluation || threadAfterEvaluation.evalMachine.evaluation !== data) return;
+        const effectiveGarment = threadAfterEvaluation.garment;
+        if (data.intentPatch && Object.keys(data.intentPatch).length > 0) syncCustomProject(effectiveGarment);
         const passed = countPassedGates(data.gates);
         const prior = gateMilestones.current.get(targetThreadId) ?? 0;
         if (passed > prior) {
@@ -1174,8 +1159,7 @@ export function App() {
         // Final step (8/8 passed): automatically run batch detail image generation
         // so all selected garment details are rendered and finalized into the image-set.
         if (routingOutcome === "ready_seal") {
-          const threadSnapshot = threadStoreRef.current.threads[targetThreadId];
-          const currentBatch = threadSnapshot?.detailBatch ?? detailBatchRef.current;
+          const currentBatch = threadAfterEvaluation.detailBatch;
           const sig = computeGarmentDetailSignature(effectiveGarment);
           const alreadyFinalized =
             hasFinalizedDetailSet(effectiveGarment) && !currentBatch.staleAfterEdit;
@@ -1184,14 +1168,13 @@ export function App() {
             const blindSpots = effectiveGarment.specBlindSpots ?? [];
             if (
               blindSpots.length > 0 &&
-              sig === threadSnapshot?.initialPresetSignature
+              sig === threadAfterEvaluation.initialPresetSignature
             ) {
               const presetSlots = buildPresetBlindSpotSlots(
                 blindSpots,
                 effectiveGarment.approvalGallery ?? [],
               );
               if (presetSlots.length > 0) {
-                getThreadSeqs(targetThreadId).detailBatch += 1;
                 dispatchDetailBatch(
                   {
                     type: "LOAD_PRESET_BATCH",
@@ -1256,7 +1239,7 @@ export function App() {
         }
         spawnOrFocusElement(targetKind, targetProvider, true, targetThreadId);
       } catch (err) {
-        if (seq !== getThreadSeqs(targetThreadId).eval) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
         setIsEvaluatingHints(false, targetThreadId);
         dispatchEval(
           {
@@ -1271,20 +1254,19 @@ export function App() {
     [
       dispatchDetailBatch,
       dispatchEval,
-      getThreadSeqs,
       runBatchDetailGeneration,
-      setGarmentFor,
       setIsEvaluatingHints,
       setOptionHints,
       setStatusNotice,
       spawnOrFocusElement,
+      syncCustomProject,
       t,
     ],
   );
 
   useEffect(() => {
     const current = threadStoreRef.current.threads[presetId];
-    if (!current || current.hasEvaluatedOnce) return;
+    if (!current || current.hasEvaluatedOnce || current.evalMachine.phase === "evaluating") return;
     if (!current.garment.frontImage && !current.garment.dxfPreview) {
       return;
     }
@@ -1328,13 +1310,6 @@ export function App() {
         return;
       }
 
-      // Explicit canvas reset: cancel in-flight async work for ONLY this thread.
-      const seqs = getThreadSeqs(nextId);
-      seqs.eval += 1;
-      seqs.approval += 1;
-      seqs.detailBatch += 1;
-      seqs.handoff += 1;
-
       const basePresetId = existingThread?.basePresetId ?? found?.id ?? nextId;
       const baseTemplate =
         allPresets.find((p) => p.id === basePresetId) ?? found;
@@ -1362,7 +1337,7 @@ export function App() {
       });
       setResetNonce((n) => n + 1);
     },
-    [allPresets, getThreadSeqs],
+    [allPresets, dispatchThread],
   );
 
   const handleForkDirection = useCallback(() => {
@@ -1407,17 +1382,12 @@ export function App() {
     });
     setThreadPopoverOpen(false);
     trackWorkspace("project_create_new", forkThreadId);
-  }, [allPresets, currentPreset, displayPresetShortLabel, t]);
+  }, [allPresets, currentPreset, dispatchThread, displayPresetShortLabel, t]);
 
   const handleRemoveForkThread = useCallback(
     (forkThreadId: string) => {
       const target = threadStoreRef.current.threads[forkThreadId];
       if (!target || !target.forkLetter) return;
-      const seqs = getThreadSeqs(forkThreadId);
-      seqs.eval += 1;
-      seqs.approval += 1;
-      seqs.detailBatch += 1;
-      seqs.handoff += 1;
       setCustomProjects((prev) => prev.filter((p) => p.id !== forkThreadId));
       dispatchThread({
         type: "REMOVE_THREAD",
@@ -1425,7 +1395,7 @@ export function App() {
         fallbackThreadId: target.basePresetId,
       });
     },
-    [getThreadSeqs],
+    [dispatchThread],
   );
 
   const handleCreateNewProject = useCallback(() => {
@@ -1519,27 +1489,6 @@ export function App() {
     });
   }, [customProjects.length, t]);
 
-  const syncCustomProject = useCallback(
-    (updated: GarmentPackage) => {
-      setCustomProjects((prev) =>
-        prev.map((p) => {
-          if (p.id !== updated.id) return p;
-          const isFork = Boolean(threadStoreRef.current.threads[p.id]?.forkLetter);
-          return {
-            ...p,
-            shortLabel: isFork
-              ? p.shortLabel
-              : t("project.customShortLabel", {
-                  title: updated.title,
-                }),
-            garment: updated,
-          };
-        }),
-      );
-    },
-    [t],
-  );
-
   const handleConfirmPatch = useCallback(
     (patch: Partial<GarmentPackage>, triggerLabel: string, card: FixedPresetKind) => {
       const updated: GarmentPackage = { ...garment, ...patch };
@@ -1548,11 +1497,9 @@ export function App() {
       });
       setGarment(updated);
       syncCustomProject(updated);
-      markDetailBatchStale();
-      invalidateHandoffMachine();
       void runEvaluation(updated, provider, undefined, triggerLabel);
     },
-    [garment, invalidateHandoffMachine, markDetailBatchStale, provider, runEvaluation, syncCustomProject],
+    [garment, provider, runEvaluation, setGarment, syncCustomProject],
   );
 
   const handleUploadPhoto = useCallback(
@@ -1564,6 +1511,7 @@ export function App() {
           ? {
               ...garment,
               frontImage: url,
+              viewsConfirmed: false,
               title: stem,
               subtitle: garment.dxfName
                 ? t("project.localPhotoPlusDxf", { dxf: garment.dxfName })
@@ -1578,8 +1526,6 @@ export function App() {
       trackWorkspace("asset_upload_photo", garment.id, { side });
       setGarment(updated);
       syncCustomProject(updated);
-      markDetailBatchStale();
-      invalidateHandoffMachine();
       void runEvaluation(
         updated,
         provider,
@@ -1592,27 +1538,24 @@ export function App() {
         const targetThreadId = garment.id;
         void sampleDominantGarmentColor(url).then((sampled) => {
           if (!sampled) return;
-          setGarmentFor((prev) => {
-            if (prev.frontImage !== url || prev.colorConfirmed) return prev;
-            const next = {
-              ...prev,
-              baseColorHex: sampled.hex,
-              baseColorName: t("project.autoSampledColor"),
-            };
-            syncCustomProject(next);
-            return next;
+          const before = threadStoreRef.current.threads[targetThreadId]?.garment;
+          if (!before || before.frontImage !== url || before.colorConfirmed) return;
+          const next = setGarment({
+            ...before,
+            baseColorHex: sampled.hex,
+            baseColorName: t("project.autoSampledColor"),
           }, targetThreadId);
+          if (!next || next === before) return;
+          syncCustomProject(next);
+          void runEvaluation(next, provider);
         });
       }
     },
     [
       garment,
-      invalidateHandoffMachine,
-      markDetailBatchStale,
       provider,
       runEvaluation,
       setGarment,
-      setGarmentFor,
       syncCustomProject,
       t,
     ],
@@ -1620,44 +1563,36 @@ export function App() {
 
   const handleUploadDxf = useCallback(
     async (file: File) => {
-      const text = await file.text();
-      const parsed = parseDxfText(file.name, text);
-      trackWorkspace("asset_upload_dxf", garment.id);
-      const stem = file.name.replace(/\.[^.]+$/, "");
-      const keepExistingTitle =
-        Boolean(garment.frontImage) && !isDefaultCustomTitle(garment.title);
-      const updated: GarmentPackage = {
-        ...garment,
-        title: keepExistingTitle ? garment.title : stem,
-        subtitle: garment.frontImage
+      const targetId = threadStoreRef.current.activeThreadId;
+      const target = threadStoreRef.current.threads[targetId];
+      const parsed = await file.text().then((text) => parseDxfText(file.name, text)).catch((error) => {
+        if (threadStoreRef.current.threads[targetId]?.designRevision === target.designRevision) {
+          setStatusNotice({ raw: String(error?.message ?? error) }, targetId);
+        }
+        return null;
+      });
+      const current = threadStoreRef.current.threads[targetId];
+      if (!parsed || current?.designRevision !== target.designRevision) return;
+      const old = current.garment;
+      const updated = setGarment({
+        ...old,
+        title: old.frontImage && !isDefaultCustomTitle(old.title) ? old.title : file.name.replace(/\.[^.]+$/, ""),
+        subtitle: old.frontImage
           ? t("project.localPhotoPlusDxf", { dxf: file.name })
           : t("project.localDxfReview", { count: parsed.entityCount }),
         dxfName: file.name,
         dxfEntityCount: parsed.entityCount,
         dxfPreview: parsed,
-        sizeBase: garment.sizeBase ?? "M / US 10",
+        sizeBase: old.sizeBase ?? "M / US 10",
         patternConfirmed: true,
-      };
-      setGarment(updated);
+      }, targetId, target.designRevision);
+      if (!updated || updated === old) return;
+      trackWorkspace("asset_upload_dxf", targetId);
       syncCustomProject(updated);
-      invalidateHandoffMachine();
-      spawnOrFocusElement("dxf_frame", provider, true);
-      void runEvaluation(
-        updated,
-        provider,
-        undefined,
-        t("status.loadedFile", { name: file.name }),
-      );
+      spawnOrFocusElement("dxf_frame", provider, true, targetId);
+      void runEvaluation(updated, provider, undefined, t("status.loadedFile", { name: file.name }));
     },
-    [
-      garment,
-      invalidateHandoffMachine,
-      provider,
-      runEvaluation,
-      spawnOrFocusElement,
-      syncCustomProject,
-      t,
-    ],
+    [provider, runEvaluation, setGarment, setStatusNotice, spawnOrFocusElement, syncCustomProject, t],
   );
 
   const handleAttachFile = useCallback(
@@ -1692,7 +1627,22 @@ export function App() {
         return;
       }
 
-      let nextGarment: GarmentPackage = { ...garment };
+      const targetId = threadStoreRef.current.activeThreadId;
+      const initial = threadStoreRef.current.threads[targetId];
+      let parsed = null;
+      if (dxfFile) {
+        try {
+          parsed = parseDxfText(dxfFile.name, await dxfFile.text());
+        } catch (error) {
+          if (threadStoreRef.current.threads[targetId]?.designRevision === initial.designRevision) {
+            setStatusNotice({ raw: error instanceof Error ? error.message : String(error) }, targetId);
+          }
+          return;
+        }
+      }
+      const target = threadStoreRef.current.threads[targetId];
+      if (target?.designRevision !== initial.designRevision) return;
+      let nextGarment: GarmentPackage = { ...target.garment };
       const notes: string[] = [];
       const photoSides: Array<"front" | "back"> = [];
 
@@ -1703,6 +1653,7 @@ export function App() {
           nextGarment = {
             ...nextGarment,
             frontImage: URL.createObjectURL(frontFile),
+            viewsConfirmed: false,
             title: frontFile.name.replace(/\.[^.]+$/, ""),
           };
           notes.push(t("status.frontItem", { name: frontFile.name }));
@@ -1721,9 +1672,7 @@ export function App() {
         }
       }
 
-      if (dxfFile) {
-        const text = await dxfFile.text();
-        const parsed = parseDxfText(dxfFile.name, text);
+      if (dxfFile && parsed) {
         nextGarment = {
           ...nextGarment,
           title:
@@ -1737,23 +1686,22 @@ export function App() {
           patternConfirmed: true,
         };
         notes.push(dxfFile.name);
-        spawnOrFocusElement("dxf_frame", provider, true);
       }
 
       if (notes.length > 0) {
-        for (const side of photoSides) trackWorkspace("asset_upload_photo", garment.id, { side });
-        if (dxfFile) trackWorkspace("asset_upload_dxf", garment.id);
+        for (const side of photoSides) trackWorkspace("asset_upload_photo", targetId, { side });
+        if (dxfFile) trackWorkspace("asset_upload_dxf", targetId);
         const joined = notes.join(" + ");
         nextGarment = {
           ...nextGarment,
           subtitle: t("project.localLoaded", { items: joined }),
         };
-        setGarment(nextGarment);
-        syncCustomProject(nextGarment);
-        markDetailBatchStale();
-        invalidateHandoffMachine();
+        const updated = setGarment(nextGarment, targetId, initial.designRevision);
+        if (!updated || updated === target.garment) return;
+        syncCustomProject(updated);
+        if (dxfFile) spawnOrFocusElement("dxf_frame", provider, true, targetId);
         void runEvaluation(
-          nextGarment,
+          updated,
           provider,
           undefined,
           t("status.droppedFiles", { items: joined }),
@@ -1763,10 +1711,10 @@ export function App() {
     [
       garment,
       handleAttachFile,
-      invalidateHandoffMachine,
-      markDetailBatchStale,
       provider,
       runEvaluation,
+      setGarment,
+      setStatusNotice,
       spawnOrFocusElement,
       syncCustomProject,
       t,
@@ -1819,13 +1767,18 @@ export function App() {
       isRejectRegen: boolean,
       candidateCount: 1 | 2 = 2,
     ) => {
-      const targetGarment = garmentRef.current;
-      const targetThreadId = targetGarment.id;
-      const current =
-        threadStoreRef.current.threads[targetThreadId]?.approvalMachine ??
-        approvalMachineRef.current;
+      const targetThreadId = threadStoreRef.current.activeThreadId;
+      const thread = threadStoreRef.current.threads[targetThreadId];
+      if (!thread) return;
+      const targetGarment = thread.garment;
+      const current = thread.approvalMachine;
       if (isApprovalBusy(current)) return;
-      const seq = ++getThreadSeqs(targetThreadId).approval;
+      const request = { preset: targetPreset, note: revisionNote };
+      const transition = dispatchApproval(isRejectRegen
+        ? { type: "REJECT_AND_REGENERATE", ...request }
+        : { type: "START_GENERATE", ...request }, targetThreadId);
+      const seq = transition?.activeSeq;
+      if (seq == null) return;
       if (isRejectRegen) {
         if (current.artifact) {
           trackWorkspace("approval_decision", targetThreadId, {
@@ -1833,15 +1786,7 @@ export function App() {
             decision: "rejected",
           });
         }
-        dispatchApproval(
-          {
-            type: "REJECT_AND_REGENERATE",
-            preset: targetPreset,
-            note: revisionNote,
-          },
-          targetThreadId,
-        );
-        setGarmentFor(
+        setGarment(
           (prev) =>
             prev.approvalArtifact
               ? {
@@ -1853,15 +1798,6 @@ export function App() {
                   },
                 }
               : prev,
-          targetThreadId,
-        );
-      } else {
-        dispatchApproval(
-          {
-            type: "START_GENERATE",
-            preset: targetPreset,
-            note: revisionNote,
-          },
           targetThreadId,
         );
       }
@@ -1888,19 +1824,20 @@ export function App() {
           frontImageDataUrl,
           backImageDataUrl,
         });
-        if (seq !== getThreadSeqs(targetThreadId).approval) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.approvalMachine.activeSeq) return;
 
-        const primary = returnedCandidates[0];
-        dispatchApproval(
+        const generated = dispatchApproval(
           {
             type: "GENERATE_SUCCEED",
             seq,
-            artifact: primary,
+            artifact: returnedCandidates[0],
             candidates: returnedCandidates,
           },
           targetThreadId,
         );
-        setGarmentFor(
+        const primary = generated?.artifact;
+        if (!primary) return;
+        setGarment(
           (prev) => ({
             ...prev,
             approvalArtifact: { ...primary, status: "pending" },
@@ -1919,7 +1856,7 @@ export function App() {
           targetThreadId,
         );
       } catch (err) {
-        if (seq !== getThreadSeqs(targetThreadId).approval) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.approvalMachine.activeSeq) return;
         dispatchApproval(
           {
             type: "GENERATE_FAIL",
@@ -1935,10 +1872,9 @@ export function App() {
     },
     [
       dispatchApproval,
-      getThreadSeqs,
       provider,
       requestApprovalPlate,
-      setGarmentFor,
+      setGarment,
       setStatusNotice,
       spawnOrFocusElement,
       t,
@@ -1947,17 +1883,17 @@ export function App() {
 
   const handleRegenBatchSlot = useCallback(
     async (slotId: string, candidateCount: 1 | 2, revisionNote = "") => {
-      const targetGarment = garmentRef.current;
-      const targetThreadId = targetGarment.id;
-      const currentBatch =
-        threadStoreRef.current.threads[targetThreadId]?.detailBatch ??
-        detailBatchRef.current;
+      const targetThreadId = threadStoreRef.current.activeThreadId;
+      const thread = threadStoreRef.current.threads[targetThreadId];
+      if (!thread) return;
+      const targetGarment = thread.garment;
+      const currentBatch = thread.detailBatch;
       if (isDetailBatchBusy(currentBatch)) return;
       const targetSlot = currentBatch.slots.find((s) => s.id === slotId);
       if (!targetSlot) return;
 
-      const seq = ++getThreadSeqs(targetThreadId).detailBatch;
-      dispatchDetailBatch({ type: "START_SLOT_REGEN", slotId }, targetThreadId);
+      const seq = dispatchDetailBatch({ type: "START_SLOT_REGEN", slotId }, targetThreadId)?.activeSeq;
+      if (seq == null) return;
       trackWorkspace("approval_image_requested", targetThreadId, {
         approvalPreset: targetSlot.presetId,
       });
@@ -1971,7 +1907,7 @@ export function App() {
             ? blobUrlToDataUrl(targetGarment.backImage)
             : Promise.resolve(null),
         ]);
-        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
 
         const userNote = revisionNote.trim();
         const combinedNote = userNote
@@ -1988,7 +1924,7 @@ export function App() {
           slotTitle: targetSlot.titleZhOverride || zhCNMessages[targetSlot.titleKey],
           slotTitleEn: targetSlot.titleEnOverride || enMessages[targetSlot.titleKey],
         });
-        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
 
         dispatchDetailBatch(
           {
@@ -2013,7 +1949,7 @@ export function App() {
           targetThreadId,
         );
       } catch (err) {
-        if (seq !== getThreadSeqs(targetThreadId).detailBatch) return;
+        if (seq !== threadStoreRef.current.threads[targetThreadId]?.detailBatch.activeSeq) return;
         dispatchDetailBatch(
           {
             type: "PLATE_FAIL",
@@ -2028,21 +1964,21 @@ export function App() {
         );
       }
     },
-    [dispatchDetailBatch, getThreadSeqs, requestApprovalPlate, setStatusNotice, t],
+    [dispatchDetailBatch, requestApprovalPlate, setStatusNotice, t],
   );
 
   const handleFinalizeBatch = useCallback(() => {
-    const currentBatch = detailBatchRef.current;
-    if (currentBatch.phase !== "pending_review" || currentBatch.activeSeq !== null) {
-      return;
-    }
+    const threadId = threadStoreRef.current.activeThreadId;
+    const thread = threadStoreRef.current.threads[threadId];
+    const currentBatch = thread.detailBatch;
+    if (currentBatch.phase !== "pending_review" || currentBatch.activeSeq !== null) return;
     const includedReady = currentBatch.slots.filter(
       (s) => s.status === "ready" && s.included && Boolean(s.artifact),
     );
     if (includedReady.length === 0) return;
 
     const finalizedAt = Date.now();
-    dispatchDetailBatch({ type: "FINALIZE_BATCH", finalizedAt });
+    if (dispatchDetailBatch({ type: "FINALIZE_BATCH", finalizedAt }, threadId)?.phase !== "finalized") return;
 
     const approvedPlates: ApprovalArtifact[] = includedReady.map((slot) => ({
       ...slot.artifact!,
@@ -2050,16 +1986,14 @@ export function App() {
       approvedAt: finalizedAt,
     }));
 
-    const currentGarment = garmentRef.current;
     const updated: GarmentPackage = {
-      ...currentGarment,
+      ...thread.garment,
       humanApproved: true,
       approvalArtifact: approvedPlates[0],
       approvalGallery: approvedPlates,
     };
-    setGarment(updated);
+    setGarment(updated, threadId);
     syncCustomProject(updated);
-    invalidateHandoffMachine();
 
     for (const plate of approvedPlates) {
       trackWorkspace("approval_decision", updated.id, {
@@ -2076,7 +2010,7 @@ export function App() {
       params: { count: approvedPlates.length },
     });
     spawnOrFocusElement("ready_seal", provider, true, updated.id);
-  }, [invalidateHandoffMachine, provider, spawnOrFocusElement, syncCustomProject]);
+  }, [dispatchDetailBatch, provider, setGarment, setStatusNotice, spawnOrFocusElement, syncCustomProject]);
 
   const handleGenerateApprovalImage = useCallback(
     async (
@@ -2090,12 +2024,15 @@ export function App() {
   );
 
   const handleApproveVisual = useCallback(() => {
-    const current = approvalMachineRef.current;
+    const threadId = threadStoreRef.current.activeThreadId;
+    const thread = threadStoreRef.current.threads[threadId];
+    const current = thread.approvalMachine;
+    const garment = thread.garment;
     if (current.phase !== "pending_review" || !current.artifact) return;
 
     const approvedAt = Date.now();
     const art = current.artifact;
-    dispatchApproval({ type: "APPROVE", approvedAt });
+    if (dispatchApproval({ type: "APPROVE", approvedAt }, threadId)?.phase !== "approved") return;
     trackWorkspace("approval_decision", garment.id, { approvalPreset: art.presetId, decision: "approved" });
     trackWorkspace("card_confirmed", garment.id, undefined, { cardKind: "image_approval" });
     const approvedArtifact: ApprovalArtifact = {
@@ -2111,16 +2048,9 @@ export function App() {
       ),
       approvedArtifact,
     ];
-    invalidateHandoffMachine();
 
     if (art.presetId === "missing_back") {
       const hadBackImage = Boolean(garment.backImage);
-      const distinctDetailCount = countDistinctDetailPlates({
-        frontImage: garment.frontImage,
-        backImage: art.imageUrl,
-        approvalGallery: nextGallery,
-        approvalArtifact: null,
-      });
       const updated: GarmentPackage = {
         ...garment,
         backImage: art.imageUrl,
@@ -2128,15 +2058,12 @@ export function App() {
         backNote: hadBackImage
           ? t("project.backRegenNote")
           : t("project.backFilledNote"),
-        humanApproved: distinctDetailCount > 0,
-        approvalArtifact: approvedArtifact,
-        approvalGallery: nextGallery,
+        humanApproved: false,
+        approvalArtifact: null,
+        approvalGallery: [],
       };
       setGarment(updated);
       syncCustomProject(updated);
-      if (hadBackImage) {
-        markDetailBatchStale();
-      }
       setStatusNotice({
         key: hadBackImage ? "status.replacedBack" : "status.approvedBack",
       });
@@ -2153,11 +2080,11 @@ export function App() {
 
     const updated: GarmentPackage = {
       ...garment,
-      humanApproved: true,
+      humanApproved: thread.evalMachine.passedCount === TOTAL_GATES,
       approvalArtifact: approvedArtifact,
       approvalGallery: nextGallery,
     };
-    setGarment(updated);
+    setGarment(updated, threadId);
     syncCustomProject(updated);
     const roleLabel =
       (approvedArtifact.specRole ??
@@ -2173,15 +2100,15 @@ export function App() {
     const remainingBlindSpot = blindSpots.find(
       (s) => !nextGallery.some((g) => g.presetId === s.presetId && g.status === "approved"),
     );
-    if (!remainingBlindSpot) {
+    if (updated.humanApproved && !remainingBlindSpot) {
       spawnOrFocusElement("ready_seal", provider, true);
     }
   }, [
-    garment,
-    invalidateHandoffMachine,
-    markDetailBatchStale,
+    dispatchApproval,
     provider,
     runEvaluation,
+    setGarment,
+    setStatusNotice,
     spawnOrFocusElement,
     syncCustomProject,
     t,
@@ -2189,7 +2116,8 @@ export function App() {
 
   const handleRejectAndRegenerate = useCallback(
     (revisionNote: string) => {
-      const current = approvalMachineRef.current;
+      const current = threadStoreRef.current.threads[threadStoreRef.current.activeThreadId]?.approvalMachine;
+      if (!current) return;
       const targetPreset = current.preset;
       const count: 1 | 2 = current.candidates.length >= 2 ? 2 : 1;
       void runApprovalGeneration(targetPreset, revisionNote, true, count);
@@ -2325,18 +2253,18 @@ export function App() {
 
   const handleBuildHandoffPack = useCallback(
     async (action: "zip" | "gallery") => {
-      const targetGarment = garmentRef.current;
-      const targetThreadId = targetGarment.id;
-      const currentHandoff =
-        threadStoreRef.current.threads[targetThreadId]?.handoffMachine ??
-        handoffMachineRef.current;
+      const targetThreadId = threadStoreRef.current.activeThreadId;
+      const thread = threadStoreRef.current.threads[targetThreadId];
+      if (!thread) return;
+      const targetGarment = thread.garment;
+      const currentHandoff = thread.handoffMachine;
       if (currentHandoff.phase === "packing") return;
       trackWorkspace("handoff_export_requested", targetThreadId, { format: action });
 
       let receipt = currentHandoff.phase === "ready" ? currentHandoff.receipt : null;
       if (!receipt) {
-        const seq = ++getThreadSeqs(targetThreadId).handoff;
-        dispatchHandoff({ type: "START_PACK", action }, targetThreadId);
+        const seq = dispatchHandoff({ type: "START_PACK", action }, targetThreadId)?.activeSeq;
+        if (seq == null) return;
         try {
           const [frontImageDataUrl, backImageDataUrl] = await Promise.all([
             targetGarment.frontImage
@@ -2375,7 +2303,8 @@ export function App() {
                 dxfPreview: undefined,
                 specBlindSpots: undefined,
               },
-              evaluation,
+              evaluation: thread.evalMachine.evaluation,
+              mode: targetGarment.humanApproved && thread.evalMachine.passedCount === TOTAL_GATES ? "final" : "draft",
               frontImageDataUrl: frontImageDataUrl || undefined,
               backImageDataUrl: backImageDataUrl || undefined,
               dxfImageDataUrl: dxfImageDataUrl || undefined,
@@ -2387,11 +2316,11 @@ export function App() {
           if (!response.ok) {
             throw new Error(data.error || `HTTP ${response.status}`);
           }
-          if (seq !== getThreadSeqs(targetThreadId).handoff) return;
+          if (seq !== threadStoreRef.current.threads[targetThreadId]?.handoffMachine.activeSeq) return;
           receipt = data;
           dispatchHandoff({ type: "PACK_SUCCEED", seq, receipt: data }, targetThreadId);
         } catch (err) {
-          if (seq !== getThreadSeqs(targetThreadId).handoff) return;
+          if (seq !== threadStoreRef.current.threads[targetThreadId]?.handoffMachine.activeSeq) return;
           dispatchHandoff(
             {
               type: "PACK_FAIL",
@@ -2464,8 +2393,6 @@ export function App() {
       displayColorName,
       displayGarmentTitle,
       displayPinLabel,
-      evaluation,
-      getThreadSeqs,
       locale,
       setStatusNotice,
       t,
@@ -3251,8 +3178,6 @@ export function App() {
                     };
                     setGarment(updated);
                     syncCustomProject(updated);
-                    markDetailBatchStale();
-                    invalidateHandoffMachine();
                     setStatusNotice({
                       key: "status.pinAdded",
                       params: { label: pin.label },

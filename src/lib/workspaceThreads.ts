@@ -1,28 +1,12 @@
 import type { CameraState } from "../components/canvas/InfiniteCanvas";
-import { computeGarmentDetailSignature } from "./detailBatchPlan";
+import { computeGarmentDetailSignature } from "./detailBatchPlan.ts";
 import type { MessageKey } from "./i18n";
-import {
-  createInitialDetailBatchState,
-  createInitialEvaluationState,
-  createInitialHandoffPackState,
-  createInitialVisualApprovalState,
-  detailBatchTransition,
-  evaluationTransition,
-  getDetailBatchProgress,
-  handoffPackTransition,
-  isApprovalBusy,
-  isDetailBatchBusy,
-  visualApprovalTransition,
-  type DetailBatchMachineEvent,
-  type DetailBatchMachineState,
-  type EvaluationMachineEvent,
-  type EvaluationMachineState,
-  type HandoffPackMachineEvent,
-  type HandoffPackMachineState,
-  type VisualApprovalMachineEvent,
-  type VisualApprovalMachineState,
-} from "./machines";
+import { createInitialEvaluationState, evaluationTransition, TOTAL_GATES, type EvaluationMachineEvent, type EvaluationMachineState } from "./machines/evaluationMachine.ts";
+import { createInitialVisualApprovalState, visualApprovalTransition, isApprovalBusy, type VisualApprovalMachineEvent, type VisualApprovalMachineState } from "./machines/visualApprovalMachine.ts";
+import { createInitialDetailBatchState, detailBatchTransition, getDetailBatchProgress, isDetailBatchBusy, type DetailBatchMachineEvent, type DetailBatchMachineState } from "./machines/detailBatchMachine.ts";
+import { createInitialHandoffPackState, handoffPackTransition, type HandoffPackMachineEvent, type HandoffPackMachineState } from "./machines/handoffPackMachine.ts";
 import type {
+  ApprovalArtifact,
   CanvasNode,
   ElementKind,
   FixedPresetKind,
@@ -44,6 +28,7 @@ export interface WorkspaceThreadState {
   threadId: string;
   basePresetId: string;
   forkLetter: string | null;
+  designRevision: number;
   garment: GarmentPackage;
   nodes: CanvasNode[];
   focusedNodeId: string | null;
@@ -110,10 +95,12 @@ export function createWorkspaceThreadState(params: {
   statusNotice?: StatusNotice;
 }): WorkspaceThreadState {
   const freshGarment = cloneGarmentPackage(params.garment, params.threadId);
+  bindGarmentArtifacts(freshGarment, params.threadId + ":0");
   return {
     threadId: params.threadId,
     basePresetId: params.basePresetId,
     forkLetter: params.forkLetter ?? null,
+    designRevision: 0,
     garment: freshGarment,
     nodes: params.nodes.map((n) => ({ ...n })),
     focusedNodeId: "source_board",
@@ -172,6 +159,7 @@ export type WorkspaceThreadsAction =
       type: "UPDATE_GARMENT";
       threadId?: string;
       updater: GarmentPackage | ((prev: GarmentPackage) => GarmentPackage);
+      expectedRevision?: number;
     }
   | {
       type: "UPDATE_NODES";
@@ -253,6 +241,51 @@ function patchThread(
   };
 }
 
+const CONFIRMATION_FIELDS = [
+  "viewsConfirmed", "colorConfirmed", "fabricConfirmed", "trimConfirmed",
+  "sleeveConfirmed", "silhouetteConfirmed", "closureConfirmed", "patternConfirmed",
+] as const;
+
+function designSignature(thread: WorkspaceThreadState): string {
+  return thread.threadId + ":" + thread.designRevision;
+}
+
+function bindGarmentArtifacts(garment: GarmentPackage, signature: string): void {
+  const stamp = (art: ApprovalArtifact) => ({ ...art, designSignature: signature });
+  if (garment.approvalArtifact) garment.approvalArtifact = stamp(garment.approvalArtifact);
+  garment.approvalGallery = garment.approvalGallery?.map(stamp);
+  garment.specBlindSpots = garment.specBlindSpots?.map((spot) => ({
+    ...spot, candidates: spot.candidates.map(stamp),
+  }));
+}
+
+function updateGarment(thread: WorkspaceThreadState, garment: GarmentPackage): WorkspaceThreadState {
+  if (garment === thread.garment) return thread;
+  const previous = thread.garment;
+  const changedDesign = garment.dxfPreview !== previous.dxfPreview ||
+    computeGarmentDetailSignature(garment) !== computeGarmentDetailSignature(previous);
+  const changedConfirmations = CONFIRMATION_FIELDS.some((key) => garment[key] !== previous[key]);
+  const next = {
+    ...thread,
+    garment,
+    handoffMachine: handoffPackTransition(thread.handoffMachine, { type: "INVALIDATE" }),
+  };
+  if (changedDesign || changedConfirmations) {
+    next.evalMachine = evaluationTransition(thread.evalMachine, { type: "RESET" });
+    next.isEvaluatingHints = false;
+    next.nodes = thread.nodes.filter(({ kind }) => kind !== "ready_seal");
+    if (thread.focusedNodeId === "ready_seal") next.focusedNodeId = "source_board";
+  }
+  if (changedDesign) {
+    next.designRevision += 1;
+    next.garment = { ...garment, humanApproved: false, approvalArtifact: null, approvalGallery: [], specBlindSpots: [] };
+    next.approvalMachine = visualApprovalTransition(thread.approvalMachine, { type: "RESET", hasBackImage: Boolean(garment.backImage) });
+    next.detailBatch = detailBatchTransition(thread.detailBatch, { type: "RESET" });
+    next.hasUnreadCompletion = false;
+  }
+  return next;
+}
+
 export function workspaceThreadsReducer(
   store: WorkspaceThreadsStore,
   action: WorkspaceThreadsAction,
@@ -285,56 +318,41 @@ export function workspaceThreadsReducer(
     }
 
     case "RESET_THREAD": {
-      const exists = Boolean(store.threads[action.threadId]);
+      const current = store.threads[action.threadId];
+      const fresh = action.freshThread;
+      const reset = current ? {
+        ...fresh,
+        garment: { ...fresh.garment },
+        designRevision: current.designRevision + 1,
+        evalMachine: { ...fresh.evalMachine, requestSeq: current.evalMachine.requestSeq },
+        approvalMachine: { ...fresh.approvalMachine, genSeq: current.approvalMachine.genSeq },
+        detailBatch: { ...fresh.detailBatch, batchSeq: current.detailBatch.batchSeq },
+        handoffMachine: { ...fresh.handoffMachine, packSeq: current.handoffMachine.packSeq },
+      } : fresh;
+      if (current) bindGarmentArtifacts(reset.garment, designSignature(reset));
       return {
         activeThreadId: action.activate ? action.threadId : store.activeThreadId,
-        threads: {
-          ...store.threads,
-          [action.threadId]: action.freshThread,
-        },
-        order: exists ? store.order : [...store.order, action.threadId],
+        threads: { ...store.threads, [action.threadId]: reset },
+        order: current ? store.order : [...store.order, action.threadId],
       };
     }
 
     case "FORK_THREAD": {
       const source = store.threads[action.sourceThreadId];
-      if (!source) return store;
-      const forkedGarment = cloneGarmentPackage(source.garment, action.forkThreadId);
-      const forkedNodes = source.nodes
-        .filter((n) => n.kind !== "ready_seal")
-        .map((n) => ({ ...n }));
-      const forkedThread: WorkspaceThreadState = {
+      if (!source || store.threads[action.forkThreadId]) return store;
+      const forkedThread = createWorkspaceThreadState({
         threadId: action.forkThreadId,
         basePresetId: source.basePresetId,
         forkLetter: action.forkLetter,
-        garment: forkedGarment,
-        nodes: forkedNodes,
-        focusedNodeId: source.focusedNodeId === "ready_seal" ? "source_board" : source.focusedNodeId,
-        camera: { ...source.camera },
+        garment: { ...source.garment, humanApproved: false },
+        nodes: source.nodes.filter((node) => node.kind !== "ready_seal"),
+        camera: source.camera,
+        optionHints: source.optionHints,
         statusNotice: action.forkNotice,
-        activePreset: source.activePreset,
-        optionHints: { ...source.optionHints },
-        isEvaluatingHints: false,
-        initialPresetSignature: computeGarmentDetailSignature(forkedGarment),
-        hasEvaluatedOnce: source.hasEvaluatedOnce,
-        hasUnreadCompletion: false,
-        evalMachine: {
-          ...source.evalMachine,
-          phase: source.evalMachine.phase === "evaluating" ? "evaluated" : source.evalMachine.phase,
-          activeSeq: null,
-          gates: { ...source.evalMachine.gates },
-        },
-        // Detached image-generation machines so the forked direction can run concurrently
-        approvalMachine: createInitialVisualApprovalState(Boolean(forkedGarment.backImage)),
-        detailBatch: createInitialDetailBatchState(),
-        handoffMachine: createInitialHandoffPackState(),
-      };
+      });
       return {
         activeThreadId: forkedThread.threadId,
-        threads: {
-          ...store.threads,
-          [forkedThread.threadId]: forkedThread,
-        },
+        threads: { ...store.threads, [forkedThread.threadId]: forkedThread },
         order: [...store.order, forkedThread.threadId],
       };
     }
@@ -359,13 +377,9 @@ export function workspaceThreadsReducer(
 
     case "UPDATE_GARMENT":
       return patchThread(store, action.threadId, (thread) => {
-        const nextGarment =
-          typeof action.updater === "function"
-            ? action.updater(thread.garment)
-            : action.updater;
-        return nextGarment === thread.garment
-          ? thread
-          : { ...thread, garment: nextGarment };
+        if (action.expectedRevision !== undefined && action.expectedRevision !== thread.designRevision) return thread;
+        const nextGarment = typeof action.updater === "function" ? action.updater(thread.garment) : action.updater;
+        return updateGarment(thread, nextGarment);
       });
 
     case "UPDATE_NODES":
@@ -435,26 +449,36 @@ export function workspaceThreadsReducer(
       return patchThread(store, action.threadId, (thread) => {
         const nextEval = evaluationTransition(thread.evalMachine, action.action);
         if (nextEval === thread.evalMachine) return thread;
+        const intentPatch = action.action.type === "SUCCEED" ? action.action.response.intentPatch : null;
+        const updates = intentPatch && Object.keys(intentPatch).length
+          ? updateGarment(thread, { ...thread.garment, ...intentPatch })
+          : thread;
+        const gateStatusChanged = (thread.evalMachine.passedCount === TOTAL_GATES) !== (nextEval.passedCount === TOTAL_GATES);
         return {
-          ...thread,
+          ...updates,
+          handoffMachine: gateStatusChanged && updates === thread
+            ? handoffPackTransition(thread.handoffMachine, { type: "INVALIDATE" })
+            : updates.handoffMachine,
           evalMachine: nextEval,
-          hasEvaluatedOnce:
-            thread.hasEvaluatedOnce || nextEval.phase === "evaluated",
+          hasEvaluatedOnce: thread.hasEvaluatedOnce || nextEval.phase === "evaluated",
         };
       });
 
     case "DISPATCH_APPROVAL":
       return patchThread(store, action.threadId, (thread) => {
-        const nextApproval = visualApprovalTransition(
-          thread.approvalMachine,
-          action.action,
-        );
-        if (nextApproval === thread.approvalMachine) return thread;
-        const isBackground = thread.threadId !== store.activeThreadId;
-        const justFinished =
-          isBackground &&
-          action.action.type === "GENERATE_SUCCEED" &&
-          nextApproval.phase === "pending_review";
+        const signature = designSignature(thread);
+        const current = thread.approvalMachine;
+        let event = action.action;
+        if (event.type === "APPROVE" && current.artifact?.designSignature !== signature) return thread;
+        if (event.type === "LOAD_CANDIDATES" && event.candidates.some((art) => art.designSignature !== signature)) return thread;
+        if (event.type === "GENERATE_SUCCEED") {
+          const stamp = (art: ApprovalArtifact) => ({ ...art, designSignature: signature });
+          event = { ...event, artifact: stamp(event.artifact), candidates: event.candidates?.map(stamp) };
+        }
+        const nextApproval = visualApprovalTransition(current, event);
+        if (nextApproval === current) return thread;
+        const justFinished = thread.threadId !== store.activeThreadId &&
+          event.type === "GENERATE_SUCCEED" && nextApproval.phase === "pending_review";
         return {
           ...thread,
           approvalMachine: nextApproval,
@@ -464,14 +488,22 @@ export function workspaceThreadsReducer(
 
     case "DISPATCH_DETAIL_BATCH":
       return patchThread(store, action.threadId, (thread) => {
+        const signature = designSignature(thread);
         const prevBatch = thread.detailBatch;
-        const nextBatch = detailBatchTransition(prevBatch, action.action);
+        let event = action.action;
+        if (event.type === "START_SLOT_REGEN" && prevBatch.staleAfterEdit) return thread;
+        if (event.type === "FINALIZE_BATCH" && (
+          prevBatch.staleAfterEdit || thread.evalMachine.passedCount !== TOTAL_GATES ||
+          prevBatch.slots.some((slot) => slot.included && slot.status === "ready" && slot.artifact?.designSignature !== signature)
+        )) return thread;
+        if (event.type === "PLATE_SUCCEED") {
+          const stamp = (art: ApprovalArtifact) => ({ ...art, designSignature: signature });
+          event = { ...event, artifact: stamp(event.artifact), candidates: event.candidates?.map(stamp) };
+        }
+        const nextBatch = detailBatchTransition(prevBatch, event);
         if (nextBatch === prevBatch) return thread;
-        const isBackground = thread.threadId !== store.activeThreadId;
-        const justFinished =
-          isBackground &&
-          prevBatch.phase === "generating" &&
-          nextBatch.phase === "pending_review";
+        const justFinished = thread.threadId !== store.activeThreadId &&
+          prevBatch.phase === "generating" && nextBatch.phase === "pending_review";
         return {
           ...thread,
           detailBatch: nextBatch,

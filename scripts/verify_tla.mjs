@@ -56,11 +56,12 @@ function runTlcSpec(javaBin, tlaJar, specName) {
       javaBin,
       [
         "-XX:+UseParallelGC",
+        "-XX:ActiveProcessorCount=2",
         "-cp",
         tlaJar,
         "tlc2.TLC",
         "-workers",
-        "auto",
+        "2",
         "-cleanup",
         "-metadir",
         metaDir,

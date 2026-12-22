@@ -176,6 +176,8 @@ export function ImageApprovalNode({
   const isGenerating = isApprovalBusy(approvalState);
   const isBatchBusy = isDetailBatchBusy(detailBatch);
   const batchProgress = getDetailBatchProgress(detailBatch);
+  const canFinalizeBatch = passedCount === TOTAL_GATES && batchProgress.includedReady > 0 &&
+    !isBatchBusy && !detailBatch.staleAfterEdit;
   const [revisionNote, setRevisionNote] = useState(initialNote);
   useEffect(() => {
     setRevisionNote(initialNote);
@@ -1258,13 +1260,15 @@ export function ImageApprovalNode({
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={batchProgress.includedReady === 0 || isBatchBusy}
+                  disabled={!canFinalizeBatch}
                   onClick={onFinalizeBatch}
                   className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--pass)] px-5 py-2.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
                   <span>
-                    {batchProgress.includedReady > 0
+                    {passedCount < TOTAL_GATES
+                      ? t("batch.confirmGatesBeforeFinalize")
+                      : batchProgress.includedReady > 0
                       ? t("batch.btnFinalizeAll", {
                           count: batchProgress.includedReady,
                         })

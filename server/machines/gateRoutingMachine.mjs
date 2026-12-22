@@ -23,6 +23,14 @@ export const ROUTING_CONFIDENCE_THRESHOLD = 0.75;
 export const INTENT_PATCH_CONFIDENCE_THRESHOLD = 0.45;
 export const GATE_PASS_THRESHOLD = 0.72;
 
+export function isGatePassed(score) {
+  return typeof score === "number" && score >= GATE_PASS_THRESHOLD && score <= 1;
+}
+
+export function areAllGatesPassed(gates) {
+  return GATE_ORDER.every(({ key }) => isGatePassed(gates?.[key]));
+}
+
 export const GATE_ROUTING_PHASES = Object.freeze([
   "blank",
   "collecting_gates",
@@ -44,26 +52,19 @@ export function createInitialGateRoutingState() {
 
 export function evaluateGateRoutingTransition(
   _state,
-  { hasInput, gates, hasMessage, routedPreset, routedConfidence, nextElement },
+  { hasInput, gates, hasMessage, routedPreset, routedConfidence },
 ) {
   if (!hasInput) {
     return createInitialGateRoutingState();
   }
-  const passedGateCount = GATE_ORDER.filter(
-    ({ key }) => Number(gates?.[key] ?? 0) >= GATE_PASS_THRESHOLD,
-  ).length;
+  const failedGates = GATE_ORDER.filter(({ key }) => !isGatePassed(gates?.[key]));
+  const passedGateCount = GATE_ORDER.length - failedGates.length;
   const uncertainSplit = Boolean(
     hasMessage &&
       routedPreset &&
       Number(routedConfidence ?? 0) < ROUTING_CONFIDENCE_THRESHOLD,
   );
-  const resolvedNext =
-    passedGateCount === GATE_ORDER.length
-      ? "ready_seal"
-      : nextElement ||
-        GATE_ORDER.find(({ key }) => Number(gates?.[key] ?? 0) < GATE_PASS_THRESHOLD)
-          ?.card ||
-        "view_pair";
+  const resolvedNext = failedGates[0]?.card ?? "ready_seal";
 
   let phase = "collecting_gates";
   if (uncertainSplit) {
@@ -93,6 +94,9 @@ export function assertGateRoutingInvariants(state) {
     throw new Error(
       "GarmentGateRoutingMachine invariant violated: split_disambiguation requires hasMessage && uncertainSplit",
     );
+  }
+  if ((state.passedGateCount === GATE_ORDER.length) !== (state.nextElement === "ready_seal")) {
+    throw new Error("GarmentGateRoutingMachine invariant violated: ready_seal requires exactly 8 passing gates");
   }
   if (
     state.phase === "all_gates_ready" &&

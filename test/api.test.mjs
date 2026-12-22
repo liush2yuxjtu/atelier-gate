@@ -1,0 +1,265 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { inflateRawSync } from "node:zlib";
+import { call, clearLiveConfig, CONFIRMED_GARMENT, PASSING_GATES, PIXEL_PNG, PNG_URL } from "./fixtures.mjs";
+
+clearLiveConfig();
+const scratch = await mkdtemp(join(tmpdir(), "atelier-gate-api-"));
+process.env.ATELIER_GATE_DATA_DIR = scratch;
+after(() => rm(scratch, { recursive: true, force: true }));
+
+const { default: evaluate } = await import("../api/evaluate.mjs");
+const { default: exportHandoff } = await import("../api/export-handoff-pack.mjs");
+const { default: handoffAsset } = await import("../api/handoff-asset.mjs");
+const { default: mcp } = await import("../api/mcp.mjs");
+const { default: funnel } = await import("../api/telemetry/funnel.mjs");
+const { default: ingest } = await import("../api/telemetry/ingest.mjs");
+const { resolveLocalImageBuffer } = await import("../server/core.mjs");
+const { buildOfflineGalleryHtml } = await import("../server/handoff.mjs");
+
+const ping = { jsonrpc: "2.0", id: 7, method: "ping" };
+const base64Text = (value) => Buffer.from(value).toString("base64");
+const asJpeg = async (path) => "data:image/jpeg;base64," + (await readFile("public" + path)).toString("base64");
+
+test("image evidence accepts raster bytes with a matching MIME and rejects other sources", async () => {
+  assert.equal((await resolveLocalImageBuffer(PNG_URL)).ext, ".png");
+  assert.equal((await resolveLocalImageBuffer(CONFIRMED_GARMENT.frontImage)).mime, "image/jpeg");
+  assert.equal((await resolveLocalImageBuffer("/samples/04/front.jpg")).mime, "image/webp");
+  for (const rejected of [
+    "data:text/plain;base64," + base64Text("plain text"),
+    "data:image/svg+xml;base64," + base64Text('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+    "data:image/jpeg;base64," + PIXEL_PNG,
+    "data:image/png;base64," + base64Text("not a PNG"),
+    "data:image/png;base64,%%%%",
+    "data:image/png;base64,iVBORw0KGgo=",
+    "/samples/01/technical.svg",
+    "/samples/01/missing.png",
+  ]) assert.equal(await resolveLocalImageBuffer(rejected), null, rejected.slice(0, 55));
+});
+
+test("gallery drops unsupported image entries and protects HTML attributes", () => {
+  const html = buildOfflineGalleryHtml({
+    garment: { title: "<Fitting & review>" },
+    createdAt: 0,
+    locale: "en",
+    workerBriefMd: "<notes>",
+    imageEntries: [
+      { mime: "text/plain", buffer: Buffer.from("plain text"), label: "Unsupported file" },
+      { mime: "image/png", buffer: Buffer.from(PIXEL_PNG, "base64"), label: 'Front "detail" & lining' },
+    ],
+  });
+  assert.match(html, /<meta http-equiv="Content-Security-Policy"/);
+  assert.match(html, /&lt;Fitting &amp; review&gt;/);
+  assert.match(html, /alt="Front &quot;detail&quot; &amp; lining"/);
+  assert.match(html, /data:image\/png;base64,/);
+  assert.doesNotMatch(html, /Unsupported file|data:text\/plain/);
+});
+
+test("offline evaluator requires real distinct confirmed views and all eight gates", async () => {
+  const garment = { ...CONFIRMED_GARMENT, frontImage: "/samples/01/missing.jpg", backImage: "/samples/01/no-back.jpg" };
+  const missing = await call(evaluate, { body: { garment } });
+  assert.equal(missing.code, 200);
+  assert.equal(missing.body.gates.views, 0.02);
+  assert.equal(missing.body.visionAttachedCount, 0);
+  assert.equal(missing.body.nextElement, "view_pair");
+
+  const validBack = await asJpeg(CONFIRMED_GARMENT.backImage);
+  const duplicated = await call(evaluate, { body: { garment, frontImageDataUrl: PNG_URL, backImageDataUrl: PNG_URL } });
+  assert.equal(duplicated.body.visionAttachedCount, 1);
+  assert.equal(duplicated.body.nextElement, "view_pair");
+  assert.ok(duplicated.body.gates.views < 0.72);
+
+  const input = { garment, frontImageDataUrl: PNG_URL, backImageDataUrl: validBack };
+  const passed = await call(evaluate, { body: input });
+  assert.equal(passed.body.visionAttachedCount, 2);
+  assert.deepEqual(passed.body.gates, PASSING_GATES);
+  assert.equal(passed.body.nextElement, "ready_seal");
+  assert.equal(passed.body.gateRoutingPhase, "all_gates_ready");
+  const seven = await call(evaluate, { body: { ...input, garment: { ...garment, colorConfirmed: false } } });
+  assert.equal(seven.body.nextElement, "color_sampling");
+  assert.equal(seven.body.gateRoutingPhase, "collecting_gates");
+});
+
+test("model evaluator constrains enums and probabilities and derives sealing from evidence", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, request) => {
+    assert.equal(new URL(url).hostname, "ai-gateway.vercel.sh");
+    const body = JSON.parse(request.body);
+    const questions = body.questions.map(({ name }) => name);
+    if (questions.includes("intent_area")) {
+      return Response.json({ answers: [
+        { name: "intent_area", choice: "fabric", confidence: 0.95 },
+        { name: "fabric_value", choice: "unlisted-fabric", confidence: 0.97 },
+        { name: "closure_value", choice: "open_tie", confidence: 2 },
+        { name: "silhouette_value", choice: "draped", confidence: 0.99 },
+      ] });
+    }
+    const prompt = body.input[0].content[0].text;
+    assert.match(prompt, /"has_front_photo": true/);
+    assert.match(prompt, /"has_back_photo": true/);
+    return Response.json({ answers: [
+      ...Object.keys(PASSING_GATES).map((key) => ({ name: "gate_" + key, probability: key === "color" ? 1.3 : 0.95 })),
+      { name: "next_element", choice: "ready_seal", confidence: 0.99, probabilities: { ready_seal: 0.99, color_sampling: 0.1 } },
+      { name: "visual_hem_occluded", probability: "NaN" },
+      { name: "overall_ready", probability: 1 },
+    ] });
+  });
+  t.after(() => { delete process.env.AI_GATEWAY_API_KEY; });
+  process.env.AI_GATEWAY_API_KEY = "fixture-only";
+  const result = await call(evaluate, { body: { garment: CONFIRMED_GARMENT, message: "Try a draped silhouette", includeOptionHints: false } });
+  assert.equal(result.code, 200, JSON.stringify(result.body));
+  assert.deepEqual(result.body.intentPatch, { silhouette: "draped", silhouetteConfirmed: true });
+  assert.equal(result.body.gates.color, 0);
+  assert.equal(result.body.visualSignals.hemOccluded, 0);
+  assert.equal(result.body.nextElement, "color_sampling");
+  assert.ok(result.body.overallReady < 0.72);
+  assert.equal(result.body.nextElementProbs.ready_seal, undefined);
+});
+
+test("HTTP MCP denies unlisted browser origins before dispatching or answering preflights", async () => {
+  for (const method of ["POST", "OPTIONS"]) {
+    const result = await call(mcp, { method, body: ping, headers: { origin: "https://untrusted.invalid" } });
+    assert.equal(result.code, 403);
+    assert.equal(result.headers["access-control-allow-origin"], undefined);
+  }
+  const trusted = "https://atelier-gate.vercel.app";
+  const preflight = await call(mcp, { method: "OPTIONS", headers: { origin: trusted } });
+  assert.equal(preflight.code, 204);
+  assert.equal(preflight.headers["access-control-allow-origin"], trusted);
+  assert.equal(preflight.headers.vary, "Origin");
+  const loopback = "http://127.0.0.1:5178";
+  assert.equal((await call(mcp, { body: ping, headers: { origin: loopback } })).code, 403);
+  assert.equal((await call(mcp, { body: ping, headers: { origin: loopback }, context: { allowLoopback: true } })).code, 200);
+  const machine = await call(mcp, { body: ping });
+  assert.equal(machine.code, 200);
+  assert.equal(machine.headers["access-control-allow-origin"], undefined);
+  const config = JSON.parse(await readFile("vercel.json", "utf8"));
+  assert.deepEqual(config.rewrites.find(({ source }) => source === "/mcp"), { source: "/mcp", destination: "/api/mcp" });
+});
+
+test("HTTP MCP responds to scalar JSON with invalid request and keeps serving valid requests", async () => {
+  for (const frame of [true, 42, "plain", null, []]) {
+    const result = await call(mcp, { raw: JSON.stringify(frame) });
+    assert.equal(result.code, 400);
+    assert.equal(result.body.error.code, -32600);
+    assert.equal(result.body.id, null);
+  }
+  assert.equal((await call(mcp, { raw: "{" })).body.error.code, -32700);
+  assert.deepEqual((await call(mcp, { body: ping })).body, { jsonrpc: "2.0", id: 7, result: {} });
+});
+
+test("stdio MCP keeps the process alive after invalid frames", () => {
+  const messages = [true, 42, "plain", null, [], ping].map((item) => JSON.stringify(item)).join("\n") + "\n";
+  const result = spawnSync(process.execPath, ["mcp/server.mjs", "--isolated"], { input: messages, encoding: "utf8", timeout: 4_000 });
+  assert.equal(result.status, 0, result.stderr);
+  const replies = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(replies.length, 6);
+  assert.deepEqual(replies.slice(0, -1).map((reply) => reply.error.code), Array(5).fill(-32600));
+  assert.deepEqual(replies[5], { jsonrpc: "2.0", id: 7, result: {} });
+});
+
+test("MCP publishes the real approval image handler and surfaces its isolated provider status", async (t) => {
+  t.after(() => { delete process.env.ATELIER_GATE_ISOLATED; });
+  process.env.ATELIER_GATE_ISOLATED = "1";
+  const name = "atelier_gate_generate_approval_image";
+  const list = await call(mcp, { body: { ...ping, method: "tools/list" } });
+  assert.ok(list.body.result.tools.some((tool) => tool.name === name));
+  const render = await call(mcp, { body: {
+    ...ping, method: "tools/call", params: { name, arguments: { garment: CONFIRMED_GARMENT, locale: "en" } },
+  } });
+  assert.equal(render.code, 200);
+  assert.equal(render.body.result.isError, true);
+  assert.match(render.body.result.content[0].text, /credential unavailable/);
+});
+
+test("telemetry funnel requires a bearer token and never grants browser CORS", async (t) => {
+  t.after(() => { delete process.env.TELEMETRY_ADMIN_TOKEN; });
+  process.env.TELEMETRY_ADMIN_TOKEN = "offline-funnel-token";
+  const requests = [
+    { "x-atelier-dev": "1", origin: "https://untrusted.invalid" },
+    { authorization: "Bearer wrong-token" },
+    { cookie: "ag_dev=1", "user-agent": "curl/8.7.1", "x-forwarded-host": "localhost" },
+    { host: undefined, authorization: "Bearer offline-funnel-token" },
+  ];
+  for (const headers of requests) {
+    const result = await call(funnel, { method: "GET", headers });
+    assert.equal(result.code, 404);
+    assert.equal(result.headers["access-control-allow-origin"], undefined);
+  }
+  const authorized = await call(funnel, {
+    method: "GET", headers: { authorization: "Bearer offline-funnel-token", origin: "https://untrusted.invalid" },
+  });
+  assert.equal(authorized.code, 200);
+  assert.equal(authorized.headers["access-control-allow-origin"], undefined);
+  assert.equal(authorized.body.meta.storageMode, "unconfigured");
+  delete process.env.TELEMETRY_ADMIN_TOKEN;
+  assert.equal((await call(funnel, { method: "GET", headers: { authorization: "Bearer offline-funnel-token" } })).code, 404);
+});
+
+test("telemetry enforces its byte limit for pre-parsed request bodies", async () => {
+  const input = { events: [{ page: "界".repeat(24_000) }] };
+  assert.equal((await call(ingest, { body: input })).code, 413);
+  assert.equal((await call(ingest, { raw: JSON.stringify(input) })).code, 413);
+});
+
+function zipFiles(archive) {
+  const files = new Map();
+  let offset = 0;
+  while (archive.readUInt32LE(offset) === 0x04034b50) {
+    const method = archive.readUInt16LE(offset + 8);
+    const length = archive.readUInt32LE(offset + 18);
+    const nameEnd = offset + 30 + archive.readUInt16LE(offset + 26);
+    const name = archive.toString("utf8", offset + 30, nameEnd);
+    const start = nameEnd + archive.readUInt16LE(offset + 28);
+    offset = start + length;
+    const bytes = archive.subarray(start, offset);
+    files.set(name, method === 8 ? inflateRawSync(bytes) : bytes);
+  }
+  assert.equal(archive.readUInt32LE(offset), 0x02014b50);
+  return files;
+}
+
+test("final handoff rejects missing gates and duplicate views while explicit drafts remain available", async () => {
+  const garment = { ...CONFIRMED_GARMENT, humanApproved: true };
+  assert.equal((await call(exportHandoff, { body: { garment } })).code, 409);
+  const evaluation = { gates: PASSING_GATES };
+  assert.equal((await call(exportHandoff, { body: { garment: { ...garment, backImage: garment.frontImage }, evaluation } })).code, 409);
+  const draft = await call(exportHandoff, { body: { garment, mode: "draft", locale: "en" } });
+  assert.equal(draft.code, 200);
+  assert.equal(draft.body.mode, "draft");
+  assert.match(draft.body.galleryHtml, /Reference Pack/);
+});
+
+test("concurrent final archives remain distinct and contain only approved candidate plates", async (t) => {
+  t.mock.method(Date, "now", () => 1_735_000_000_000);
+  const approvalGallery = [
+    { presetId: "collar_shoulder_zoom", status: "approved", imageUrl: PNG_URL, storyCode: "APPROVED", optionTitleEn: "Selected plate" },
+    { presetId: "collar_shoulder_zoom", status: "pending", imageUrl: "/samples/04/front.jpg", storyCode: "WAITING", optionTitleEn: "Pending plate" },
+    { presetId: "uncut", status: "rejected", imageUrl: "/samples/04/back.jpg", storyCode: "REJECTED", optionTitleEn: "Rejected plate" },
+  ];
+  const exportWithTitle = (title) => call(exportHandoff, { body: {
+    garment: { ...CONFIRMED_GARMENT, title, humanApproved: true, technicalSvg: "/samples/01/technical.svg", approvalGallery },
+    evaluation: { gates: PASSING_GATES }, locale: "en",
+  } });
+  const [first, second] = await Promise.all([exportWithTitle("Collar A"), exportWithTitle("Collar B")]);
+  assert.equal(first.code, 200, JSON.stringify(first.body).slice(0, 600));
+  assert.equal(second.code, 200);
+  assert.notEqual(first.body.packId, second.body.packId);
+  for (const [receipt, title] of [[first.body, "Collar A"], [second.body, "Collar B"]]) {
+    const served = await call(handoffAsset, { method: "GET", query: { packId: receipt.packId } });
+    assert.equal(served.code, 200);
+    assert.equal(served.headers["x-content-type-options"], "nosniff");
+    assert.match(served.headers["content-security-policy"], /default-src 'none'.*sandbox/);
+    assert.ok(served.body.toString().includes(title));
+    const paths = zipFiles(await readFile(join(scratch, "atelier-handoffs", receipt.packId, "handoff.zip")));
+    assert.deepEqual([...paths.keys()].sort(), [
+      "WORKER_BRIEF.md", "gallery.html", "images/01_reference_front.jpg", "images/02_reference_back.jpg",
+      "images/03_technical_flat.svg", "images/zoom_01_APPROVED.png",
+    ]);
+    assert.ok(paths.get("WORKER_BRIEF.md").toString().includes(title));
+    assert.doesNotMatch(paths.get("gallery.html").toString(), /Candidate Preview|Pending plate|Rejected plate|href="data:image\/svg/);
+  }
+});

@@ -1,35 +1,26 @@
-import { setCors } from "../../server/core.mjs";
-import {
-  isDeveloperUserAgent,
-  isLocalHost,
-  queryFunnelDashboard,
-} from "../../server/telemetry.mjs";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { queryFunnelDashboard } from "../../server/telemetry.mjs";
 
-function isDeveloperFunnelRequest(req) {
-  const headers = req?.headers ?? {};
-  const hosts = [headers["x-forwarded-host"], headers.host].filter(Boolean);
-  if (!hosts.length) return true;
-  const devHeader = String(headers["x-atelier-dev"] ?? "").trim().toLowerCase();
-  if (devHeader === "1" || devHeader === "true") return true;
-  if (typeof headers.cookie === "string" && /(?:^|;\s*)ag_dev=1(?:;|$)/.test(headers.cookie)) {
-    return true;
-  }
-  if (hosts.some((host) => isLocalHost(host))) return true;
-  const ua = typeof headers["user-agent"] === "string" ? headers["user-agent"] : "";
-  return isDeveloperUserAgent(ua);
+function isAuthorized(req) {
+  const expected = process.env.TELEMETRY_ADMIN_TOKEN?.trim();
+  const { host, authorization } = req.headers ?? {};
+  if (!expected || typeof host !== "string" || !host.trim() || typeof authorization !== "string") return false;
+  const provided = /^Bearer ([^\s]+)$/i.exec(authorization)?.[1];
+  if (!provided) return false;
+  const digest = (token) => createHash("sha256").update(token).digest();
+  return timingSafeEqual(digest(provided), digest(expected));
 }
 
 export default async function handler(req, res) {
-  setCors(res);
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (!isAuthorized(req)) {
+    return res.status(404).json({ error: "Not found" });
+  }
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET, OPTIONS");
     return res.status(405).json({ error: "Method not allowed" });
-  }
-  if (!isDeveloperFunnelRequest(req)) {
-    return res.status(404).json({ error: "Not found" });
   }
   try {
     const { searchParams } = new URL(req.url ?? "/", "http://localhost");

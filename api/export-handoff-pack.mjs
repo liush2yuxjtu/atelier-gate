@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   APPROVAL_PRESETS,
@@ -8,6 +9,8 @@ import {
   resolveRequestLocale,
   setCors,
 } from "../server/core.mjs";
+import { readBundledTechnicalFlat, resolveReferenceImages } from "../server/images.mjs";
+import { areAllGatesPassed } from "../server/machines/gateRoutingMachine.mjs";
 import {
   buildOfflineGalleryHtml,
   buildWorkerBriefMarkdown,
@@ -43,9 +46,27 @@ export default async function handler(req, res) {
     const body = await readJsonBody(req);
     const locale = resolveRequestLocale(req, body, "zh-CN");
     const isEn = locale === "en";
-    const garment = body.garment || {};
+    if (!body?.garment || typeof body.garment !== "object" || Array.isArray(body.garment)) {
+      return reply(400, { error: "Expected a garment object" });
+    }
+    if (body.mode !== undefined && body.mode !== "draft" && body.mode !== "final") {
+      return reply(400, { error: "Unknown handoff mode" });
+    }
+    const draft = body.mode === "draft";
+    const garment = { ...body.garment, humanApproved: !draft && body.garment.humanApproved === true };
     projectId = garment.id;
     const evaluation = body.evaluation || null;
+    if (!draft && (!garment.humanApproved || !areAllGatesPassed(evaluation?.gates))) {
+      return reply(409, {
+        error: isEn ? "Final handoff requires designer approval and all eight gates." : "定稿交付需要设计师确认并通过全部八道门。",
+      });
+    }
+    const { front, back } = await resolveReferenceImages(body, garment);
+    if (!draft && (!front || !back || garment.viewsConfirmed !== true)) {
+      return reply(409, {
+        error: isEn ? "Final handoff requires two distinct confirmed reference views." : "定稿交付需要两张不同的已确认正背参考图。",
+      });
+    }
     const createdAt = Date.now();
     const safeSlug =
       String(garment.id || "garment")
@@ -55,8 +76,7 @@ export default async function handler(req, res) {
     const imageEntries = [];
     const seenHashes = new Set();
 
-    const pushImage = async (source, role, label, baseFilename, specRole = "reference") => {
-      const resolved = await resolveLocalImageBuffer(source);
+    const pushImage = (resolved, role, label, baseFilename, specRole = "reference") => {
       if (!resolved) return false;
       const hash = sha256Hex(resolved.buffer);
       if (seenHashes.has(hash)) return false;
@@ -68,6 +88,7 @@ export default async function handler(req, res) {
         specRole,
         label,
         mime: resolved.mime,
+        trustedTechnicalFlat: resolved.trustedTechnicalFlat,
         bytes: resolved.buffer.length,
         sha256: hash,
         buffer: resolved.buffer,
@@ -75,23 +96,24 @@ export default async function handler(req, res) {
       return true;
     };
 
-    await pushImage(
-      body.frontImageDataUrl || garment.frontImage,
+    pushImage(
+      front,
       "front_reference",
-      isEn ? "Front Reference (Customer-Verified)" : "正面设计图（客户已验证）",
+      isEn ? "Front Reference" : "正面设计图",
       "01_reference_front",
       "reference",
     );
-    await pushImage(
-      body.backImageDataUrl || garment.backImage,
+    pushImage(
+      back,
       "back_reference",
-      isEn ? "Back Reference (Customer-Verified)" : "背面设计图（客户已验证）",
+      isEn ? "Back Reference" : "背面设计图",
       "02_reference_back",
       "reference",
     );
     if (body.dxfImageDataUrl || garment.technicalSvg) {
-      await pushImage(
-        body.dxfImageDataUrl || garment.technicalSvg,
+      const technicalFlat = await resolveLocalImageBuffer(body.dxfImageDataUrl || garment.technicalSvg);
+      pushImage(
+        technicalFlat ?? await readBundledTechnicalFlat(garment.technicalSvg),
         "technical_flat",
         body.dxfImageDataUrl
           ? isEn
@@ -109,20 +131,10 @@ export default async function handler(req, res) {
     const rawGallery = Array.isArray(garment.approvalGallery)
       ? garment.approvalGallery
       : [];
-    for (const art of rawGallery) {
-      if (!art?.imageUrl || art.status === "rejected") continue;
-      const key = art.presetId || art.storyCode || art.id || `idx-${galleryByPreset.size}`;
-      galleryByPreset.set(key, art);
-    }
-    if (
-      garment.approvalArtifact?.imageUrl &&
-      garment.approvalArtifact.status !== "rejected"
-    ) {
-      const art = garment.approvalArtifact;
-      const key = art.presetId || art.storyCode || art.id || "latest";
-      if (art.status === "approved" || !galleryByPreset.has(key)) {
-        galleryByPreset.set(key, art);
-      }
+    for (const art of [...rawGallery, garment.approvalArtifact]) {
+      if (!art?.imageUrl || (art.status !== "approved" && !(draft && art.status === "pending"))) continue;
+      const key = art.presetId || art.storyCode || art.id || "image-" + galleryByPreset.size;
+      if (art.status === "approved" || !galleryByPreset.has(key)) galleryByPreset.set(key, art);
     }
     const galleryList = Array.from(galleryByPreset.values());
 
@@ -130,9 +142,9 @@ export default async function handler(req, res) {
     let angleIdx = 1;
     for (const art of galleryList) {
       if (!art?.imageUrl) continue;
-      const presetMeta = art.presetId ? APPROVAL_PRESETS[art.presetId] : null;
+      const presetMeta = Object.hasOwn(APPROVAL_PRESETS, art.presetId) ? APPROVAL_PRESETS[art.presetId] : null;
       const specRole =
-        art.specRole ||
+        (["zoom_in", "different_angle"].includes(art.specRole) ? art.specRole : null) ||
         presetMeta?.specRole ||
         (art.group === "part_macro" ? "zoom_in" : "different_angle");
       const tag = String(art.storyCode || "SPEC").replace(/[^a-zA-Z0-9_-]/g, "");
@@ -160,8 +172,8 @@ export default async function handler(req, res) {
         specRole === "zoom_in"
           ? `zoom_${String(zoomIdx).padStart(2, "0")}_${tag}${variantSuffix}`
           : `angle_${String(angleIdx).padStart(2, "0")}_${tag}${variantSuffix}`;
-      const added = await pushImage(
-        art.imageUrl,
+      const added = pushImage(
+        await resolveLocalImageBuffer(art.imageUrl),
         specRole === "zoom_in" ? "spec_zoom_in" : "spec_different_angle",
         `${rolePrefix} · ${optionTitle} (${statusTag})`,
         baseFilename,
@@ -186,12 +198,7 @@ export default async function handler(req, res) {
       (img) => img.specRole === "different_angle",
     ).length;
 
-    const packHash = sha256Hex(
-      Buffer.from(
-        `${safeSlug}-${createdAt}-${imageEntries.map((i) => i.sha256).join(",")}`,
-      ),
-    ).slice(0, 8);
-    const packId = `${safeSlug}-${createdAt}-${packHash}`;
+    const packId = [safeSlug, createdAt, randomUUID()].join("-");
 
     const workerBriefMd = buildWorkerBriefMarkdown({
       packId,
@@ -231,18 +238,18 @@ export default async function handler(req, res) {
     ];
     const zipBuffer = buildZipBuffer(zipEntries);
 
-    const packDir = join(TMP_HANDOFFS_DIR, packId);
-    await mkdir(packDir, { recursive: true });
-    const [persisted] = await Promise.all([
-      saveHandoffPackToStore({
-        packId,
-        zipBuffer,
-        galleryHtml: liveGalleryHtml,
-      }),
-      writeFile(join(packDir, "handoff.zip"), zipBuffer),
-      writeFile(join(packDir, "gallery.html"), liveGalleryHtml, "utf8"),
-      writeFile(join(packDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8"),
-    ]);
+    await mkdir(TMP_HANDOFFS_DIR, { recursive: true });
+    const pendingDir = await mkdtemp(join(TMP_HANDOFFS_DIR, ".pending-"));
+    try {
+      await writeFile(join(pendingDir, "handoff.zip"), zipBuffer);
+      await writeFile(join(pendingDir, "gallery.html"), liveGalleryHtml, "utf8");
+      await writeFile(join(pendingDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8");
+      await rename(pendingDir, join(TMP_HANDOFFS_DIR, packId));
+    } catch (error) {
+      await rm(pendingDir, { recursive: true, force: true });
+      throw error;
+    }
+    const persisted = await saveHandoffPackToStore({ packId, zipBuffer, galleryHtml: liveGalleryHtml });
 
     const inlineCapBytes = persisted ? 2_200_000 : 3_500_000;
     const includeInline = zipBuffer.length + zipGalleryHtml.length <= inlineCapBytes;
@@ -252,6 +259,7 @@ export default async function handler(req, res) {
       locale,
       garmentTitle: garment.title || "Untitled Garment",
       handoffFormat: "design_spec_image_set",
+      mode: draft ? "draft" : "final",
       imageCount: imageEntries.length,
       zoomInCount,
       differentAngleCount,
@@ -261,7 +269,7 @@ export default async function handler(req, res) {
       zipBase64: includeInline ? zipBuffer.toString("base64") : undefined,
       galleryHtml: includeInline ? zipGalleryHtml : undefined,
       persisted,
-      files: imageEntries.map(({ buffer: _b, mime: _m, ...rest }) => rest),
+      files: imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest),
       createdAt,
     });
   } catch (error) {

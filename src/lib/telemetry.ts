@@ -5,6 +5,7 @@ import {
   trackTelemetry,
 } from "../../site/telemetry.js";
 import type { ApprovalPresetId, ElementKind, GateKey } from "./types";
+import { workspacePresetId } from "../../site/preset-ids.js";
 
 type CardContext = {
   cardKind?: Exclude<ElementKind, "source_board">;
@@ -45,6 +46,6 @@ export function trackWorkspace<T extends keyof WorkspaceEvents>(
     : [properties: WorkspaceEvents[T], card?: CardContext]
 ) {
   const [properties, card] = details;
-  const presetId = projectId.startsWith("custom-") ? "custom" : projectId;
+  const presetId = workspacePresetId(projectId) ?? undefined;
   trackTelemetry(event, { presetId, projectId, ...card }, properties);
 }

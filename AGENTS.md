@@ -3,10 +3,11 @@
 ## Production Target
 - Vercel project: `atelier-gate` (`https://atelier-gate.vercel.app`).
 - Unified build: `pnpm build` runs `tsc -b && vite build && node scripts/assemble-site.mjs` to assemble marketing pages, `/app`, and `/samples` into `dist/` (do not expose `/funnel` on the public frontend).
+- Local development: `npm run dev -- --isolated` starts the API on an available loopback port and points Vite at that port. Set `ATELIER_GATE_API_PORT` when you need a fixed API port.
 
 ## Security Rules
 - Never read, print, grep, or commit `.env.local` or any secret/credential values.
-- Reference environment variables by name only (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `AI_GATEWAY_API_KEY`, `PI_CODEX_OAUTH_JSON`).
+- Reference environment variables by name only (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `AI_GATEWAY_API_KEY`, `PI_CODEX_OAUTH_JSON`, `TELEMETRY_ADMIN_TOKEN`).
 
 ## Telemetry Filtering & Developer Identity Claim
 Follow these rules whenever visiting, testing, or auditing traffic for `atelier-gate`:
@@ -23,7 +24,7 @@ Follow these rules whenever visiting, testing, or auditing traffic for `atelier-
    - Both client (`site/telemetry.js`) and server (`server/telemetry.mjs`, `api/telemetry/ingest.mjs`) suppress telemetry from Vercel preview hosts (`*.vercel.app` other than `atelier-gate.vercel.app` or `VERCEL_ENV=preview`) and automated/headless browsers (`HeadlessChrome`, `navigator.webdriver`, `vercel-favicon`, known crawlers).
    - Server ingest returns HTTP `200` with `accepted: 0`, `filterReason`, and response header `X-Atelier-Traffic: filtered` without writing to Supabase.
 5. **Checking Traffic & Funnel Metrics**:
-   - **Developer-Only Funnel API**: `/funnel` is intentionally removed from the public frontend. Query `GET /api/telemetry/funnel?range=7d&traffic=external` with `-H "X-Atelier-Dev: 1"` or `Cookie: ag_dev=1` (public browsers without a developer claim receive HTTP `404`; default `traffic=external`; also supports `developer` and `all`). Inspect `meta.trafficCounts` for external vs developer session and event totals. Any `visitor_id` with a developer-claimed event propagates `developer` across all sessions for that visitor in the query window.
+   - **Developer-Only Funnel API**: `/funnel` is intentionally removed from the public frontend. Query `GET /api/telemetry/funnel?range=7d&traffic=external` with `Authorization: Bearer` using `TELEMETRY_ADMIN_TOKEN`. Add `X-Atelier-Dev: 1` to tag verification traffic. Unauthenticated requests receive HTTP `404`. The default is `traffic=external`. The endpoint also accepts `developer` and `all`. Inspect `meta.trafficCounts` for external vs developer session and event totals. Any `visitor_id` with a developer-claimed event propagates `developer` across all sessions for that visitor in the query window.
    - **Vercel Edge Metrics (`vercel metrics`)**: Scope external traffic reports to `requestHostname == "atelier-gate.vercel.app"` and exclude Vercel build crawlers (`HeadlessChrome/*`, `vercel-favicon/1.0`) plus developer tools (`T3CodeBeta*`, `curl/*`, `Python-urllib/*`, `node`) and local developer proxy egress IPs.
 
 ## Telemetry Verification

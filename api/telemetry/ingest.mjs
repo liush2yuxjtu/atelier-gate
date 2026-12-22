@@ -5,7 +5,10 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 async function readPayload(req) {
   if (Number(req.headers?.["content-length"]) > MAX_BODY_BYTES) throw new RangeError();
-  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body;
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
+    if (Buffer.byteLength(JSON.stringify(req.body), "utf8") > MAX_BODY_BYTES) throw new RangeError();
+    return req.body;
+  }
   if (typeof req.body === "string" || Buffer.isBuffer(req.body)) {
     if (Buffer.byteLength(req.body) > MAX_BODY_BYTES) throw new RangeError();
     return JSON.parse(req.body.toString());

@@ -31,6 +31,8 @@ for (const envKey of [
 
 // Ensure handlers resolving public/samples relative to cwd find deploy/app/public/samples.
 process.chdir(APP_ROOT);
+process.env.ATELIER_GATE_ISOLATED = "1";
+process.env.TELEMETRY_ADMIN_TOKEN = "loopback-verifier-fixture";
 
 const { default: healthHandler } = await import(join(APP_ROOT, "api/health.mjs"));
 const { default: evaluateHandler } = await import(join(APP_ROOT, "api/evaluate.mjs"));
@@ -265,6 +267,7 @@ try {
     headers: { "Content-Type": "application/json", "X-Atelier-Dev": "1" },
     body: {
       locale: "zh-CN",
+      mode: "draft",
       garment: {
         id: "verify-sample-04",
         title: "Verify Sample 04",
@@ -296,6 +299,8 @@ try {
   check(
     "api_handoff_gallery_200",
     galleryRes.status === 200 &&
+      galleryRes.headers["content-security-policy"]?.includes("sandbox allow-scripts") &&
+      galleryRes.headers["x-content-type-options"] === "nosniff" &&
       String(galleryRes.headers["content-type"] || "").includes("text/html") &&
       galleryRes.text.includes("<!doctype html"),
     `status=${galleryRes.status} bytes=${galleryRes.raw.length}`,
@@ -432,7 +437,8 @@ try {
   );
 
   // 6. GET /api/telemetry/funnel developer-only gate
-  const funnelPost = await sendHttp({ port, method: "POST", path: "/api/telemetry/funnel" });
+  const tokenHeaders = { Authorization: "Bearer loopback-verifier-fixture", "X-Atelier-Dev": "1" };
+  const funnelPost = await sendHttp({ port, method: "POST", path: "/api/telemetry/funnel", headers: tokenHeaders });
   check("probe_funnel_post_405", funnelPost.status === 405, `status=${funnelPost.status}`);
 
   const funnelPublic = await sendHttp({
@@ -458,14 +464,15 @@ try {
     headers: {
       Host: "atelier-gate.vercel.app",
       "X-Forwarded-Host": "atelier-gate.vercel.app",
-      "X-Atelier-Dev": "1",
+      ...tokenHeaders,
       "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0.0.0 Safari/537.36",
     },
   });
-  // Without Supabase creds in offline mode, passing the dev gate returns 200 with storageMode=unconfigured.
+  // Without Supabase creds in offline mode, an authenticated request returns 200 with storageMode=unconfigured.
   check(
-    "probe_funnel_dev_gate_passes",
+    "probe_funnel_bearer_passes",
     funnelDev.status === 200 &&
+      funnelDev.headers["access-control-allow-origin"] === undefined &&
       funnelDev.json?.meta?.storageMode === "unconfigured" &&
       funnelDev.json?.meta?.supabaseConnected === false,
     `status=${funnelDev.status} storageMode=${funnelDev.json?.meta?.storageMode} supabaseConnected=${funnelDev.json?.meta?.supabaseConnected}`,

@@ -557,6 +557,12 @@ try {
   const funnelIndexRes = await sendHttp({ port, path: "/funnel/index.html" });
   check("probe_public_funnel_index_404", funnelIndexRes.status === 404, `status=${funnelIndexRes.status}`);
 
+  const privateSkill = await sendHttp({ port, path: "/.agents/skills/verify/SKILL.md" });
+  check("probe_internal_skill_not_served", privateSkill.status === 404);
+
+  const presetCatalog = await sendHttp({ port, path: "/preset-ids.js" });
+  check("route_preset_catalog_200", presetCatalog.status === 200 && presetCatalog.text.includes("clo-myz0571"));
+
   const traversalRes = await sendHttp({ port, path: "/../package.json" });
   check(
     "probe_path_traversal_blocked",

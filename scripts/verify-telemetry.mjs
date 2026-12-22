@@ -57,6 +57,10 @@ async function call(handler, request) {
   return res;
 }
 
+process.env.TELEMETRY_ADMIN_TOKEN = "telemetry-verifier-fixture";
+const FUNNEL_HEADERS = { host: "atelier-gate.vercel.app", authorization: "Bearer telemetry-verifier-fixture" };
+const getFunnel = (request = {}) => call(funnel, { method: "GET", headers: FUNNEL_HEADERS, ...request });
+
 const POST = { method: "POST", headers: { "content-type": "application/json" } };
 
 test("migration SQL and bootstrap SQL match byte for byte", async () => {
@@ -210,18 +214,17 @@ test("funnel metrics preserve attribution, stable counts, timestamps and finite 
 
 test("handlers validate methods, body size, content types, and an unconfigured environment", async () => {
   assert.equal(isTelemetryConfigured(), false);
-  for (const handler of [ingest, funnel]) {
-    const cors = await call(handler, { method: "OPTIONS" });
-    assert.equal(cors.statusCode, 204);
-    assert.match(cors.headers["access-control-allow-headers"], /X-Atelier-Session-Id, X-Atelier-Visitor-Id/);
-    assert.equal((await call(handler, { method: "PUT" })).statusCode, 405);
-  }
+  const cors = await call(ingest, { method: "OPTIONS" });
+  assert.equal(cors.statusCode, 204);
+  assert.match(cors.headers["access-control-allow-headers"], /X-Atelier-Session-Id, X-Atelier-Visitor-Id/);
+  assert.equal((await call(ingest, { method: "PUT" })).statusCode, 405);
+  assert.equal((await getFunnel({ method: "PUT" })).statusCode, 405);
   assert.equal((await call(ingest, { ...POST, body: "{" })).statusCode, 400);
   assert.equal((await call(ingest, { ...POST, body: { events: [] } })).statusCode, 400);
   assert.equal((await call(ingest, { ...POST, body: " ".repeat(65_537) })).statusCode, 413);
   assert.equal((await call(ingest, { ...POST, headers: { "content-type": "application/xml" } })).statusCode, 415);
   assert.equal((await call(ingest, { ...POST, body: [entry(1, "site_page_view", 0)] })).statusCode, 503);
-  const res = await call(funnel, { method: "GET", url: "/api/telemetry/funnel?range=all&preset=ivory-corset" });
+  const res = await getFunnel({ url: "/api/telemetry/funnel?range=all&preset=ivory-corset" });
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["cache-control"], "no-store");
   assert.equal(res.headers["x-robots-tag"], "noindex, nofollow");
@@ -257,7 +260,7 @@ test("handlers validate methods, body size, content types, and an unconfigured e
     { host: "127.0.0.1:3178", "user-agent": "Mozilla/5.0 Chrome/152.0.0.0" },
   ]) {
     const devAllowed = await call(funnel, { method: "GET", url: "/api/telemetry/funnel?range=7d", headers });
-    assert.equal(devAllowed.statusCode, 200);
+    assert.equal(devAllowed.statusCode, 404);
   }
   assert.equal(await recordServerTelemetry({ eventName: "eval_completed" }), false);
 });
@@ -288,7 +291,7 @@ test("REST ingest accepts JSON and beacon streams and the dashboard reads every 
   t.mock.method(globalThis, "fetch", async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     assert.equal(url.origin, "https://telemetry-fixture.invalid");
-    if (mode === "outage") return fakeJson({ code: "PGRST000", message: "fixture failure" }, 503);
+    if (mode === "outage") return fakeJson({ code: "42501", message: "fixture storage rejection" }, 403);
     if (mode === "timeout") {
       await new Promise((_, reject) => {
         init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
@@ -331,7 +334,7 @@ test("REST ingest accepts JSON and beacon streams and the dashboard reads every 
     presetId: "draped-maxi", properties: { gates },
   }), true);
 
-  const stats = await call(funnel, { method: "GET", query: { range: "7d", preset: "draped-maxi" } });
+  const stats = await getFunnel({ query: { range: "7d", preset: "draped-maxi" } });
   assert.equal(stats.statusCode, 200);
   assert.equal(stats.data.meta.storageMode, "supabase-rest");
   assert.equal(stats.data.meta.totalEvents, 52);
@@ -346,7 +349,7 @@ test("REST ingest accepts JSON and beacon streams and the dashboard reads every 
   }, { timeoutMs: 20 }), false);
 
   mode = "outage";
-  assert.equal((await call(funnel, { method: "GET" })).statusCode, 503);
+  assert.equal((await getFunnel()).statusCode, 503);
   assert.equal((await call(ingest, { ...POST, body: packet })).statusCode, 503);
 });
 
@@ -518,11 +521,11 @@ test("developer identity claims tag sessions and filter funnel metrics cleanly",
   assert.equal(stored.length, 2);
   assert.equal(stored[1].traffic_class, "developer");
 
-  const extFunnel = await call(funnel, { method: "GET", query: { range: "7d" } });
+  const extFunnel = await getFunnel({ query: { range: "7d" } });
   assert.equal(extFunnel.data.kpis.uniqueSessions, 0);
   assert.equal(extFunnel.data.meta.trafficCounts.developerSessions, 1);
 
-  const devFunnel = await call(funnel, { method: "GET", query: { range: "7d", traffic: "developer" } });
+  const devFunnel = await getFunnel({ query: { range: "7d", traffic: "developer" } });
   assert.equal(devFunnel.data.kpis.uniqueSessions, 1);
   assert.equal(devFunnel.data.kpis.allGatesSessions, 1);
 });
@@ -619,9 +622,9 @@ test("workspace early S1 telemetry flushes app_session_start immediately once wi
     hostname: "atelier-gate.vercel.app",
     origin: "https://atelier-gate.vercel.app",
     protocol: "https:",
-    href: "https://atelier-gate.vercel.app/app?preset=clo-sya0942",
+    href: "https://atelier-gate.vercel.app/app?preset=clo-myz0571",
     pathname: "/app",
-    search: "?preset=clo-sya0942",
+    search: "?preset=clo-myz0571",
   };
   globalThis.innerWidth = 1440;
   globalThis.innerHeight = 900;
@@ -639,7 +642,7 @@ test("workspace early S1 telemetry flushes app_session_start immediately once wi
     assert.equal(flushed.length, 1);
     assert.equal(flushed[0].url, "/api/telemetry/ingest");
     assert.equal(flushed[0].body.events[0].eventName, "app_session_start");
-    assert.equal(flushed[0].body.events[0].presetId, "clo-sya0942");
+    assert.equal(flushed[0].body.events[0].presetId, "clo-myz0571");
     assert.equal(flushed[0].body.events[0].pagePath, "/app");
   } finally {
     delete globalThis.window;

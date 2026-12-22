@@ -1,3 +1,4 @@
+import { GATE_ORDER, isGatePassed } from "../../../server/machines/gateRoutingMachine.mjs";
 import type {
   ElementKind,
   EvaluationResponse,
@@ -95,7 +96,7 @@ export const EVALUATION_TRANSITIONS: Record<
 
 export function countPassedGates(gates: GateProbabilities): number {
   return (Object.keys(EMPTY_GATES) as GateKey[]).filter(
-    (k) => (gates[k] ?? 0) >= GATE_PASS_THRESHOLD,
+    (k) => isGatePassed(gates[k]),
   ).length;
 }
 
@@ -106,6 +107,9 @@ export function resolveEvaluationTarget(
   routingOutcome: EvaluationRoutingOutcome;
   targetElement: Exclude<ElementKind, "source_board">;
 } {
+  const nextElement = response.nextElement === "ready_seal" && countPassedGates(response.gates) !== TOTAL_GATES
+    ? (GATE_ORDER.find(({ key }) => !isGatePassed(response.gates[key as GateKey]))?.card as FixedPresetKind ?? "view_pair")
+    : response.nextElement;
   if (
     hadMessage &&
     response.routedPreset &&
@@ -120,10 +124,10 @@ export function resolveEvaluationTarget(
   if (hadMessage && response.uncertainSplit) {
     return {
       routingOutcome: "split_disambiguation",
-      targetElement: response.nextElement,
+      targetElement: nextElement,
     };
   }
-  if (response.nextElement === "ready_seal") {
+  if (nextElement === "ready_seal") {
     return {
       routingOutcome: "ready_seal",
       targetElement: "ready_seal",
@@ -131,7 +135,7 @@ export function resolveEvaluationTarget(
   }
   return {
     routingOutcome: "next_gate",
-    targetElement: response.nextElement,
+    targetElement: nextElement,
   };
 }
 

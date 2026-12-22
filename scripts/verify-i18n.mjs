@@ -241,9 +241,9 @@ const dummyImages = [
     role: "front_reference",
     label: "Front Reference",
     mime: "image/png",
-    bytes: 4,
+    bytes: 68,
     sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
-    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQioAAAAASUVORK5CYII=", "base64"),
   },
 ];
 const briefEn = buildWorkerBriefMarkdown({
@@ -267,6 +267,7 @@ const galleryEn = buildOfflineGalleryHtml({
   locale: "en",
 });
 assert.ok(galleryEn.includes('<html lang="en">'), "en gallery.html must declare lang=en");
+assert.ok(galleryEn.includes("data:image/png;base64,"), "en gallery.html must render the raster fixture");
 assert.ok(galleryEn.includes("Download Pack (.zip)"), "en gallery.html missing English download CTA");
 assert.ok(!CJK_RE.test(galleryEn), "en gallery.html must not contain CJK");
 

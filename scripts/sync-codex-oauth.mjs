@@ -18,6 +18,8 @@ import http from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { responseEvents } from "../server/responseEvents.mjs";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, "..");
 
@@ -265,7 +267,7 @@ function readFromKeychain() {
   return JSON.parse(result.stdout.trim());
 }
 
-async function verifyCodexTokenMinimal(cred) {
+export async function verifyCodexTokenMinimal(cred) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
   try {
@@ -288,11 +290,20 @@ async function verifyCodexTokenMinimal(cred) {
       }),
       signal: controller.signal,
     });
-    const text = await res.text().catch(() => "");
     if (!res.ok) {
-      throw new Error(`Codex minimal probe failed: HTTP ${res.status} ${text.slice(0, 160)}`);
+      throw new Error(`Codex minimal probe failed: HTTP ${res.status}`);
     }
-    return { status: res.status, receivedSse: text.includes("data:") };
+    let completed = false;
+    for (const event of responseEvents(await res.text())) {
+      if (["error", "response.failed", "response.incomplete"].includes(event.type)) {
+        throw new Error(`Codex minimal probe failed: ${event.type}`);
+      }
+      if (event.type === "response.completed") {
+        completed = event.response?.status == null || event.response.status === "completed";
+      }
+    }
+    if (!completed) throw new Error("Codex minimal probe ended without a completed response");
+    return { status: res.status, receivedSse: true };
   } finally {
     clearTimeout(timer);
   }
@@ -385,7 +396,9 @@ async function main() {
   console.log("SYNC_CODEX_OAUTH_DONE");
 }
 
-main().catch((err) => {
-  console.error(`SYNC_CODEX_OAUTH_ERROR=${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`SYNC_CODEX_OAUTH_ERROR=${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

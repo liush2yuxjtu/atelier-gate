@@ -1,3 +1,5 @@
+import { WORKSPACE_PRESET_IDS, workspacePresetId } from "./preset-ids.js";
+
 const ENDPOINT = "/api/telemetry/ingest";
 const VISITOR_KEY = "ag_visitor_id";
 const SESSION_KEY = "ag_session_id";
@@ -10,15 +12,6 @@ const AUTOMATED_UA = /HeadlessChrome|PhantomJS|Playwright|Puppeteer|Selenium|ver
 const DEVELOPER_UA = /T3CodeBeta|Electron\//i;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const MARKETING_PAGES = new Set(["/", "/changelog", "/compare", "/blog"]);
-const WORKSPACE_PRESETS = new Set([
-  "draped-maxi",
-  "ivory-corset",
-  "clo-fuz0473",
-  "clo-sya0942",
-  "honey-halter",
-  "pink-mermaid",
-  "charcoal-knit",
-]);
 const MILESTONES = [25, 50, 75, 100];
 const MAX_BATCH = 30;
 const MAX_PENDING = 120;
@@ -350,7 +343,7 @@ export function startWorkspaceEarlyTelemetry() {
   if (window.__agAppSessionStarted) return false;
   window.__agAppSessionStarted = true;
   const requested = new URLSearchParams(location.search).get("preset");
-  const presetId = requested && WORKSPACE_PRESETS.has(requested) ? requested : "draped-maxi";
+  const presetId = workspacePresetId(requested) ?? WORKSPACE_PRESET_IDS[0];
   trackTelemetry("app_session_start", { presetId, projectId: presetId });
   return true;
 }
