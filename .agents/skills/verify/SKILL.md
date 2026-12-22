@@ -16,7 +16,7 @@ From the Atelier Gate repo root, run the following command before a deploy or a 
 npm run verify:shift-left
 ```
 
-The command runs `npm test` first. The Node suite exercises the API handlers, Stdio MCP, model and database fixtures, workspace reducer, and site assembly. It uses no network. The command then runs TypeScript, state-machine conformance, TLC, the production build, and i18n checks. Stop on the first failure. Read back the test totals, pass count, and failure count.
+The command runs `npm test` first (`node --test --test-concurrency=2 .agents/skills/verify/scripts/*.test.mjs scripts/verify-telemetry.mjs`). The Node suite lives under `.agents/skills/verify/scripts/` and exercises the API handlers, Stdio MCP, model and database fixtures, workspace reducer, and site assembly. It uses no network. The command then runs TypeScript, state-machine conformance, TLC, the production build, and i18n checks. Stop on the first failure. Read back the test totals, pass count, and failure count.
 
 Run `npm run verify` for the offline checks followed by the isolated loopback API, MCP, and static site verifiers. Report those runtime results separately. Use the built-site verifier with `--no-browser` on the MacBook Air. Run any needed Chromium checks on a Boat VM. Report browser rendering and live provider behavior as unverified unless you observed them directly.
 

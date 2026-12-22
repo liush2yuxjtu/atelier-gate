@@ -13,13 +13,13 @@ clearLiveConfig();
 const scratch = await mkdtemp(join(tmpdir(), "atelier-gate-runtime-"));
 process.env.ATELIER_GATE_DATA_DIR = scratch;
 after(() => rm(scratch, { recursive: true, force: true }));
-const { default: health } = await import("../api/health.mjs");
-const { default: generate } = await import("../api/generate-approval-image.mjs");
-const { TMP_CODEX_AUTH_CACHE, TMP_GENERATED_DIR } = await import("../server/images.mjs");
-const { getOAuthHealthMeta, resolvePiCodexOAuth } = await import("../server/core.mjs");
-const { saveHandoffPackToStore } = await import("../server/handoffStore.mjs");
-const { closeOAuthStorePool, withOAuthRefreshLock } = await import("../server/oauthStore.mjs");
-const { verifyCodexTokenMinimal } = await import("../scripts/sync-codex-oauth.mjs");
+const { default: health } = await import("../../../../api/health.mjs");
+const { default: generate } = await import("../../../../api/generate-approval-image.mjs");
+const { TMP_CODEX_AUTH_CACHE, TMP_GENERATED_DIR } = await import("../../../../server/images.mjs");
+const { getOAuthHealthMeta, resolvePiCodexOAuth } = await import("../../../../server/core.mjs");
+const { saveHandoffPackToStore } = await import("../../../../server/handoffStore.mjs");
+const { closeOAuthStorePool, withOAuthRefreshLock } = await import("../../../../server/oauthStore.mjs");
+const { verifyCodexTokenMinimal } = await import("../../../../scripts/sync-codex-oauth.mjs");
 
 test("isolated runtime ignores disk OAuth, split credentials and configured providers", async (t) => {
   t.after(() => clearLiveConfig());
@@ -149,7 +149,7 @@ test("Postgres idle disconnects are handled and refresh requires the configured 
 });
 
 test("Vite dev proxy uses the same API port as Local Studio", async (t) => {
-  const { resolveLocalApiPort } = await import("../server/localStudioConfig.mjs");
+  const { resolveLocalApiPort } = await import("../../../../server/localStudioConfig.mjs");
   const previous = process.env.ATELIER_GATE_API_PORT;
   t.after(() => {
     if (previous === undefined) delete process.env.ATELIER_GATE_API_PORT;

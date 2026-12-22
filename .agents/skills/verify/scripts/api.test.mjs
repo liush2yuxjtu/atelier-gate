@@ -12,14 +12,14 @@ const scratch = await mkdtemp(join(tmpdir(), "atelier-gate-api-"));
 process.env.ATELIER_GATE_DATA_DIR = scratch;
 after(() => rm(scratch, { recursive: true, force: true }));
 
-const { default: evaluate } = await import("../api/evaluate.mjs");
-const { default: exportHandoff } = await import("../api/export-handoff-pack.mjs");
-const { default: handoffAsset } = await import("../api/handoff-asset.mjs");
-const { default: mcp } = await import("../api/mcp.mjs");
-const { default: funnel } = await import("../api/telemetry/funnel.mjs");
-const { default: ingest } = await import("../api/telemetry/ingest.mjs");
-const { resolveLocalImageBuffer } = await import("../server/core.mjs");
-const { buildOfflineGalleryHtml } = await import("../server/handoff.mjs");
+const { default: evaluate } = await import("../../../../api/evaluate.mjs");
+const { default: exportHandoff } = await import("../../../../api/export-handoff-pack.mjs");
+const { default: handoffAsset } = await import("../../../../api/handoff-asset.mjs");
+const { default: mcp } = await import("../../../../api/mcp.mjs");
+const { default: funnel } = await import("../../../../api/telemetry/funnel.mjs");
+const { default: ingest } = await import("../../../../api/telemetry/ingest.mjs");
+const { resolveLocalImageBuffer } = await import("../../../../server/core.mjs");
+const { buildOfflineGalleryHtml } = await import("../../../../server/handoff.mjs");
 
 const ping = { jsonrpc: "2.0", id: 7, method: "ping" };
 const base64Text = (value) => Buffer.from(value).toString("base64");

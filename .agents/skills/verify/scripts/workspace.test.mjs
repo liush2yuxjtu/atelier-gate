@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SAMPLE_PRESETS } from "../src/lib/samples.ts";
-import { buildDetailBatchPlan, computeGarmentDetailSignature } from "../src/lib/detailBatchPlan.ts";
-import { assertEvaluationInvariants, resolveEvaluationTarget } from "../src/lib/machines/evaluationMachine.ts";
-import { createInitialWorkspaceThreadsStore, createWorkspaceThreadState, workspaceThreadsReducer } from "../src/lib/workspaceThreads.ts";
-import { WORKSPACE_PRESET_IDS, workspacePresetId } from "../site/preset-ids.js";
-import { sanitizeEvent } from "../server/telemetry.mjs";
+import { SAMPLE_PRESETS } from "../../../../src/lib/samples.ts";
+import { buildDetailBatchPlan, computeGarmentDetailSignature } from "../../../../src/lib/detailBatchPlan.ts";
+import { assertEvaluationInvariants, resolveEvaluationTarget } from "../../../../src/lib/machines/evaluationMachine.ts";
+import { createInitialWorkspaceThreadsStore, createWorkspaceThreadState, workspaceThreadsReducer } from "../../../../src/lib/workspaceThreads.ts";
+import { WORKSPACE_PRESET_IDS, workspacePresetId } from "../../../../site/preset-ids.js";
+import { sanitizeEvent } from "../../../../server/telemetry.mjs";
 import { CONFIRMED_GARMENT, PASSING_GATES } from "./fixtures.mjs";
 
 const garment = { ...SAMPLE_PRESETS[0].garment, ...CONFIRMED_GARMENT };
