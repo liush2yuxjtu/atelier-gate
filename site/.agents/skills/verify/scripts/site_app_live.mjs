@@ -17,6 +17,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, "../../../../..");
 const DIST_DIR = join(APP_ROOT, "dist");
 const NO_BROWSER = process.argv.includes("--no-browser");
+const vercelConfig = JSON.parse(await readFile(join(APP_ROOT, "vercel.json"), "utf8"));
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -206,7 +207,7 @@ function createDistServer() {
 function sendHttp({ port, method = "GET", path }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const req = http.request(
-      { host: "127.0.0.1", port, method, path, timeout: 10_000 },
+      { host: "127.0.0.1", port, method, path, headers: { "X-Atelier-Dev": "1" }, timeout: 10_000 },
       (res) => {
         const chunks = [];
         res.on("data", (chunk) => chunks.push(chunk));
@@ -476,6 +477,12 @@ if (!(await isFile(join(DIST_DIR, "index.html"))) || !(await isFile(join(DIST_DI
   throw new Error(`Missing built dist/ in ${DIST_DIR}. Run 'pnpm build' in deploy/app first.`);
 }
 
+check(
+  "vercel_preserves_app_slash_variants",
+  vercelConfig.trailingSlash === undefined,
+  "Vercel must serve /app and /app/ directly",
+);
+
 const server = createDistServer();
 try {
   await new Promise((resolveListen, rejectListen) => {
@@ -505,6 +512,13 @@ try {
     "route_app_200",
     appRes.status === 200 && appRes.text.includes('<div id="root"></div>'),
     `status=${appRes.status} bytes=${appRes.raw.length}`,
+  );
+
+  const appSlashRes = await sendHttp({ port, path: "/app/" });
+  check(
+    "route_app_trailing_slash_200",
+    appSlashRes.status === 200 && appSlashRes.text === appRes.text,
+    `status=${appSlashRes.status}`,
   );
 
   const deepRes = await sendHttp({ port, path: "/app/deep-link-probe" });
@@ -558,7 +572,10 @@ try {
   check("probe_public_funnel_index_404", funnelIndexRes.status === 404, `status=${funnelIndexRes.status}`);
 
   const privateSkill = await sendHttp({ port, path: "/.agents/skills/verify/SKILL.md" });
-  check("probe_internal_skill_not_served", privateSkill.status === 404);
+  check("probe_internal_skill_not_served", privateSkill.status === 404, `status=${privateSkill.status}`);
+
+  const privateDir = await sendHttp({ port, path: "/.agents/" });
+  check("probe_internal_skill_directory_not_served", privateDir.status === 404, `status=${privateDir.status}`);
 
   const presetCatalog = await sendHttp({ port, path: "/preset-ids.js" });
   check("route_preset_catalog_200", presetCatalog.status === 200 && presetCatalog.text.includes("clo-myz0571"));

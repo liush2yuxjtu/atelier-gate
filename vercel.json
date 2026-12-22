@@ -4,7 +4,6 @@
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
   "cleanUrls": true,
-  "trailingSlash": false,
   "functions": {
     "api/generate-approval-image.mjs": {
       "maxDuration": 300,

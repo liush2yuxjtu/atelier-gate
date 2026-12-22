@@ -16,12 +16,24 @@ Run all commands from `deploy/app/` with Node 22+ and `pnpm`. After any edit und
 
 ## Probes (`🔍`) to include
 
+- `GET /app` and `GET /app/` → both must return `200` directly. Leave `trailingSlash` unset in `vercel.json` so Vercel does not redirect either form.
+- `GET /.agents/skills/verify/SKILL.md` and `GET /.agents/` → both must return `404` directly. Keep developer skills out of `dist/`.
 - `GET /funnel` and `GET /funnel/index.html` → must return `404` (public `/funnel` stays excluded from `dist/`).
 - `GET /../package.json` → must return `403` or `404` (path traversal blocked).
 - `POST /` → must return `405`.
 - Headless Chromium on `http://127.0.0.1:<port>/app?dev=1` → zero uncaught `pageerror`, `#root` renders non-empty UI, `?dev=1` is stripped from `window.location.search`, `localStorage["ag_dev_claim"] === "1"`, `document.cookie` contains `ag_dev=1`, default single-thread flow renders zero `[data-bg-threads-pill="true"]`, switching projects mid-generation keeps Project A alive in the background (`backgroundRunningCount === 1`), `[data-fork-direction="true"]` forks an independent parallel direction (`siblingDirectionCount === 2`), and returning via the quiet pill restores Project A's completed `pending_review` state with `hasUnreadCompletion === false`.
 - Headless Chromium on `http://127.0.0.1:<port>/` → clicking `[data-lang-toggle="true"]` flips `<html lang>` between `en` and `zh-CN` without `pageerror`.
 - Multi-resolution responsive sweep across `375×812`, `540×860`, `768×1024`, `1024×768`, `1280×720`, `1440×900`, `1920×1080` → zero header horizontal overflow or wrapping, zero bottom-dock vs zoom-control collision, and zero uncaught `pageerror`.
+
+After a Vercel routing change, verify the production alias with GET requests that do not follow redirects. The expected codes are `404`, `404`, `200`, and `200` in this order.
+
+```bash
+for route in '/.agents/skills/verify/SKILL.md' '/.agents/' '/app/' '/api/health'; do
+  curl --connect-timeout 5 --max-time 15 -sS -o /dev/null \
+    -w '%{http_code} %{url_effective}\n' -H 'X-Atelier-Dev: 1' \
+    "https://atelier-gate.vercel.app${route}"
+done
+```
 
 ## Evidence & boundaries
 
