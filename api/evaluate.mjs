@@ -1,3 +1,4 @@
+import { applyV2GateRequirements } from "../shared/garment-spec.mjs";
 import {
   PROVIDER_MODELS,
   buildEvaluationDecisionQuestions,
@@ -128,6 +129,7 @@ export default async function handler(req, res) {
       }
 
       for (const [question, [field, confirmedField]] of Object.entries(INTENT_FIELDS)) {
+        if (garment.garmentSpec?.schemaVersion === 2 && (field === "fabric" || field === "sizeBase")) continue;
         const answer = ans[question];
         if (answer?.choice === "unchanged" || !INTENT_CHOICES[question].has(answer?.choice)) continue;
         if (confOf(answer) < INTENT_PATCH_CONFIDENCE_THRESHOLD) continue;
@@ -161,6 +163,7 @@ export default async function handler(req, res) {
             frontResolved,
             backResolved,
             apiKey,
+            topology: garment.garmentSpec?.topology,
           }).catch(() => ({ optionHints: {}, costUsd: 0, latencyMs: 0 }))
         : Promise.resolve({ optionHints: undefined, costUsd: 0, latencyMs: 0 }),
     ]);
@@ -168,7 +171,10 @@ export default async function handler(req, res) {
 
     const a = evalResult.answers;
     const probOf = (answer) => probability(answer?.probability ?? answer?.noul);
-    const gates = Object.fromEntries(GATE_ORDER.map(({ key }) => [key, probOf(a["gate_" + key])]));
+    const gates = applyV2GateRequirements(
+      Object.fromEntries(GATE_ORDER.map(({ key }) => [key, probOf(a["gate_" + key])])),
+      garment,
+    );
     if (!evalState.views_scope.views_confirmed) {
       gates.views = Math.min(gates.views, frontResolved || backResolved ? 0.35 : 0.02);
     }

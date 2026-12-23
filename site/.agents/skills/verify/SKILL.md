@@ -40,3 +40,13 @@ done
 - Local `dist/` loopback + headless Chromium verification proves routing, bundle loading, DOM rendering, i18n toggle, and `?dev=1` developer-claim persistence — for layout/visual sign-off on UI polish changes, capture matched BEFORE/AFTER PNGs and build D2 via `node .verify/before-after.mjs`.
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
+
+## Fabric and measurement cards
+
+Open `/app/?preset=clo-sya0942&dev=1` in Chromium on Boat. Use the card catalog to open the fabric card. Check the sample label. Pick one knit swatch. Pick one woven swatch. Read back both block labels. Open the 1:1 reader at desktop width. Check that the placeholder fills the stage. Verify the three disabled trial controls. Inspect the on-screen text for model names and internal identifiers.
+
+Use an isolated option-hint response with 88% and 100% examples. Check that the 88% hint does not select a construction. Check that the threshold can suppress this hint. Verify that the 100% hint stays hidden. Choose the structure, volume, cuff and interlining directly. Read the v2 fields in the next evaluation request.
+
+Open the size and pattern card. Enter `20.5` in armhole depth. Choose the measurement source and lock the table. Check that edits are blocked and that the receipt preserves the source and all eight points. Unlock the table and check the decimal in the 390 px reader.
+
+For the stock feed probe, build with `VITE_ATELIER_FABRIC_CATALOG_URL` pointing at the isolated fixture path. Serve a list of `FabricCatalogEntry` records with `in_stock` and unavailable statuses. Check that only available records with valid physical data can be selected. Read the stock selection's warp, weft, weight and bending in the outbound specification. The optional `VITE_ATELIER_FABRIC_PREVIEW_URL` enables the live slot after a matching preview responds. Leave it unset during placeholder verification.

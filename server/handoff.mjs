@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { identifyRasterImage } from "./images.mjs";
+import { INTERLINING_ZONES, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
   const brief = document.getElementById("brief-md");
@@ -492,9 +493,81 @@ function hexToRgbTuple(hex) {
   return `RGB(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)})`;
 }
 
+const V2_LABELS = {
+  knit_negative_ease: ["针织原型", "Knit block"],
+  woven_positive_ease: ["梭织原型", "Woven block"],
+  separate_collar: ["独立另裁领", "Separate collar"],
+  integrated_collar: ["连裁立领", "Cut-on collar"],
+  bound_collar: ["滚边捆条领", "Bound neckline"],
+  set_in: ["装袖", "Set-in"],
+  raglan: ["插肩袖", "Raglan"],
+  kimono: ["连身袖", "Kimono"],
+  sleeveless_cutout: ["无袖挖肩", "Cutout"],
+  no_dart: ["无省", "No darts"],
+  bust_waist_dart: ["胸省腰省", "Bust and waist darts"],
+  underbust_seam: ["胸下横分割", "Underbust seam"],
+  princess_seam: ["公主线", "Princess seams"],
+  single_fabric: ["单料", "One fabric"],
+  spliced_panels: ["异料拼片", "Spliced panels"],
+  single_fold: ["单折卷边", "Single fold"],
+  binding: ["滚边捆条", "Binding"],
+  facing_rib: ["贴边罗纹", "Facing or rib"],
+  fitted: ["直筒贴合", "Fitted"],
+  soft_a: ["微 A", "Soft A-line"],
+  balloon: ["蓬松灯笼", "Balloon"],
+  full_flare: ["大摆流瀑", "Full flare"],
+  loose: ["自然松口", "Loose cuff"],
+  soft_gather: ["轻收贴腕", "Soft gather"],
+  tight_balloon: ["紧收灯笼口", "Snug gather"],
+  collarFuse: ["领衬", "Collar interlining"],
+  placketFuse: ["门襟衬", "Placket interlining"],
+  cuffFuse: ["袖口衬", "Cuff interlining"],
+  designer_estimate: ["设计师初估", "Designer estimate"],
+  pattern_master_verified: ["版师核准", "Patternmaker verified"],
+  chest: ["胸围", "Chest"],
+  waist: ["腰围", "Waist"],
+  length: ["衣长", "Length"],
+  shoulder: ["肩宽", "Shoulder"],
+  sleeveLen: ["袖长", "Sleeve length"],
+  bicep: ["袖肥", "Bicep"],
+  armhole: ["袖笼深", "Armhole depth"],
+  neckW: ["领宽", "Neck width"],
+};
+
+function describeV2Spec(spec, isEn) {
+  if (spec?.schemaVersion !== 2) return null;
+  const label = (value) => typeof value === "string" && Object.hasOwn(V2_LABELS, value)
+    ? V2_LABELS[value][isEn ? 1 : 0] : "";
+  const format = (parts) => parts.filter(Boolean).join(" · ") || (isEn ? "Pending confirmation" : "待确认");
+  const { fabric, topology, feel, measurements } = spec;
+  const locale = isEn ? "en" : "zh-CN";
+  const fabricName = fabric?.name?.[locale];
+  const fabricDescription = typeof fabricName === "string" ? fabricName.replace(/[\r\n|]+/g, " ") : "";
+  const code = typeof fabric?.skuId === "string" ? fabric.skuId.replace(/[\r\n|]+/g, " ") : "";
+  const fabricStatus = fabric?.availability === "sample" ? (isEn ? "Sample swatch" : "样布") : code;
+  return {
+    fabric: format([fabricDescription, fabricStatus, label(fabric?.prototypeRoute)]),
+    splicing: format([label(topology?.splicing)]),
+    collar: format([label(topology?.collar), label(topology?.edgeFinish)]),
+    sleeve: format([label(topology?.sleeve)]),
+    dart: format([label(topology?.dart)]),
+    feel: format([
+      label(feel?.volumeTier), label(feel?.cuffElasticTier),
+      ...INTERLINING_ZONES.filter((zone) => feel?.interlining?.[zone] === true).map(label),
+    ]),
+    measurements: format([
+      measurements?.baseSize, label(measurements?.source),
+      measurements?.locked ? (isEn ? "Locked" : "已锁定") : (isEn ? "Unlocked" : "未锁定"),
+      ...POM_KEYS.filter((key) => isPomValue(key, measurements?.pom?.[key]))
+        .map((key) => `${label(key)} ${measurements.pom[key]} cm`),
+    ]),
+  };
+}
+
 export function buildZeroContextSpecs(garment, locale = "zh-CN") {
   const isEn = normalizeHandoffLocale(locale) === "en";
   const map = isEn ? PLAIN_MAP_EN : PLAIN_MAP;
+  const structured = describeV2Spec(garment.garmentSpec, isEn);
 
   const pinSummary =
     Array.isArray(garment.pins) && garment.pins.length > 0
@@ -560,17 +633,17 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
       ],
       [
         "Fabric",
-        `${map.fabric[garment.fabric] || garment.fabric || "Follow reference"}${physicsParts.length ? ` (${physicsParts.join(" · ")})` : ""}`,
+        structured?.fabric ?? `${map.fabric[garment.fabric] || garment.fabric || "Follow reference"}${physicsParts.length ? ` (${physicsParts.join(" · ")})` : ""}`,
       ],
-      ["Splicing", map.surfaceSplicing[garment.surfaceSplicing] || "Solid uniform single-fabric construction"],
+      ["Splicing", structured?.splicing ?? (map.surfaceSplicing[garment.surfaceSplicing] || "Solid uniform single-fabric construction")],
       ["Lining", map.lining[garment.lining] || "Follow reference"],
       [
         "Neckline & Trim",
-        `${map.neckline[garment.neckline] || garment.neckline || "Follow reference"} · ${map.edgeFinish[garment.edgeFinish] || "Clean concealed faced edge"}`,
+        structured?.collar ?? `${map.neckline[garment.neckline] || garment.neckline || "Follow reference"} · ${map.edgeFinish[garment.edgeFinish] || "Clean concealed faced edge"}`,
       ],
       [
         "Sleeves",
-        `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "Follow reference"} · ${map.sleeveCut[garment.sleeveCut] || "Set-in fitted shoulder"} · ${map.cuffFinish[garment.cuffFinish] || "Clean straight cuff hem"}`,
+        structured?.sleeve ?? `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "Follow reference"} · ${map.sleeveCut[garment.sleeveCut] || "Set-in fitted shoulder"} · ${map.cuffFinish[garment.cuffFinish] || "Clean straight cuff hem"}`,
       ],
       [
         "Straps",
@@ -588,10 +661,11 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
       ],
       [
         "Pattern",
-        `${garment.sizeBase || "M"} · ${map.avatarStandard[garment.avatarStandard] || "Standard A-Pose"}${measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? ` (DXF attached: ${garment.dxfName})` : ""}`,
+        `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "Standard A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? ` (DXF attached: ${garment.dxfName})` : ""}`,
       ],
       ["Exclusions", exclusions],
     ];
+    if (structured) rows.push(["Darts & seams", structured.dart], ["Fabric feel", structured.feel]);
     if (pinSummary) {
       rows.push(["Photo Pins", pinSummary]);
     }
@@ -621,12 +695,12 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
       `${map.hemOcclusion[garment.hemOcclusion] || "自然下摆"} · ${map.hemFinish[garment.hemFinish] || "双针平拷"}`,
     ],
     [
-      "主面料与物理参数 / Fabric",
-      `${map.fabric[garment.fabric] || garment.fabric || "按参考图"}${physicsParts.length ? `（${physicsParts.join(" · ")}）` : ""}`,
+      structured ? "主面料 / Fabric" : "主面料与物理参数 / Fabric",
+      structured?.fabric ?? `${map.fabric[garment.fabric] || garment.fabric || "按参考图"}${physicsParts.length ? `（${physicsParts.join(" · ")}）` : ""}`,
     ],
     [
       "拼料与印花分区 / Splicing",
-      map.surfaceSplicing[garment.surfaceSplicing] || "通身同料纯色",
+      structured?.splicing ?? (map.surfaceSplicing[garment.surfaceSplicing] || "通身同料纯色"),
     ],
     [
       "里衬与透度 / Lining",
@@ -634,11 +708,11 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
     ],
     [
       "领型与边饰 / Neckline & Trim",
-      `${map.neckline[garment.neckline] || garment.neckline || "按参考图"} · ${map.edgeFinish[garment.edgeFinish] || "净面暗包边"}`,
+      structured?.collar ?? `${map.neckline[garment.neckline] || garment.neckline || "按参考图"} · ${map.edgeFinish[garment.edgeFinish] || "净面暗包边"}`,
     ],
     [
       "袖型、肩线与袖口 / Sleeves",
-      `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "按参考图"} · ${map.sleeveCut[garment.sleeveCut] || "正肩合体"} · ${map.cuffFinish[garment.cuffFinish] || "直筒净口"}`,
+      structured?.sleeve ?? `${map.sleeveStyle[garment.sleeveStyle] || garment.sleeveStyle || "按参考图"} · ${map.sleeveCut[garment.sleeveCut] || "正肩合体"} · ${map.cuffFinish[garment.cuffFinish] || "直筒净口"}`,
     ],
     [
       "肩带与支撑 / Straps",
@@ -656,13 +730,14 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
     ],
     [
       "基码人台与纸样 / Pattern",
-      `${garment.sizeBase || "M"} · ${map.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? `（附 DXF：${garment.dxfName}）` : ""}`,
+      `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? `（附 DXF：${garment.dxfName}）` : ""}`,
     ],
     [
       "背面与搭配剥离 / Exclusions",
       `${garment.backNote || "按背面参考图执行"}。${garment.excludeLowerGarment === false ? "" : "排除非本款下装。"}${garment.excludeAccessories === false ? "" : "排除人物、头发、鞋包与首饰。"}`,
     ],
   ];
+  if (structured) rows.push(["省道与分割 / Darts & seams", structured.dart], ["量感与衬片 / Fabric feel", structured.feel]);
   if (pinSummary) {
     rows.push(["图上视觉标注点 / Photo Pins", pinSummary]);
   }

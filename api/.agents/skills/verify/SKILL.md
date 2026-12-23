@@ -37,3 +37,7 @@ Run all commands from `deploy/app/` with Node 22+ (`node -v`). Local verificatio
 - Isolated loopback verification proves HTTP routing, method/body/content-type guards, deterministic evaluation fallback, ZIP/HTML handoff pack generation, path-traversal blocking, telemetry filtering, and SQL schema parity — never infer live Luna Decisions, live Codex image generation, or live Supabase connectivity from offline fallback runs.
 - Any live production probe against `https://atelier-gate.vercel.app` or `https://atelier.inkwellnote.com` MUST include `-H "X-Atelier-Dev: 1"` (or `Cookie: ag_dev=1`) and MUST NEVER delete historical telemetry rows.
 - Edit this file or `api/.agents/skills/verify/scripts/api_live.mjs` only when a documented check fails, moves, or misses a newly added API surface.
+
+## Garment specification v2
+
+Run the isolated API verifier to exercise a partial and a complete composition with the same sample. Check that incomplete topology lowers the fabric gate. Check that unlocked measurements lower the pattern gate. Send the incomplete spec with the complete spec's evaluation and confirm that final export returns `409`. Read the final response's `garmentSpec` and check that the worker brief includes the selected construction and `20.5 cm`. The legacy request and image-only ZIP probes still run.

@@ -7,10 +7,10 @@ import { Check, ExternalLink, FileUp, FolderArchive, GripHorizontal, Images, Spa
 import { motion } from "motion/react";
 import { useMemo, type PointerEvent as ReactPointerEvent } from "react";
 import { renderDxfToPngDataUrl } from "../../lib/dxf";
+import { PatternMeasurements } from "./PatternMeasurements";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
-  AvatarStandardChoice,
   ClosureChoice,
   ClosureLocationChoice,
   EdgeFinishChoice,
@@ -20,7 +20,6 @@ import type {
   HardwareFinishChoice,
   NecklineChoice,
   NodeHintProps,
-  SizeBaseChoice,
 } from "../../lib/types";
 import {
   FieldHintBanner,
@@ -596,13 +595,6 @@ export function LandmarkPinsNode({
 /* ------------------------------------------------------------------
    Element 6: DXF Pattern & Base Avatar Size Frame
 ------------------------------------------------------------------ */
-const SIZES: SizeBaseChoice[] = ["XS", "S", "M", "L", "XL", "F"];
-const AVATAR_STDS: Array<{ id: AvatarStandardChoice; labelKey: MessageKey }> = [
-  { id: "mia_apose", labelKey: "pattern.avatar.mia_apose" },
-  { id: "cn_165_84a", labelKey: "pattern.avatar.cn_165_84a" },
-  { id: "us_4_std", labelKey: "pattern.avatar.us_4_std" },
-];
-
 export function DxfPatternNode({
   garment,
   probability,
@@ -619,7 +611,7 @@ export function DxfPatternNode({
     : "0 0 100 100";
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-[20px]">
+    <div className="pattern-spec-card flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader
         title={t("card.dxf_frame")}
         probability={probability}
@@ -627,7 +619,7 @@ export function DxfPatternNode({
       />
 
       {/* BIG DXF Vector Frame or Technical Flat */}
-      <label className="group relative flex h-72 cursor-pointer items-center justify-center overflow-hidden bg-[var(--bg-canvas)] p-4">
+      <label className="pattern-spec-preview group relative flex h-72 cursor-pointer items-center justify-center overflow-hidden bg-[var(--bg-canvas)] p-4">
         <input
           type="file"
           accept=".dxf"
@@ -680,74 +672,8 @@ export function DxfPatternNode({
         </span>
       </label>
 
-      <div className="flex flex-col gap-3 p-4">
-        <SegmentedControl
-          value={
-            SIZES.includes((garment.sizeBase ?? "M") as SizeBaseChoice)
-              ? (garment.sizeBase ?? "M")
-              : "M"
-          }
-          onValueChange={(value) => {
-            if (!value) return;
-            onConfirm(
-              { sizeBase: value as SizeBaseChoice, patternConfirmed: true },
-              t("pattern.triggerSize", { size: value }),
-            );
-          }}
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {SIZES.map((sz) => (
-            <SegmentedControlItem
-              key={sz}
-              value={sz}
-              className="ui-segmented-item flex-1 text-center tabular-nums"
-            >
-              {sz}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-
-        <SegmentedControl
-          value={garment.avatarStandard ?? "mia_apose"}
-          onValueChange={(value) =>
-            onConfirm(
-              {
-                sizeBase: garment.sizeBase ?? "M",
-                avatarStandard: value as AvatarStandardChoice,
-                patternConfirmed: true,
-              },
-              t("pattern.triggerAvatar"),
-            )
-          }
-          className="ui-segmented w-full justify-between"
-        >
-          <SegmentedControlIndicator className="ui-segmented-indicator" />
-          {AVATAR_STDS.map((av) => (
-            <SegmentedControlItem
-              key={av.id}
-              value={av.id}
-              className="ui-segmented-item flex-1 text-center"
-            >
-              {t(av.labelKey)}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-
-        <button
-          type="button"
-          onClick={() =>
-            onConfirm(
-              { sizeBase: garment.sizeBase ?? "M", patternConfirmed: true },
-              t("pattern.triggerLock"),
-            )
-          }
-          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-5 py-3 atelier-body font-semibold text-white transition-opacity duration-150 hover:opacity-90"
-        >
-          <Check className="size-4" aria-hidden="true" />
-          <span>{t("pattern.lockButton")}</span>
-        </button>
-      </div>
+      <PatternMeasurements key={`${garment.id}:${JSON.stringify(garment.garmentSpec?.measurements)}`}
+        garment={garment} onConfirm={onConfirm} />
     </div>
   );
 }

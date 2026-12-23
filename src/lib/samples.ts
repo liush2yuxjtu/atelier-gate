@@ -1,3 +1,5 @@
+import { SAMPLE_FABRICS, toFabricSelection } from "./fabricCatalog.ts";
+import { buildGarmentFeel, getGarmentSpec } from "./garmentSpec.ts";
 import type { GarmentPackage } from "./types";
 
 export interface SamplePreset {
@@ -7,7 +9,11 @@ export interface SamplePreset {
   garment: GarmentPackage;
 }
 
-export const SAMPLE_PRESETS: SamplePreset[] = [
+const myzSwatch = SAMPLE_FABRICS.find((entry) => entry.skuId === "modal-210")!;
+const myzSpec = getGarmentSpec({ sizeBase: "M" });
+const syaSpec = getGarmentSpec({ sizeBase: "M" });
+
+const samplePresets: SamplePreset[] = [
   {
     id: "draped-maxi",
     shortLabel: "船领抽褶长裙",
@@ -79,6 +85,20 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
       easeLevel: 18,
       silhouetteConfirmed: true,
       fabric: "jersey",
+      garmentSpec: {
+        ...myzSpec,
+        fabric: toFabricSelection(myzSwatch),
+        topology: {
+          collar: "separate_collar", sleeve: "sleeveless_cutout", dart: "no_dart",
+          splicing: "single_fabric", edgeFinish: "single_fold",
+        },
+        measurements: {
+          baseSize: "M",
+          source: "designer_estimate",
+          locked: true,
+          pom: { chest: 84, waist: 68, length: 56, shoulder: 36, sleeveLen: 61, bicep: 28, armhole: 20.5, neckW: 16.5 },
+        },
+      },
       lining: "unlined_sheer",
       drapeLevel: 68,
       stretchLevel: 82,
@@ -93,7 +113,7 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
         { id: "p-backneck", label: "盘发后领穿脱特写", x: 50, y: 26, side: "back", gate: "closure", preset: "closure_studio", role: "craft" },
       ],
       trimConfirmed: true,
-      sizeBase: "US 4",
+      sizeBase: "M",
       dxfName: null,
       dxfEntityCount: 0,
       dxfPreview: null,
@@ -428,6 +448,17 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
       easeLevel: 26,
       silhouetteConfirmed: false,
       fabric: "lace_mesh",
+      garmentSpec: {
+        ...syaSpec,
+        topology: { ...syaSpec.topology, sleeve: "set_in", splicing: "spliced_panels" },
+        feel: buildGarmentFeel("balloon", "tight_balloon", { collarFuse: true, placketFuse: false, cuffFuse: true }),
+        measurements: {
+          baseSize: "M",
+          source: "designer_estimate",
+          locked: false,
+          pom: { chest: 92, waist: 74, length: 56, shoulder: 38, sleeveLen: 63, bicep: 36, armhole: 22, neckW: 19 },
+        },
+      },
       lining: "half_lined",
       drapeLevel: 66,
       stretchLevel: 58,
@@ -628,3 +659,8 @@ export const SAMPLE_PRESETS: SamplePreset[] = [
     },
   },
 ];
+
+export const SAMPLE_PRESETS: SamplePreset[] = samplePresets.map((preset) => ({
+  ...preset,
+  garment: { ...preset.garment, garmentSpec: getGarmentSpec(preset.garment) },
+}));

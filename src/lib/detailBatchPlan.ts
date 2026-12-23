@@ -48,6 +48,7 @@ export function computeGarmentDetailSignature(garment: GarmentPackage): string {
     surfaceFinish: garment.surfaceFinish ?? "matte",
     secondaryColorHex: garment.secondaryColorHex ?? null,
     fabric: garment.fabric ?? null,
+    garmentSpec: garment.garmentSpec,
     lining: garment.lining,
     drapeLevel: garment.drapeLevel,
     stretchLevel: garment.stretchLevel,

@@ -122,6 +122,7 @@ export function resolveOptionHintVisual(
   confirmedSelectedValue: string | null,
   showHints = true,
   isLoading = false,
+  threshold?: number,
 ): OptionHintVisualState {
   const empty: OptionHintVisualState = {
     role: "none",
@@ -145,6 +146,9 @@ export function resolveOptionHintVisual(
 
   const prob = isPrimary ? primary.probability : secondary!.probability;
   const percent = Math.round(prob * 100);
+  if (threshold !== undefined && (percent <= Math.round((1 - threshold) * 100) || percent >= Math.round(threshold * 100))) {
+    return empty;
+  }
 
   if (confirmedSelectedValue === null) {
     const role = isPrimary ? "primary" : "secondary";

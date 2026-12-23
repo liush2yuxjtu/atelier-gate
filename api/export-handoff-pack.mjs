@@ -10,6 +10,7 @@ import {
   setCors,
 } from "../server/core.mjs";
 import { readBundledTechnicalFlat, resolveReferenceImages } from "../server/images.mjs";
+import { hasLockedV2Measurements, hasReadyV2Fabric } from "../shared/garment-spec.mjs";
 import { areAllGatesPassed } from "../server/machines/gateRoutingMachine.mjs";
 import {
   buildOfflineGalleryHtml,
@@ -59,6 +60,12 @@ export default async function handler(req, res) {
     if (!draft && (!garment.humanApproved || !areAllGatesPassed(evaluation?.gates))) {
       return reply(409, {
         error: isEn ? "Final handoff requires designer approval and all eight gates." : "定稿交付需要设计师确认并通过全部八道门。",
+      });
+    }
+    if (!draft && garment.garmentSpec !== undefined &&
+      (!hasReadyV2Fabric(garment.garmentSpec) || !hasLockedV2Measurements(garment.garmentSpec))) {
+      return reply(409, {
+        error: isEn ? "Confirm the fabric, complete the structure and lock the measurements." : "请确认面料与结构并锁定尺寸。",
       });
     }
     const { front, back } = await resolveReferenceImages(body, garment);
@@ -257,6 +264,7 @@ export default async function handler(req, res) {
     return reply(200, {
       packId,
       locale,
+      garmentSpec: garment.garmentSpec?.schemaVersion === 2 ? garment.garmentSpec : undefined,
       garmentTitle: garment.title || "Untitled Garment",
       handoffFormat: "design_spec_image_set",
       mode: draft ? "draft" : "final",

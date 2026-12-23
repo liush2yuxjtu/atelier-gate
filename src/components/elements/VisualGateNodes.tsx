@@ -16,18 +16,16 @@ import { motion } from "motion/react";
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
+import { FabricSpecEditor } from "./FabricSpecEditor";
 import type {
-  FabricChoice,
   GarmentPackage,
   LengthChoice,
-  LiningChoice,
   NodeHintProps,
   ScopeTargetChoice,
   SilhouetteChoice,
 } from "../../lib/types";
 import {
   FieldHintBanner,
-  OptionConfirmedCheck,
   OptionHintBar,
   OptionHintProb,
 } from "./OptionHintPrimitives";
@@ -654,318 +652,22 @@ export function SilhouetteStageNode({
   );
 }
 
-/* ------------------------------------------------------------------
-   Element 3: Fabric Drape & Handfeel Swatchbook
------------------------------------------------------------------- */
-const FABRIC_SWATCHES: Array<{
-  id: FabricChoice;
-  nameKey: MessageKey;
-  feelKey: MessageKey;
-  gradient: string;
-  drape: number;
-  stretch: number;
-  gsm: number;
-}> = [
-  {
-    id: "satin",
-    nameKey: "fabric.satin.name",
-    feelKey: "fabric.satin.feel",
-    gradient: "linear-gradient(135deg, #27292e 0%, #636773 48%, #1d1f23 100%)",
-    drape: 92,
-    stretch: 28,
-    gsm: 135,
-  },
-  {
-    id: "jersey",
-    nameKey: "fabric.jersey.name",
-    feelKey: "fabric.jersey.feel",
-    gradient: "linear-gradient(135deg, #32373d 0%, #4d555e 55%, #24282d 100%)",
-    drape: 78,
-    stretch: 86,
-    gsm: 190,
-  },
-  {
-    id: "rib_knit",
-    nameKey: "fabric.rib_knit.name",
-    feelKey: "fabric.rib_knit.feel",
-    gradient: "repeating-linear-gradient(90deg, #3c3a40 0 4px, #58555f 4px 8px)",
-    drape: 58,
-    stretch: 92,
-    gsm: 245,
-  },
-  {
-    id: "twill",
-    nameKey: "fabric.twill.name",
-    feelKey: "fabric.twill.feel",
-    gradient: "linear-gradient(135deg, #dfd7c4 0%, #f3efe4 52%, #cbc1ab 100%)",
-    drape: 24,
-    stretch: 14,
-    gsm: 260,
-  },
-  {
-    id: "poplin",
-    nameKey: "fabric.poplin.name",
-    feelKey: "fabric.poplin.feel",
-    gradient: "linear-gradient(135deg, #f3f1eb 0%, #ffffff 50%, #e1ddd2 100%)",
-    drape: 34,
-    stretch: 10,
-    gsm: 130,
-  },
-  {
-    id: "denim",
-    nameKey: "fabric.denim.name",
-    feelKey: "fabric.denim.feel",
-    gradient: "linear-gradient(135deg, #2b425c 0%, #4a6b8a 52%, #1d2f42 100%)",
-    drape: 16,
-    stretch: 18,
-    gsm: 360,
-  },
-  {
-    id: "lace_mesh",
-    nameKey: "fabric.lace_mesh.name",
-    feelKey: "fabric.lace_mesh.feel",
-    gradient: "linear-gradient(135deg, #d7b278 0%, #f0d8a8 52%, #b98d4f 100%)",
-    drape: 66,
-    stretch: 76,
-    gsm: 110,
-  },
-  {
-    id: "chiffon",
-    nameKey: "fabric.chiffon.name",
-    feelKey: "fabric.chiffon.feel",
-    gradient: "linear-gradient(135deg, #ebe4ec 0%, #fbf7fc 55%, #d6cad8 100%)",
-    drape: 95,
-    stretch: 12,
-    gsm: 95,
-  },
-  {
-    id: "heavy_knit",
-    nameKey: "fabric.heavy_knit.name",
-    feelKey: "fabric.heavy_knit.feel",
-    gradient: "linear-gradient(135deg, #5d5148 0%, #86766a 50%, #453c35 100%)",
-    drape: 45,
-    stretch: 64,
-    gsm: 340,
-  },
-  {
-    id: "french_terry",
-    nameKey: "fabric.french_terry.name",
-    feelKey: "fabric.french_terry.feel",
-    gradient: "linear-gradient(135deg, #74787e 0%, #999ea6 52%, #595d63 100%)",
-    drape: 32,
-    stretch: 44,
-    gsm: 380,
-  },
-];
-
 export function FabricDrapeNode({
   garment,
   probability,
   dragHandleProps,
   onConfirm,
   optionHints,
-  showHints = true,
-  isEvaluatingHints = false,
-}: NodeCommonProps) {
+  showHints,
+  sampleProject,
+}: NodeCommonProps & { sampleProject: boolean }) {
   const { t } = useI18n();
-  const fabricConfirmedValue =
-    garment.fabric && garment.fabricConfirmed ? garment.fabric : null;
-  const liningConfirmedValue = garment.fabricConfirmed ? garment.lining : null;
-  const fabricHint = optionHints?.fabric;
-  const liningHint = optionHints?.lining;
-  const LINING_OPTIONS: ReadonlyArray<readonly [LiningChoice, MessageKey]> = [
-    ["full_lined", "fabric.lining.full_lined"],
-    ["half_lined", "fabric.lining.half_lined"],
-    ["unlined_sheer", "fabric.lining.unlined_sheer"],
-  ];
-  const labelForFabric = (val: string) => {
-    const found = FABRIC_SWATCHES.find((s) => s.id === val);
-    return found ? t(found.nameKey) : val;
-  };
-  const labelForLining = (val: string) => {
-    const found = LINING_OPTIONS.find(([id]) => id === val);
-    return found ? t(found[1]) : val;
-  };
-  const amp = 6 + (garment.drapeLevel / 100) * 20;
-  const freq = 1 + (garment.stretchLevel / 100) * 1.4;
-  const wavePath = `M 0 36 Q ${40 / freq} ${36 - amp}, ${80 / freq} 36 T ${160 / freq} 36 T ${240 / freq} 36 T 360 36`;
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-[20px]">
-      <NodeHeader
-        title={t("cardTitle.fabric_drape")}
-        probability={probability}
-        dragHandleProps={dragHandleProps}
-      />
-
-      {/* Live Cloth Wave Visualizer */}
-      <div className="relative overflow-hidden bg-[var(--bg-canvas)] px-4 py-4">
-        <svg
-          width="100%"
-          height="72"
-          viewBox="0 0 340 72"
-          preserveAspectRatio="none"
-          aria-label={t("fabric.waveAria")}
-        >
-          <g className="cloth-wave-animate">
-            <motion.path
-              d={wavePath}
-              initial={{ d: wavePath }}
-              animate={{ d: wavePath }}
-              transition={{ type: "spring", stiffness: 200, damping: 24 }}
-              fill="none"
-              stroke="var(--ink)"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-            <motion.path
-              d={wavePath}
-              initial={{ d: wavePath }}
-              animate={{ d: wavePath }}
-              transition={{ type: "spring", stiffness: 170, damping: 26 }}
-              transform="translate(0, 11)"
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="1.4"
-              strokeOpacity="0.55"
-              strokeLinecap="round"
-            />
-          </g>
-        </svg>
-      </div>
-
-      {/* Tactile Swatch Grid */}
-      <div className="flex flex-col gap-2 p-4">
-        <FieldHintBanner
-          hint={fabricHint}
-          confirmedValue={fabricConfirmedValue}
-          showHints={showHints}
-          isLoading={isEvaluatingHints}
-          formatChoiceLabel={labelForFabric}
-        />
-        <div className="grid grid-cols-2 gap-2.5">
-          {FABRIC_SWATCHES.map((swatch) => {
-            const selected = fabricConfirmedValue === swatch.id;
-            const swatchName = t(swatch.nameKey);
-            const visual = resolveOptionHintVisual(
-              fabricHint,
-              swatch.id,
-              fabricConfirmedValue,
-              showHints,
-              isEvaluatingHints,
-            );
-            return (
-              <motion.button
-                key={swatch.id}
-                type="button"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                data-selected={selected ? "true" : undefined}
-                data-hint={visual.dataHint}
-                onClick={() =>
-                  onConfirm(
-                    {
-                      fabric: swatch.id,
-                      drapeLevel: swatch.drape,
-                      stretchLevel: swatch.stretch,
-                      gsmWeight: swatch.gsm,
-                      fabricConfirmed: true,
-                    },
-                    t("fabric.triggerSelect", { label: swatchName }),
-                  )
-                }
-                className="luna-opt luna-opt-card flex cursor-pointer flex-col items-stretch gap-2 rounded-2xl p-2 text-left"
-              >
-                <OptionConfirmedCheck />
-                <span
-                  className="block h-12 w-full rounded-xl shadow-inner"
-                  style={{ background: swatch.gradient }}
-                />
-                <span className="flex items-baseline justify-between gap-1.5 px-1 pb-0.5">
-                  <span
-                    className={`truncate atelier-body font-bold text-[var(--ink)] ${selected ? "pr-5" : ""}`}
-                  >
-                    {swatchName}
-                  </span>
-                  <OptionHintProb visual={visual} className="shrink-0" />
-                </span>
-                <OptionHintBar
-                  barWidthPct={visual.barWidthPct}
-                  isLoading={isEvaluatingHints && showHints}
-                />
-              </motion.button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Lining & Drape Qualitative Controls */}
-      <div className="flex flex-col gap-3 border-t border-[var(--border)] px-4 py-3.5">
-        <div className="flex flex-col gap-1.5">
-          <FieldHintBanner
-            hint={liningHint}
-            confirmedValue={liningConfirmedValue}
-            showHints={showHints}
-            isLoading={isEvaluatingHints}
-            formatChoiceLabel={labelForLining}
-          />
-          <SegmentedControl
-            value={garment.lining}
-            data-confirmed={garment.fabricConfirmed ? "true" : "false"}
-            onValueChange={(value) =>
-              onConfirm(
-                {
-                  fabric: garment.fabric ?? "satin",
-                  lining: value as LiningChoice,
-                  fabricConfirmed: true,
-                },
-                t("fabric.triggerLining"),
-              )
-            }
-            className="ui-segmented luna-seg w-full justify-between"
-          >
-            <SegmentedControlIndicator className="ui-segmented-indicator" />
-            {LINING_OPTIONS.map(([val, labelKey]) => {
-              const visual = resolveOptionHintVisual(
-                liningHint,
-                val,
-                liningConfirmedValue,
-                showHints,
-                isEvaluatingHints,
-              );
-              const selected = liningConfirmedValue === val;
-              return (
-                <SegmentedControlItem
-                  key={val}
-                  value={val}
-                  data-hint={visual.dataHint}
-                  data-selected={selected ? "true" : undefined}
-                  onClick={() => {
-                    if (!garment.fabricConfirmed && val === garment.lining) {
-                      onConfirm(
-                        {
-                          fabric: garment.fabric ?? "satin",
-                          lining: val,
-                          fabricConfirmed: true,
-                        },
-                        t("fabric.triggerLining"),
-                      );
-                    }
-                  }}
-                  className="ui-segmented-item luna-seg-item flex-1 text-center"
-                >
-                  <span>{t(labelKey)}</span>
-                  <OptionHintProb visual={visual} />
-                  <OptionHintBar
-                    barWidthPct={visual.barWidthPct}
-                    isLoading={isEvaluatingHints && showHints}
-                  />
-                </SegmentedControlItem>
-              );
-            })}
-          </SegmentedControl>
-        </div>
-      </div>
+    <div className="fabric-spec-card flex flex-col overflow-hidden rounded-[20px]">
+      <NodeHeader title={t("v2.fabricTitle")} probability={probability} dragHandleProps={dragHandleProps} />
+      <FabricSpecEditor key={garment.id} garment={garment} sampleProject={sampleProject}
+        onChange={onConfirm} optionHints={optionHints} showHints={showHints} />
     </div>
   );
 }

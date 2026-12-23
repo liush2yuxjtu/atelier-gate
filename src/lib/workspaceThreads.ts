@@ -70,6 +70,7 @@ export function cloneGarmentPackage(garment: GarmentPackage, nextId?: string): G
   return {
     ...garment,
     id: nextId ?? garment.id,
+    garmentSpec: garment.garmentSpec ? structuredClone(garment.garmentSpec) : undefined,
     pins: Array.isArray(garment.pins) ? garment.pins.map((p) => ({ ...p })) : [],
     approvalArtifact: garment.approvalArtifact ? { ...garment.approvalArtifact } : null,
     approvalGallery: Array.isArray(garment.approvalGallery)

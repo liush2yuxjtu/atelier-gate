@@ -326,6 +326,42 @@ try {
     `status=${zipRes.status} bytes=${zipRes.raw.length} pkMagic=${isZipMagic}`,
   );
 
+  const { SAMPLE_PRESETS } = await import(join(APP_ROOT, "src/lib/samples.ts"));
+  const preset = SAMPLE_PRESETS.find(({ id }) => id === "clo-myz0571");
+  const sampleV2 = { ...preset.garment, humanApproved: true };
+  const spec = sampleV2.garmentSpec;
+  const blockedV2 = {
+    ...sampleV2,
+    garmentSpec: {
+      ...spec,
+      topology: { ...spec.topology, edgeFinish: null },
+      measurements: { ...spec.measurements, locked: false },
+    },
+  };
+  const postV2 = (path, body) => sendHttp({
+    port, path, body, method: "POST",
+    headers: { "Content-Type": "application/json", "X-Atelier-Dev": "1" },
+  });
+  const pending = await postV2("/api/evaluate", { garment: blockedV2 });
+  check("api_v2_incomplete_fabric_and_pattern", pending.status === 200 &&
+    pending.json?.gates?.fabric < 0.72 && pending.json?.gates?.pattern < 0.72);
+  const ready = await postV2("/api/evaluate", { garment: sampleV2 });
+  check("api_v2_complete_fabric_and_pattern", ready.status === 200 &&
+    ready.json?.gates?.fabric >= 0.72 && ready.json?.gates?.pattern >= 0.72);
+  const rejected = await postV2("/api/export-handoff-pack", {
+    mode: "final", garment: blockedV2, evaluation: ready.json,
+  });
+  check("api_v2_incomplete_final_export_409", rejected.status === 409);
+  const stored = await postV2("/api/export-handoff-pack", {
+    mode: "final", garment: sampleV2, evaluation: ready.json,
+  });
+  if (stored.json?.packId) createdPackDirs.push(join(TMP_HANDOFFS_DIR, stored.json.packId));
+  check("api_v2_final_spec_readback", stored.status === 200 &&
+    JSON.stringify(stored.json?.garmentSpec) === JSON.stringify(spec));
+  const structuredBrief = await readFile(join(TMP_HANDOFFS_DIR, stored.json.packId, "WORKER_BRIEF.md"), "utf8");
+  check("api_v2_handoff_brief", structuredBrief.includes("袖笼深 20.5 cm") &&
+    structuredBrief.includes("针织原型") && structuredBrief.includes("独立另裁领"));
+
   const assetQueryGalleryRes = await sendHttp({
     port,
     method: "GET",

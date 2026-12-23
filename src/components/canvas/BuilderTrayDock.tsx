@@ -24,12 +24,10 @@ import type {
   CorsetChoice,
   ElementKind,
   EvaluationResponse,
-  FabricChoice,
   FixedPresetKind,
   GarmentPackage,
   RuchingChoice,
   SilhouetteChoice,
-  SizeBaseChoice,
   SleeveChoice,
   StrapChoice,
 } from "../../lib/types";
@@ -63,18 +61,6 @@ interface BuilderTrayDockProps {
   onUploadBackPhoto: (file: File) => void;
   onPickPreset: (preset: FixedPresetKind) => void;
 }
-
-const FABRIC_DOTS: Array<{
-  id: FabricChoice;
-  labelKey: MessageKey;
-  color: string;
-}> = [
-  { id: "satin", labelKey: "fabric.satin.name", color: "#2d3038" },
-  { id: "jersey", labelKey: "fabric.jersey.name", color: "#4e5660" },
-  { id: "twill", labelKey: "fabric.twill.name", color: "#dfd6c2" },
-  { id: "lace_mesh", labelKey: "fabric.lace_mesh.name", color: "#d5ae72" },
-  { id: "heavy_knit", labelKey: "fabric.heavy_knit.name", color: "#685a50" },
-];
 
 export function BuilderTrayDock({
   activePreset,
@@ -132,43 +118,6 @@ export function BuilderTrayDock({
 
   function renderQuickTrayControls() {
     switch (activePreset) {
-      case "fabric_drape":
-        return (
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {FABRIC_DOTS.map((dot) => {
-              const selected = garment.fabric === dot.id;
-              const label = t(dot.labelKey);
-              return (
-                <button
-                  key={dot.id}
-                  type="button"
-                  onClick={() =>
-                    onQuickPatch(
-                      { fabric: dot.id, fabricConfirmed: true },
-                      t("fabric.triggerSelect", { label }),
-                    )
-                  }
-                  title={label}
-                  aria-label={label}
-                  className="group flex cursor-pointer items-center gap-2 rounded-full border bg-transparent px-2.5 py-1 transition-colors duration-150"
-                  style={{
-                    borderColor: selected ? "var(--ink)" : "transparent",
-                  }}
-                >
-                  <span
-                    className="size-6 rounded-full border border-black/15 shadow-inner transition-transform duration-150 group-hover:scale-110"
-                    style={{ backgroundColor: dot.color }}
-                  />
-                  {selected ? (
-                    <span className="atelier-sm font-semibold text-[var(--ink)]">
-                      {label}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        );
       case "silhouette_stage":
         return (
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -389,35 +338,6 @@ export function BuilderTrayDock({
                 </button>
               );
             })}
-          </div>
-        );
-      case "dxf_frame":
-        return (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {(["US 0", "US 4", "US 8", "M / US 10"] as SizeBaseChoice[]).map(
-              (sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() =>
-                    onQuickPatch(
-                      { sizeBase: sz, patternConfirmed: true },
-                      t("pattern.triggerSize", { size: sz }),
-                    )
-                  }
-                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium tabular-nums transition-colors duration-150"
-                  style={{
-                    borderColor:
-                      garment.sizeBase === sz ? "var(--ink)" : "var(--border)",
-                    backgroundColor:
-                      garment.sizeBase === sz ? "var(--ink)" : "var(--surface)",
-                    color: garment.sizeBase === sz ? "#ffffff" : "var(--ink)",
-                  }}
-                >
-                  {sz}
-                </button>
-              ),
-            )}
           </div>
         );
       case "color_sampling":

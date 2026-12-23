@@ -2,6 +2,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import { decodeRasterBase64, TMP_CODEX_AUTH_CACHE } from "./images.mjs";
 import { isIsolatedRuntime } from "./runtime.mjs";
 import { responseEvents } from "./responseEvents.mjs";
+import {
+  applyV2GateRequirements,
+  hasLockedV2Measurements,
+  hasReadyV2Fabric,
+  TOPOLOGY_OPTIONS,
+} from "../shared/garment-spec.mjs";
 export { resolveLocalImageBuffer, resolveSampleImageDataUrl, TMP_GENERATED_DIR, TMP_HANDOFFS_DIR } from "./images.mjs";
 import {
   SERVER_STATE_MACHINES,
@@ -228,7 +234,9 @@ export function buildIntentDecisionQuestions() {
 }
 
 export function buildEvaluationState(garment, message, { front, back }) {
+  const spec = garment.garmentSpec?.schemaVersion === 2 ? garment.garmentSpec : null;
   return {
+    ...(spec ? { garment_spec_v2: spec } : {}),
     garment_title: garment.title || "Untitled Garment",
     views_scope: {
       has_front_photo: Boolean(front),
@@ -253,7 +261,7 @@ export function buildEvaluationState(garment, message, { front, back }) {
       stretch_level: garment.stretchLevel ?? null,
       gsm_weight: garment.gsmWeight ?? 220,
       sheer_opacity: garment.sheerOpacity ?? 0,
-      confirmed: Boolean(garment.fabricConfirmed),
+      confirmed: spec ? hasReadyV2Fabric(spec) : Boolean(garment.fabricConfirmed),
     },
     neckline_strap: {
       neckline: garment.neckline || "unspecified",
@@ -292,7 +300,7 @@ export function buildEvaluationState(garment, message, { front, back }) {
       chest_ease_cm: garment.chestEaseCm ?? null,
       has_dxf: Boolean(garment.dxfName),
       dxf_entities: garment.dxfEntityCount || 0,
-      confirmed: Boolean(garment.patternConfirmed),
+      confirmed: spec ? hasLockedV2Measurements(spec) : Boolean(garment.patternConfirmed),
     },
     designer_latest_message: message || "none",
   };
@@ -412,7 +420,28 @@ const BACK_DEPENDENT_HINT_FIELDS = new Set([
   "closure",
   "closureLocation",
   "hardwareFinish",
+  "topology_dart",
+  "topology_splicing",
 ]);
+
+const TOPOLOGY_CHOICE_DESCRIPTIONS = {
+  separate_collar: "Collar made from a separately cut piece with a join seam.",
+  integrated_collar: "Stand collar continuous with a body piece.",
+  bound_collar: "Neckline finished by a narrow binding instead of a collar piece.",
+  set_in: "Separate sleeve sewn into a conventional armhole seam.",
+  raglan: "Sleeve seam runs diagonally toward the neckline.",
+  kimono: "Sleeve cut in one piece with the bodice.",
+  sleeveless_cutout: "Sleeveless armhole or exposed shoulder cutout.",
+  no_dart: "No body darts or shaping divisions visible.",
+  bust_waist_dart: "Visible bust or waist darts that end inside the panel.",
+  underbust_seam: "Horizontal underbust division across the bodice.",
+  princess_seam: "Long curved seams travelling vertically over the bust.",
+  single_fabric: "The construction uses one fabric across all panels.",
+  spliced_panels: "Separate panels visibly use different materials.",
+  single_fold: "Single turned fabric edge.",
+  binding: "Separate narrow binding enclosing the edge.",
+  facing_rib: "Facing or a rib band finishes the edge.",
+};
 
 const FRONT_VISIBLE_CLOSURE_VALUES = new Set([
   "front_half_zip",
@@ -834,6 +863,7 @@ export async function evaluateOptionHintsWithLuna({
   frontResolved,
   backResolved,
   apiKey,
+  topology,
 }) {
   const imageDataUrls = [];
   if (frontResolved) imageDataUrls.push(frontResolved);
@@ -850,10 +880,33 @@ export async function evaluateOptionHintsWithLuna({
   ].join("\n\n");
 
   const [batchA, batchB] = buildOptionHintQuestionBatches();
-  const settled = await Promise.allSettled([
+  const calls = [
     callLunaDecisions({ promptText, imageDataUrls, questions: batchA, apiKey }),
     callLunaDecisions({ promptText, imageDataUrls, questions: batchB, apiKey }),
-  ]);
+  ];
+  if (topology) {
+    const confirmed = {};
+    const questions = [];
+    for (const [field, choices] of Object.entries(TOPOLOGY_OPTIONS)) {
+      if (choices.includes(topology[field])) {
+        confirmed[field] = topology[field];
+        continue;
+      }
+      questions.push({
+        name: "topology_" + field,
+        type: "choice",
+        instructions: "Identify " + field + " from visible garment construction. Keep probabilities low when seams or views are obscured.",
+        choices: criteriaToChoices(Object.fromEntries(choices.map((value) => [value, TOPOLOGY_CHOICE_DESCRIPTIONS[value]]))),
+      });
+    }
+    if (questions.length > 0) {
+      calls.push(callLunaDecisions({
+        promptText: promptText + "\nUse these explicit selections as context only: " + JSON.stringify(confirmed),
+        imageDataUrls, questions, apiKey, timeoutMs: 950,
+      }));
+    }
+  }
+  const settled = await Promise.allSettled(calls);
 
   const mergedAnswers = {};
   let costUsd = 0;
@@ -878,10 +931,11 @@ export async function callLunaDecisions({
   imageDataUrls = [],
   questions,
   apiKey,
+  timeoutMs = 35_000,
 }) {
   const startedAt = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 35_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const content = [{ type: "input_text", text: promptText }];
     for (const url of imageDataUrls) {
@@ -936,14 +990,16 @@ export async function callLunaDecisions({
 }
 
 export function evaluateDeterministicFallback(garment, { front, back }, visionCount) {
-  const gates = {
+  const spec = garment.garmentSpec;
+  const fabricConfirmed = spec ? hasReadyV2Fabric(spec) : garment.fabric && garment.fabricConfirmed;
+  const patternConfirmed = spec ? hasLockedV2Measurements(spec) : garment.sizeBase && garment.patternConfirmed;
+  const gates = applyV2GateRequirements({
     views: front && back && garment.viewsConfirmed === true ? 0.99 : front || back ? 0.35 : 0.02,
     color:
       Boolean(garment.baseColorHex) && Boolean(garment.colorConfirmed)
         ? 0.99
         : 0.12,
-    fabric:
-      Boolean(garment.fabric) && Boolean(garment.fabricConfirmed) ? 0.99 : 0.12,
+    fabric: fabricConfirmed ? 0.99 : 0.12,
     trim:
       Boolean(garment.neckline) &&
       Boolean(garment.edgeFinish) &&
@@ -964,11 +1020,8 @@ export function evaluateDeterministicFallback(garment, { front, back }, visionCo
       Boolean(garment.closure) && Boolean(garment.closureConfirmed)
         ? 0.99
         : 0.12,
-    pattern:
-      Boolean(garment.sizeBase) && Boolean(garment.patternConfirmed)
-        ? 0.99
-        : 0.12,
-  };
+    pattern: patternConfirmed ? 0.99 : 0.12,
+  }, garment);
   const routing = evaluateGateRoutingTransition(null, { hasInput: visionCount > 0, gates });
   const passed = routing.passedGateCount;
   return {

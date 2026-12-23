@@ -286,6 +286,8 @@ export function InfiniteCanvas({
     [focusedNodeId, nodes],
   );
 
+  const visualEditor = readerNode?.kind === "fabric_drape" || readerNode?.kind === "dxf_frame";
+
   return (
     <div
       ref={viewportRef}
@@ -628,14 +630,15 @@ export function InfiniteCanvas({
         <aside
           data-canvas-ui="true"
           data-reader-sheet="true"
+          data-visual-editor={visualEditor ? "true" : undefined}
           aria-label={t("reader.titleBadge")}
           onPointerDown={(e) => e.stopPropagation()}
           className="pointer-events-auto fixed top-[68px] right-4 bottom-4 z-40 flex w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-[24px] border border-[var(--border-strong)] bg-[var(--surface)]/98 backdrop-blur-md"
           style={{ boxShadow: "var(--shadow-node-active)" }}
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+          <div className="reader-editor-header flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[13px] font-semibold text-[var(--accent)]">
+              <span className="reader-editor-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[13px] font-semibold text-[var(--accent)]">
                 <BookOpen className="size-3.5" aria-hidden="true" />
                 <span>{t("reader.titleBadge")}</span>
               </span>
@@ -647,7 +650,7 @@ export function InfiniteCanvas({
               <button
                 type="button"
                 onClick={() => onZoomToNode(readerNode.id)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[13px] font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+                className="reader-editor-zoom inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[13px] font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
               >
                 <Focus className="size-3.5" aria-hidden="true" />
                 <span>{t("reader.zoomCardBtn")}</span>
@@ -683,7 +686,7 @@ export function InfiniteCanvas({
 
           {nodes.length > 1 ? (
             <div
-              className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg-canvas)]/70 px-4 py-2"
+              className="reader-editor-navigation flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg-canvas)]/70 px-4 py-2"
               data-scrollable="true"
             >
               {nodes.map((item) => {

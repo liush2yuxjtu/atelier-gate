@@ -1,3 +1,14 @@
+import type {
+  CUFF_ELASTIC_TIERS,
+  ELASTICITY_TIERS,
+  INTERLINING_ZONES,
+  MEASUREMENT_SOURCES,
+  POM_KEYS,
+  PROTOTYPE_ROUTES,
+  TOPOLOGY_OPTIONS,
+  VOLUME_TIERS,
+} from "../../shared/garment-spec.mjs";
+
 export type ProviderId = "luna-decisions";
 
 export type FixedPresetKind =
@@ -251,6 +262,61 @@ export interface DxfPreviewData {
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
+export type FabricElasticityTier = (typeof ELASTICITY_TIERS)[number];
+export type PrototypeRoute = (typeof PROTOTYPE_ROUTES)[number];
+export type TopologyField = keyof typeof TOPOLOGY_OPTIONS;
+export type GarmentTopology = {
+  [Field in TopologyField]: (typeof TOPOLOGY_OPTIONS)[Field][number] | null;
+};
+export type TopologyHintField = `topology_${TopologyField}`;
+export type VolumeTier = keyof typeof VOLUME_TIERS;
+export type CuffElasticTier = keyof typeof CUFF_ELASTIC_TIERS;
+export type Interlining = Record<(typeof INTERLINING_ZONES)[number], boolean>;
+
+export interface FabricPhysics {
+  warpStretchPct: number | null;
+  weftStretchPct: number | null;
+  gsm: number;
+  bending: { warpMicroNm: number; weftMicroNm: number } | null;
+}
+
+export interface FabricSelection {
+  skuId: string;
+  availability: "in_stock" | "sample";
+  name: { "zh-CN": string; en: string };
+  elasticityTier: FabricElasticityTier;
+  prototypeRoute: PrototypeRoute;
+  physics: FabricPhysics;
+}
+
+export interface GarmentFeel {
+  volumeTier: VolumeTier;
+  cuffElasticTier: CuffElasticTier;
+  interlining: Interlining;
+  flareExpansionCm: number;
+  fullnessRatio: number;
+  cuffContractionRatio: number;
+}
+
+export type PomKey = (typeof POM_KEYS)[number];
+export type GarmentPom = Record<PomKey, number | null>;
+export type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
+
+export interface GarmentMeasurements {
+  baseSize: SizeBaseChoice | null;
+  source: MeasurementSource;
+  locked: boolean;
+  pom: GarmentPom;
+}
+
+export interface GarmentSpecV2 {
+  schemaVersion: 2;
+  fabric: FabricSelection | null;
+  topology: GarmentTopology;
+  feel: GarmentFeel;
+  measurements: GarmentMeasurements;
+}
+
 export interface GarmentPackage {
   id: string;
   title: string;
@@ -268,6 +334,7 @@ export interface GarmentPackage {
   lining: LiningChoice;
   drapeLevel: number;
   stretchLevel: number;
+  garmentSpec?: GarmentSpecV2;
   fabricConfirmed: boolean;
   closure: ClosureChoice | null;
   closureConfirmed: boolean;
@@ -330,6 +397,7 @@ export interface HandoffPackFileEntry {
 export interface HandoffPackReceipt {
   packId: string;
   garmentTitle: string;
+  garmentSpec?: GarmentSpecV2;
   imageCount: number;
   zoomInCount?: number;
   differentAngleCount?: number;
@@ -381,7 +449,8 @@ export type OptionHintField =
   | "surfaceSplicing"
   | "closure"
   | "closureLocation"
-  | "hardwareFinish";
+  | "hardwareFinish"
+  | TopologyHintField;
 
 export interface OptionProbabilityHint {
   value: string;

@@ -50,6 +50,7 @@ import {
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
 } from "./lib/dxf";
+import { getGarmentSpec } from "./lib/garmentSpec";
 import { useI18n, type MessageKey } from "./lib/i18n";
 import { enMessages } from "./lib/i18n/locales/en";
 import { zhCNMessages } from "./lib/i18n/locales/zh-CN";
@@ -114,9 +115,9 @@ const FIXED_PRESET_CATALOG: PresetCatalogEntry[] = [
   { kind: "landmark_pins", labelKey: "card.landmark_pins", gate: "trim", jevSharePct: 20.2, jevConf: 0.92, x: 1060, y: -180, width: 440 },
   { kind: "fabric_drape", labelKey: "card.fabric_drape", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -490, y: -180, width: 430 },
   { kind: "surface_splicing", labelKey: "card.surface_splicing", gate: "fabric", jevSharePct: 16.3, jevConf: 0.85, x: -1440, y: -180, width: 420 },
-  { kind: "hem_occlusion", labelKey: "card.hem_occlusion", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 1060, y: 820, width: 430 },
+  { kind: "hem_occlusion", labelKey: "card.hem_occlusion", gate: "silhouette", jevSharePct: 13.9, jevConf: 0.94, x: 1060, y: 910, width: 430 },
   { kind: "dxf_frame", labelKey: "card.dxf_frame", gate: "pattern", jevSharePct: 12.3, jevConf: 0.90, x: 1060, y: 220, width: 450 },
-  { kind: "sleeve_armhole", labelKey: "card.sleeve_armhole", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -490, y: 580, width: 430 },
+  { kind: "sleeve_armhole", labelKey: "card.sleeve_armhole", gate: "sleeve", jevSharePct: 10.7, jevConf: 0.93, x: -490, y: 680, width: 430 },
   { kind: "strap_shoulder", labelKey: "card.strap_shoulder", gate: "trim", jevSharePct: 11.6, jevConf: 0.91, x: -1440, y: 300, width: 420 },
   { kind: "view_pair", labelKey: "card.view_pair", gate: "views", jevSharePct: 10.4, jevConf: 0.83, x: 520, y: -180, width: 490 },
   { kind: "silhouette_stage", labelKey: "card.silhouette_stage", gate: "silhouette", jevSharePct: 9.1, jevConf: 0.88, x: 520, y: 480, width: 450 },
@@ -198,13 +199,25 @@ function initialNodes(): CanvasNode[] {
   ];
 }
 
+function patternUploadStatus(garment: GarmentPackage): Partial<GarmentPackage> {
+  const spec = garment.garmentSpec;
+  if (!spec) return { patternConfirmed: true };
+  return {
+    patternConfirmed: false,
+    garmentSpec: {
+      ...spec,
+      measurements: { ...spec.measurements, source: "designer_estimate", locked: false },
+    },
+  };
+}
+
 function nodeHeightEstimate(kind: ElementKind): number {
   if (kind === "source_board") return 910;
   if (kind === "image_approval") return 690;
   if (kind === "ready_seal") return 1080;
   if (kind === "view_pair") return 500;
-  if (kind === "dxf_frame") return 480;
-  if (kind === "fabric_drape") return 530;
+  if (kind === "dxf_frame") return 645;
+  if (kind === "fabric_drape") return 700;
   if (kind === "silhouette_stage") return 500;
   return 430;
 }
@@ -507,6 +520,14 @@ export function App() {
     }
   });
   const optionHintsCacheRef = useRef<Map<string, OptionHintMap>>(new Map());
+  const specRechecks = useMemo(() => new Map<string, { timer: number; controller: AbortController }>(), []);
+  useEffect(() => () => {
+    for (const check of specRechecks.values()) {
+      window.clearTimeout(check.timer);
+      check.controller.abort();
+    }
+    specRechecks.clear();
+  }, [specRechecks]);
 
   const toggleShowHints = useCallback(() => {
     setShowHints((prev) => {
@@ -1063,22 +1084,32 @@ export function App() {
       message?: string,
       triggerLabel?: string,
       forceRefreshHints = false,
+      specSignal?: AbortSignal,
     ) => {
       const targetThreadId = requestedGarment.id;
+      const pendingCheck = specRechecks.get(targetThreadId);
+      if (pendingCheck && pendingCheck.controller.signal !== specSignal) {
+        window.clearTimeout(pendingCheck.timer);
+        pendingCheck.controller.abort();
+        specRechecks.delete(targetThreadId);
+      }
+      if (specSignal?.aborted) return;
       const targetGarment = threadStoreRef.current.threads[targetThreadId]?.garment;
       if (!targetGarment) return;
       const seq = dispatchEval({ type: "START" }, targetThreadId)?.activeSeq;
       if (seq == null) return;
       trackWorkspace("eval_started", targetThreadId);
 
-      const visionKey = `${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
+      const photosKey = `${targetGarment.frontImage || ""}|${targetGarment.backImage || ""}`;
+      const topology = targetGarment.garmentSpec?.topology;
+      const visionKey = topology ? `${photosKey}|${JSON.stringify(topology)}` : photosKey;
       const cachedHints = !forceRefreshHints
         ? optionHintsCacheRef.current.get(visionKey)
         : undefined;
       const shouldRequestHints =
         Boolean(targetGarment.frontImage || targetGarment.backImage) &&
         !cachedHints;
-      if (shouldRequestHints) {
+      if (shouldRequestHints && !specSignal) {
         setIsEvaluatingHints(true, targetThreadId);
       } else if (cachedHints) {
         setOptionHints(cachedHints, targetThreadId);
@@ -1107,6 +1138,7 @@ export function App() {
 
         const response = await fetch("/api/evaluate", {
           method: "POST",
+          signal: specSignal,
           headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
           body: JSON.stringify({
             provider: targetProvider,
@@ -1125,7 +1157,7 @@ export function App() {
         if (!response.ok) {
           throw new Error(data.error || `HTTP ${response.status}`);
         }
-        if (seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
+        if (specSignal?.aborted || seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
 
         if (shouldRequestHints) {
           const freshHints = data.optionHints ?? {};
@@ -1152,6 +1184,8 @@ export function App() {
           }
           gateMilestones.current.set(targetThreadId, passed);
         }
+
+        if (specSignal) return;
 
         const { routingOutcome, targetElement: targetKind } =
           resolveEvaluationTarget(data, hadMessage);
@@ -1238,14 +1272,14 @@ export function App() {
           );
         }
         spawnOrFocusElement(targetKind, targetProvider, true, targetThreadId);
-      } catch (err) {
-        if (seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
+      } catch {
+        if (specSignal?.aborted || seq !== threadStoreRef.current.threads[targetThreadId]?.evalMachine.activeSeq) return;
         setIsEvaluatingHints(false, targetThreadId);
         dispatchEval(
           {
             type: "FAIL",
             seq,
-            error: err instanceof Error ? err.message : t("error.evalFailed"),
+            error: t("error.evalFailed"),
           },
           targetThreadId,
         );
@@ -1259,6 +1293,7 @@ export function App() {
       setOptionHints,
       setStatusNotice,
       spawnOrFocusElement,
+      specRechecks,
       syncCustomProject,
       t,
     ],
@@ -1461,6 +1496,7 @@ export function App() {
       hardwareFinish: "none",
       avatarStandard: "mia_apose",
       garmentLengthCm: 58,
+      garmentSpec: getGarmentSpec({ sizeBase: null }),
       chestEaseCm: 6,
       humanApproved: false,
       approvalArtifact: null,
@@ -1491,15 +1527,37 @@ export function App() {
 
   const handleConfirmPatch = useCallback(
     (patch: Partial<GarmentPackage>, triggerLabel: string, card: FixedPresetKind) => {
-      const updated: GarmentPackage = { ...garment, ...patch };
+      const current = threadStoreRef.current.threads[garment.id]?.garment;
+      if (!current) return;
+      const updated = setGarment({ ...current, ...patch }, garment.id);
+      if (!updated || updated === current) return;
       trackWorkspace("card_confirmed", garment.id, undefined, {
         cardKind: card, gateKey: ELEMENT_LAYOUT[card].gate,
       });
-      setGarment(updated);
       syncCustomProject(updated);
+
+      if (card === "fabric_drape" || (card === "dxf_frame" && patch.patternConfirmed === false)) {
+        const pending = specRechecks.get(garment.id);
+        if (pending) {
+          window.clearTimeout(pending.timer);
+          pending.controller.abort();
+        }
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+          if (threadStoreRef.current.threads[garment.id]?.garment !== updated) {
+            specRechecks.delete(garment.id);
+            return;
+          }
+          void runEvaluation(updated, provider, undefined, triggerLabel, false, controller.signal).finally(() => {
+            if (specRechecks.get(garment.id)?.controller === controller) specRechecks.delete(garment.id);
+          });
+        }, 280);
+        specRechecks.set(garment.id, { timer, controller });
+        return;
+      }
       void runEvaluation(updated, provider, undefined, triggerLabel);
     },
-    [garment, provider, runEvaluation, setGarment, syncCustomProject],
+    [garment.id, provider, runEvaluation, setGarment, specRechecks, syncCustomProject],
   );
 
   const handleUploadPhoto = useCallback(
@@ -1584,7 +1642,7 @@ export function App() {
         dxfEntityCount: parsed.entityCount,
         dxfPreview: parsed,
         sizeBase: old.sizeBase ?? "M / US 10",
-        patternConfirmed: true,
+        ...patternUploadStatus(old),
       }, targetId, target.designRevision);
       if (!updated || updated === old) return;
       trackWorkspace("asset_upload_dxf", targetId);
@@ -1683,7 +1741,7 @@ export function App() {
           dxfEntityCount: parsed.entityCount,
           dxfPreview: parsed,
           sizeBase: nextGarment.sizeBase ?? "M / US 10",
-          patternConfirmed: true,
+          ...patternUploadStatus(nextGarment),
         };
         notes.push(dxfFile.name);
       }
@@ -3298,6 +3356,7 @@ export function App() {
               return (
                 <FabricDrapeNode
                   garment={garment}
+                  sampleProject={SAMPLE_PRESETS.some((preset) => preset.id === activeThread.basePresetId)}
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}
