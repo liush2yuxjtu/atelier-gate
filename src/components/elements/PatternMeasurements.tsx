@@ -1,10 +1,18 @@
 import { Lock, Unlock } from "lucide-react";
 import { useId, useState } from "react";
-import { BASE_SIZES, hasCompletePom, MEASUREMENT_SOURCES, POM_KEYS } from "../../../shared/garment-spec.mjs";
+import {
+  BASE_SIZES, getTeeFitTier, hasCompletePom, isTeeReferenceSize, LEGACY_POM_KEYS,
+  MEASUREMENT_CATEGORIES, MEASUREMENT_SOURCES, POM_KEYS, TEE_CHEST_BANDS,
+} from "../../../shared/garment-spec.mjs";
 import { getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n, type MessageKey } from "../../lib/i18n";
-import { buildShirtTargets, getShirtChestEase, getShirtChestMinimum, SHIRT_FIT_TIERS, type ShirtFitTier } from "../../lib/shirtEase";
-import type { AvatarStandardChoice, GarmentPackage, MeasurementSource, SizeBaseChoice } from "../../lib/types";
+import {
+  buildShirtTargets, getShirtArmholeDepth, getShirtChestEase, getShirtChestMinimum, SHIRT_FABRIC_POM,
+  SHIRT_FIT_TIERS, type ShirtFitTier,
+} from "../../lib/shirtEase";
+import type {
+  AvatarStandardChoice, GarmentMeasurements, GarmentPackage, MeasurementCategory, MeasurementSource, PomKey, SizeBaseChoice,
+} from "../../lib/types";
 
 const AVATAR_STANDARDS = [
   ["mia_apose", "pattern.avatar.mia_apose"],
@@ -12,70 +20,146 @@ const AVATAR_STANDARDS = [
   ["us_4_std", "pattern.avatar.us_4_std"],
 ] as const satisfies readonly (readonly [AvatarStandardChoice, MessageKey])[];
 
-export function PatternMeasurements({
-  garment,
-  onConfirm,
-}: {
+function TeeFitPicker({ baseSize, chest, locked, chooseChest }: {
+  baseSize: SizeBaseChoice | null;
+  chest: number | null;
+  locked: boolean;
+  chooseChest: (chest: number) => void;
+}) {
+  const { t } = useI18n();
+  const tier = getTeeFitTier(baseSize, chest);
+  const [opened, setOpened] = useState<ShirtFitTier | null>();
+  const openBand = TEE_CHEST_BANDS.find((band) => band.tier === (opened === undefined ? tier : opened));
+  if (!isTeeReferenceSize(baseSize)) return <p className="spec-quiet">{t("v2.tee.mOnly")}</p>;
+
+  return (
+    <fieldset className="spec-option-group">
+      <legend>{t("v2.tee.fit")}</legend>
+      <div className="pattern-fit-options tee-fit-options">
+        {TEE_CHEST_BANDS.map((band) => (
+          <button key={band.tier} type="button" aria-expanded={openBand === band} data-matched={tier === band.tier}
+            onClick={() => setOpened(openBand === band ? null : band.tier)}>
+            {t(`v2.fit.${band.tier}`)}
+            <span>{band.min}–{band.max}</span>
+          </button>
+        ))}
+      </div>
+      {chest !== null ? (
+        <p className={tier ? "spec-quiet" : "spec-warning"} role="status" data-tee-fit={tier ?? "unclassified"}>
+          {tier ? t("v2.tee.matched", { chest, fit: t(`v2.fit.${tier}`) }) : t("v2.tee.unclassified", { chest })}
+        </p>
+      ) : null}
+      {openBand?.suggestions.length ? (
+        <div className="tee-suggestions" role="group" aria-label={t("v2.tee.suggestions")}>
+          {openBand.suggestions.map(([value, ease]) => (
+            <button key={value} type="button" disabled={locked} aria-pressed={chest === value}
+              onClick={() => chooseChest(value)}>
+              <strong>{value} cm</strong>
+              <span>{t("v2.tee.ease", { ease })}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+export function PatternMeasurements({ garment, onEdit, onConfirm, onInspect }: {
   garment: GarmentPackage;
+  onEdit: (measurements: GarmentMeasurements, avatar: AvatarStandardChoice) => void;
   onConfirm: (patch: Partial<GarmentPackage>, label: string) => void;
+  onInspect: (key: PomKey | null, source: "pointer" | "focus") => void;
 }) {
   const { t } = useI18n();
   const spec = getGarmentSpec(garment);
   const saved = spec.measurements;
-  const [draft, setDraft] = useState(saved);
-  const [avatar, setAvatar] = useState(garment.avatarStandard ?? "mia_apose");
-  const fitNoteId = useId();
+  const avatar = garment.avatarStandard ?? "mia_apose";
   const chestErrorId = useId();
-  const { baseSize, shirtFitTier, pom } = draft;
+  const { baseSize, shirtFitTier, pom, locked, source } = saved;
+  const category = saved.category ?? "shirt";
+  const shirt = category === "shirt";
+  const keys = locked && saved.category === undefined ? LEGACY_POM_KEYS : POM_KEYS;
   const designLength = pom.length ?? garment.garmentLengthCm ?? null;
-  const chestMinimum = shirtFitTier && baseSize ? getShirtChestMinimum(baseSize, spec.fabric) : undefined;
-  const chestBelowFloor = chestMinimum !== undefined && pom.chest !== null && pom.chest < chestMinimum;
+  const chest = pom.chest ?? null;
+  const chestMinimum = shirt && baseSize && (!locked || saved.category || shirtFitTier)
+    ? getShirtChestMinimum(baseSize, spec.fabric) : undefined;
+  const chestBelowFloor = chestMinimum !== undefined && chest !== null && chest < chestMinimum;
   const complete = Boolean(baseSize) && hasCompletePom(pom) && !chestBelowFloor;
 
+  function edit(patch: Partial<GarmentMeasurements>, nextAvatar = avatar) {
+    if (!locked) onEdit({ ...saved, category, ...patch }, nextAvatar);
+  }
+
+  function changeCategory(next: MeasurementCategory) {
+    if (saved.category === next) return;
+    edit({ category: next, source: "designer_estimate", shirtFitTier: undefined, shirtAutoPom: undefined });
+  }
+
   function applyShirtFit(tier: ShirtFitTier) {
-    if (saved.locked || !baseSize) return;
-    setDraft({
-      ...draft,
+    if (!baseSize) return;
+    edit({
       shirtFitTier: tier,
+      shirtAutoPom: [...SHIRT_FABRIC_POM],
       pom: buildShirtTargets(tier, baseSize, spec.fabric, garment.sleeveStyle, { ...pom, length: designLength }),
       source: "designer_estimate",
     });
   }
 
   function changeSize(size: SizeBaseChoice) {
-    const empty = getGarmentSpec({ sizeBase: null }).measurements.pom;
-    const nextPom = shirtFitTier
+    const nextPom = shirt && shirtFitTier
       ? buildShirtTargets(shirtFitTier, size, spec.fabric, garment.sleeveStyle, {
-        ...empty, length: designLength, sleeveLen: pom.sleeveLen,
+        ...pom, length: designLength, cuff: null, neckCirc: null,
       })
-      : baseSize === null ? pom : empty;
-    setDraft({ ...draft, baseSize: size, pom: nextPom, source: "designer_estimate" });
+      : pom;
+    edit({
+      baseSize: size,
+      pom: nextPom,
+      shirtAutoPom: shirt && shirtFitTier ? [...SHIRT_FABRIC_POM] : undefined,
+      source: "designer_estimate",
+    });
+  }
+
+  function editMeasure(key: PomKey, value: number | null) {
+    const nextPom = { ...pom, [key]: value };
+    if (shirt && key === "chest" && value !== null && baseSize && saved.shirtAutoPom?.includes("armhole")) {
+      nextPom.armhole = getShirtArmholeDepth(baseSize, value);
+    }
+    edit({
+      pom: nextPom,
+      shirtAutoPom: saved.shirtAutoPom?.filter((automatic) => automatic !== key),
+    });
   }
 
   function unlock() {
     onConfirm({
-      garmentSpec: { ...spec, measurements: { ...saved, locked: false, source: "designer_estimate" } },
+      garmentSpec: { ...spec, measurements: { ...saved, category, locked: false, source: "designer_estimate" } },
       patternConfirmed: false,
     }, t("v2.pom.unlock"));
   }
 
   return (
-    <form className="pattern-measurements" onSubmit={(event) => {
+    <form className="pattern-measurements" data-scrollable="true" onSubmit={(event) => {
       event.preventDefault();
-      if (saved.locked || !complete) return;
+      if (locked || !complete) return;
       onConfirm({
-        garmentSpec: { ...spec, measurements: { ...draft, locked: true } },
-        sizeBase: draft.baseSize,
+        garmentSpec: { ...spec, measurements: { ...saved, category, locked: true } },
+        sizeBase: baseSize,
         avatarStandard: avatar,
-        garmentLengthCm: draft.pom.length ?? undefined,
-        ...(shirtFitTier && baseSize && pom.chest !== null ? { chestEaseCm: getShirtChestEase(baseSize, pom.chest) } : {}),
+        garmentLengthCm: pom.length ?? undefined,
+        chestEaseCm: shirt && baseSize && chest !== null ? getShirtChestEase(baseSize, chest) : undefined,
         patternConfirmed: true,
       }, t("pattern.triggerLock"));
     }}>
+      <div className="spec-segments" role="group" aria-label={t("v2.pom.category")}>
+        {MEASUREMENT_CATEGORIES.map((value) => (
+          <button type="button" key={value} aria-pressed={category === value} disabled={locked}
+            onClick={() => changeCategory(value)}>{t(`v2.pom.category.${value}`)}</button>
+        ))}
+      </div>
       <div className="pattern-measurement-context">
         <label>
           <span>{t("v2.pom.baseSize")}</span>
-          <select required disabled={saved.locked} value={baseSize ?? ""}
+          <select required disabled={locked} value={baseSize ?? ""}
             onChange={(event) => changeSize(event.target.value as SizeBaseChoice)}>
             <option value="" disabled>—</option>
             {BASE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
@@ -83,41 +167,40 @@ export function PatternMeasurements({
         </label>
         <label>
           <span>{t("v2.pom.avatar")}</span>
-          <select disabled={saved.locked} value={avatar} onChange={(event) => setAvatar(event.target.value as AvatarStandardChoice)}>
+          <select disabled={locked} value={avatar} onChange={(event) => edit({}, event.target.value as AvatarStandardChoice)}>
             {AVATAR_STANDARDS.map(([id, key]) => <option key={id} value={id}>{t(key)}</option>)}
           </select>
         </label>
       </div>
-      <fieldset className="spec-option-group" aria-describedby={!baseSize || shirtFitTier ? fitNoteId : undefined}
-        disabled={saved.locked || !baseSize}>
-        <legend>{t("v2.fit.title")}</legend>
-        <div className="pattern-fit-options">
-          {SHIRT_FIT_TIERS.map((tier) => (
-            <button key={tier} type="button" aria-pressed={shirtFitTier === tier} onClick={() => applyShirtFit(tier)}>
-              {t(`v2.fit.${tier}`)}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      {!baseSize || shirtFitTier ? (
-        <div id={fitNoteId} role="status">
-          {!baseSize ? <p className="spec-quiet">{t("v2.fit.chooseSize")}</p> : null}
+      {shirt ? (
+        <>
+          <fieldset className="spec-option-group" disabled={locked || !baseSize}>
+            <legend>{t("v2.fit.title")}</legend>
+            <div className="pattern-fit-options">
+              {SHIRT_FIT_TIERS.map((tier) => (
+                <button key={tier} type="button" aria-pressed={shirtFitTier === tier} onClick={() => applyShirtFit(tier)}>
+                  {t(`v2.fit.${tier}`)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {!locked && !baseSize ? <p className="spec-quiet">{t("v2.fit.chooseSize")}</p> : null}
           {shirtFitTier ? (
             <>
-              <p className="spec-quiet">{t("v2.fit.estimate")} {t("v2.fit.designEstimate")}</p>
               {baseSize === "F" ? <p className="spec-quiet">{t("v2.fit.oneSize")}</p> : null}
               {!spec.fabric ? <p className="spec-quiet">{t("v2.fit.noFabric")}</p> : null}
               {shirtFitTier === "relaxed" ? <p className="spec-warning">{t("v2.fit.relaxedReview")}</p> : null}
               {shirtFitTier === "loose" ? <p className="spec-warning">{t("v2.fit.looseReview")}</p> : null}
             </>
           ) : null}
-        </div>
-      ) : null}
+        </>
+      ) : <TeeFitPicker baseSize={baseSize} chest={chest} locked={locked} chooseChest={(value) => editMeasure("chest", value)} />}
       <fieldset className="spec-option-group">
         <legend>{t("v2.pom.title")} <span className="spec-quiet">cm</span></legend>
         <div className="pattern-pom-grid">
-          {POM_KEYS.map((key) => (
-            <label key={key}>
+          {keys.map((key) => (
+            <label key={key} onPointerEnter={(event) => { if (event.pointerType !== "touch") onInspect(key, "pointer"); }}
+              onPointerLeave={() => onInspect(null, "pointer")}>
               <span>{t(`v2.pom.${key}`)}</span>
               <input
                 type="number"
@@ -125,42 +208,45 @@ export function PatternMeasurements({
                 step="any"
                 min={key === "chest" ? chestMinimum ?? 0 : 0}
                 required
-                readOnly={saved.locked}
+                readOnly={locked}
                 name={key}
                 value={pom[key] ?? ""}
                 aria-invalid={key === "chest" && chestBelowFloor || undefined}
                 aria-describedby={key === "chest" && chestBelowFloor ? chestErrorId : undefined}
+                onFocus={() => onInspect(key, "focus")}
+                onBlur={() => onInspect(null, "focus")}
                 onChange={(event) => {
                   const value = event.target.valueAsNumber;
-                  setDraft((previous) => ({
-                    ...previous,
-                    pom: { ...previous.pom, [key]: Number.isFinite(value) ? value : null },
-                  }));
+                  editMeasure(key, Number.isFinite(value) ? value : null);
                 }}
               />
             </label>
           ))}
         </div>
-        {chestBelowFloor && !saved.locked ? (
+        {chestBelowFloor && !locked ? (
           <p className="spec-warning" id={chestErrorId} role="status">{t("v2.fit.chestMinimum", { value: chestMinimum })}</p>
         ) : null}
       </fieldset>
       <div className="pattern-measurement-context">
         <label>
           <span>{t("v2.pom.source")}</span>
-          <select disabled={saved.locked} value={draft.source}
-            onChange={(event) => setDraft((previous) => ({ ...previous, source: event.target.value as MeasurementSource }))}>
-            {MEASUREMENT_SOURCES.map((source) => (
-              <option value={source} key={source}>{t(`v2.pom.${source}`)}</option>
+          <select disabled={locked} value={source}
+            onChange={(event) => edit({ source: event.target.value as MeasurementSource })}>
+            {MEASUREMENT_SOURCES.map((value) => (
+              <option value={value} key={value}>{t(`v2.pom.${value}`)}</option>
             ))}
           </select>
         </label>
-        {saved.locked ? (
-          <button type="button" className="pattern-lock-button pattern-unlock-button" onClick={unlock}>
+        {locked ? (
+          <button key="unlock" type="button" className="pattern-lock-button pattern-unlock-button"
+            onClick={(event) => {
+              event.preventDefault();
+              unlock();
+            }}>
             <Unlock aria-hidden="true" />{t("v2.pom.unlock")}
           </button>
         ) : (
-          <button type="submit" className="pattern-lock-button" disabled={!complete}>
+          <button key="lock" type="submit" className="pattern-lock-button" disabled={!complete}>
             <Lock aria-hidden="true" />{t("v2.pom.lock")}
           </button>
         )}

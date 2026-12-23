@@ -22,6 +22,8 @@ Run `npm run verify` for the offline checks followed by the isolated loopback AP
 
 For runtime evidence, drive the changed entry point over loopback HTTP or Stdio MCP. Use the browser surface when the claim depends on rendering or interaction.
 
+For stock, construction, feel or measurements, run the stock reader verifier documented in `site/.agents/skills/verify/SKILL.md` on Boat. Read both the browser receipt and the real API handoff receipt for measurement changes.
+
 **`atelier-gate` (`deploy/app`) runtime boundaries:**
 - Never read, print, grep, or commit `.env.local` or secret/credential values (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `AI_GATEWAY_API_KEY`, `PI_CODEX_OAUTH_JSON`).
 - Never delete historical Supabase telemetry rows. Always pass `-H "X-Atelier-Dev: 1"` (or `Cookie: ag_dev=1`, or `?dev=1` in browsers) on verification requests; local loopback verifiers must unset Supabase and paid-gateway env vars so isolated runs make zero production DB writes and zero paid LLM calls.

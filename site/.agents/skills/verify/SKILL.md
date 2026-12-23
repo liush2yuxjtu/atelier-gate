@@ -41,18 +41,30 @@ done
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
 
-## Fabric and measurement cards
+## Stock, construction and measurements
 
-Run the stock and shirt verifier in Chromium on Boat against the built `dist/`. It opens the 1:1 reader from the card catalog. It checks all thirteen in-stock swatches, warning tags, the four fit tiers, eight targets, chest floors, and manual lock and unlock. The verifier intercepts requests to isolate the browser from the database and providers.
+Run both Chromium commands on Boat from a checkout with the candidate `dist/`. The workbench verifier intercepts evaluation requests with fixture hints. The browser still fetches the real compiled stock index and uses the real reader and workspace.
 
 ```bash
-python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-stock-shirt
+node site/.agents/skills/verify/scripts/site_app_live.mjs
+python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-gate-candidate
 ```
 
-To exercise the preview handshake, rebuild the app with `VITE_ATELIER_FABRIC_PREVIEW_URL=/atelier-fabric-probe.html`. Pass `--preview` to the verifier. It serves a fixture for the preview URL and checks the configured preset, cuff, volume and interlining for every swatch. For matched prior captures, run the verifier against the previous build with `--baseline`.
+Read the stock index as JSON over HTTP. Check the unique selectable cards and the 15 material presets. Query the reader by color card, SPU, name and fiber. Confirm the elastic filter, risk labels, the selected block and the empty result for a service charge. Exercise wind, gravity and hand tug in the built-in illustration.
 
-Use an isolated option-hint response with 88% and 100% examples. Check that the 88% hint does not select a construction. Check that the threshold can suppress this hint. Verify that the 100% hint stays hidden. Choose the structure, volume, cuff and interlining directly. Read the v2 fields in the next evaluation request.
+Read an 88% hint before clicking any choice. Check that both ends of the confidence range fold. Reveal the folded choices and choose a construction. Read the refreshed hints and the construction, volume, cuff and interlining in the next evaluation request.
 
-The shirt verifier checks the `20.5` armhole edit in the lock request and the 390 px reader. It reads back the patternmaker source and checks that unlock resets the source to designer estimate. It checks that a locked shirt below a new fabric’s chest floor blocks that fabric change.
+Check M chest bands including `90.5`. Apply a T-shirt suggestion and compare the other seven points. Change the base size to L and check that it has no M classification. Read back the locked source and the eight points from the evaluation request. Switch to shirt. Compare the automatic chest value after a fabric change and the retained manual armhole value. Check that `20.5` fits on the 390 px reader and highlights its guide. Block a fabric change that would violate a locked shirt's chest minimum.
 
-For the stock feed probe, build with `VITE_ATELIER_FABRIC_CATALOG_URL` pointing at the isolated fixture path. Serve a list of `FabricCatalogEntry` records with `in_stock` and unavailable statuses. Check that only available records with valid physical data can be selected. Read the stock selection's warp, weft, weight and bending in the outbound specification. The optional `VITE_ATELIER_FABRIC_PREVIEW_URL` enables the live slot after a matching preview responds. Leave it unset during placeholder verification.
+Capture light and dark screenshots at 1280 and 390 px. Compare the candidate screenshots with the same preset and reader in the previous build. The production run reads the deployed app and stock index with the developer header. It uses the same evaluation fixture to avoid provider calls.
+
+```bash
+python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-gate-production --origin https://atelier-gate.vercel.app
+```
+
+Regenerate the stock index from an audited v2 snapshot when the source changes. The compiler reports the number of input rows, in-stock rows, excluded service charges and material presets. The build ships the projected index in `dist/app/data/`.
+
+```bash
+node scripts/compile-stock-catalog.mjs /path/to/fabric_library_4392_v2.json
+pnpm build
+```

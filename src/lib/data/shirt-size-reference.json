@@ -5,7 +5,8 @@
     "waist": 63.5,
     "shoulder": 38.1,
     "neck": 34.93,
-    "backWaistLength": 40.01
+    "backWaistLength": 40.01,
+    "hip": 90.17
   },
   "S": {
     "height": 165.5,
@@ -13,7 +14,8 @@
     "waist": 68.58,
     "shoulder": 40.01,
     "neck": 36.83,
-    "backWaistLength": 41.59
+    "backWaistLength": 41.59,
+    "hip": 95.25
   },
   "M": {
     "height": 167.5,
@@ -21,7 +23,8 @@
     "waist": 73.66,
     "shoulder": 40.5,
     "neck": 38.1,
-    "backWaistLength": 42.86
+    "backWaistLength": 42.86,
+    "hip": 100.33
   },
   "L": {
     "height": 169.5,
@@ -29,7 +32,8 @@
     "waist": 78.74,
     "shoulder": 41.5,
     "neck": 40.64,
-    "backWaistLength": 43.82
+    "backWaistLength": 43.82,
+    "hip": 105.41
   },
   "XL": {
     "height": 171.5,
@@ -37,7 +41,8 @@
     "waist": 83.82,
     "shoulder": 42.5,
     "neck": 42.86,
-    "backWaistLength": 45.09
+    "backWaistLength": 45.09,
+    "hip": 110.49
   },
   "US 0": {
     "height": 163.5,
@@ -45,7 +50,8 @@
     "waist": 60.96,
     "shoulder": 37.15,
     "neck": 34.29,
-    "backWaistLength": 39.37
+    "backWaistLength": 39.37,
+    "hip": 87.63
   },
   "US 4": {
     "height": 165.5,
@@ -53,7 +59,8 @@
     "waist": 66.04,
     "shoulder": 38.42,
     "neck": 35.56,
-    "backWaistLength": 40.32
+    "backWaistLength": 40.32,
+    "hip": 92.71
   },
   "US 8": {
     "height": 167.5,
@@ -61,7 +68,8 @@
     "waist": 71.12,
     "shoulder": 40.32,
     "neck": 37.78,
-    "backWaistLength": 42.55
+    "backWaistLength": 42.55,
+    "hip": 97.79
   },
   "M / US 10": {
     "height": 167.5,
@@ -69,6 +77,7 @@
     "waist": 73.66,
     "shoulder": 40.5,
     "neck": 38.1,
-    "backWaistLength": 42.86
+    "backWaistLength": 42.86,
+    "hip": 100.33
   }
 }

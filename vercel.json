@@ -52,7 +52,7 @@
       "destination": "/app/index.html"
     },
     {
-      "source": "/app/((?!assets/|samples/).*)",
+      "source": "/app/((?!assets/|data/|samples/).*)",
       "destination": "/app/index.html"
     }
   ]

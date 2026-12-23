@@ -1,24 +1,24 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState } from "react";
 import {
   CUFF_ELASTIC_TIERS,
-  ELASTICITY_TIERS,
   hasCompleteTopology,
   INTERLINING_ZONES,
   TOPOLOGY_OPTIONS,
   VOLUME_TIERS,
 } from "../../../shared/garment-spec.mjs";
-import { COMPANY_FABRICS, loadStockFabrics, toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
+import { toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
 import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
-import { resolveOptionHintVisual } from "../../lib/optionHints";
-import { getShirtChestMinimum } from "../../lib/shirtEase";
+import { isOutsideHintThreshold, resolveOptionHintVisual } from "../../lib/optionHints";
+import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
 import type { GarmentPackage, NodeHintProps, TopologyField } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
+import { StockFabricPicker } from "./StockFabricPicker";
 
 const TOPOLOGY_FIELDS = Object.keys(TOPOLOGY_OPTIONS) as TopologyField[];
 const SECTIONS = ["stock", "topology", "feel"] as const;
-const HINT_THRESHOLDS = [75, 80, 85, 90, 95];
+const HINT_THRESHOLDS = [60, 75, 80, 85, 90, 95];
 const LININGS = ["full_lined", "half_lined", "unlined_sheer"] as const;
 const VOLUMES = ["fitted", "soft_a", "balloon", "full_flare"] as const satisfies readonly (keyof typeof VOLUME_TIERS)[];
 const CUFFS = ["loose", "soft_gather", "tight_balloon"] as const satisfies readonly (keyof typeof CUFF_ELASTIC_TIERS)[];
@@ -73,45 +73,53 @@ export function FabricSpecEditor({
   const { fabric, topology, feel } = spec;
   const [section, setSection] = useState<(typeof SECTIONS)[number]>("stock");
   const [threshold, setThreshold] = useState(95);
-  const catalogUrl = import.meta.env.VITE_ATELIER_FABRIC_CATALOG_URL as string | undefined;
-  const [stock, setStock] = useState<FabricCatalogEntry[]>([]);
-  const [catalogFailed, setCatalogFailed] = useState(false);
-  const [blockedChest, setBlockedChest] = useState<number | null>(null);
+  const [showFolded, setShowFolded] = useState(false);
+  const [activeOption, setActiveOption] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<TopologyField[] | null>(null);
+  const hintFor = (field: TopologyField) => optionHints?.[`topology_${field}`];
+  const hasTopologyHints = showHints && TOPOLOGY_FIELDS.some((field) => hintFor(field));
+  const priority = (field: TopologyField) => {
+    if (topology[field]) return 2;
+    const hint = hintFor(field);
+    return hasTopologyHints && hint?.status !== "abstain" ? hint?.maxProbability ?? 1 : 1;
+  };
+  const order = editingOrder ?? [...TOPOLOGY_FIELDS].sort((a, b) => priority(a) - priority(b));
+  const isFolded = (field: TopologyField, option: string) => {
+    const hint = hintFor(field);
+    if (!hasTopologyHints || !hint || hint.status === "abstain" || topology[field] === option) return false;
+    const probability = (hint.distribution ?? hint.top).find((entry) => entry.value === option)?.probability;
+    return probability !== undefined && isOutsideHintThreshold(probability, threshold / 100);
+  };
+  const foldedCount = TOPOLOGY_FIELDS.reduce((count, field) =>
+    count + TOPOLOGY_OPTIONS[field].filter((option) => isFolded(field, option)).length, 0);
 
-  useEffect(() => {
-    if (!catalogUrl) return;
-    const request = new AbortController();
-    void loadStockFabrics(catalogUrl, request.signal).then(setStock).catch(() => {
-      if (!request.signal.aborted) setCatalogFailed(true);
-    });
-    return () => request.abort();
-  }, [catalogUrl]);
-
-  const list: readonly FabricCatalogEntry[] = [...COMPANY_FABRICS, ...stock];
-  const hasTopologyHints = showHints && TOPOLOGY_FIELDS.some((field) => optionHints?.[`topology_${field}`]);
-
-  function chooseFabric(entry: FabricCatalogEntry) {
+  function chooseFabric(entry: FabricCatalogEntry): number | null {
     const nextFabric = toFabricSelection(entry);
     const measurements = spec.measurements;
-    if (measurements.locked && measurements.shirtFitTier && measurements.baseSize && measurements.pom.chest !== null) {
+    if (measurements.locked && (measurements.category === "shirt" ||
+        (measurements.category === undefined && measurements.shirtFitTier)) &&
+        measurements.baseSize && measurements.pom.chest != null) {
       const minimum = getShirtChestMinimum(measurements.baseSize, nextFabric);
       if (measurements.pom.chest < minimum) {
-        setBlockedChest(minimum);
-        return;
+        return minimum;
       }
     }
-    setBlockedChest(null);
     const { warpStretchPct, weftStretchPct, gsm } = entry.physics;
     const stretchLevel = warpStretchPct === null && weftStretchPct === null
       ? undefined
       : Math.max(warpStretchPct ?? 0, weftStretchPct ?? 0);
     onChange({
-      garmentSpec: { ...spec, fabric: nextFabric },
+      garmentSpec: {
+        ...spec,
+        fabric: nextFabric,
+        measurements: refreshShirtTargets(measurements, nextFabric, garment.sleeveStyle),
+      },
       fabric: entry.fabricClass,
       fabricConfirmed: true,
       gsmWeight: gsm,
       stretchLevel,
     }, t("fabric.triggerSelect", { label: entry.name[locale] }));
+    return null;
   }
 
   function setFeel(next: Partial<Pick<typeof feel, "volumeTier" | "cuffElasticTier" | "interlining">>) {
@@ -123,13 +131,7 @@ export function FabricSpecEditor({
 
   return (
     <>
-      <Fabric3DPreviewPlaceholder
-        fabricSkuId={fabric?.skuId ?? null}
-        interlining={feel.interlining}
-        cuffElasticTier={feel.cuffElasticTier}
-        volumeTier={feel.volumeTier}
-        embedUrl={import.meta.env.VITE_ATELIER_FABRIC_PREVIEW_URL}
-      />
+      <Fabric3DPreviewPlaceholder selected={Boolean(fabric)} volumeTier={feel.volumeTier} />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
           {SECTIONS.map((id) => (
@@ -141,61 +143,36 @@ export function FabricSpecEditor({
           {fabric ? <span className="spec-route-chip">{t(`v2.route.${fabric.prototypeRoute}`)}</span> : null}
         </div>
 
-        <div key={section} className="spec-editor-panel" data-scrollable="true">
+        <div key={section} className="spec-editor-panel" data-scrollable="true"
+          onFocusCapture={() => { if (section === "topology") setEditingOrder((value) => value ?? order); }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setEditingOrder(null);
+              setActiveOption(null);
+            }
+          }}>
           {section === "stock" ? (
-            <>
-              <p className="spec-quiet"><strong>{t("v2.catalog.stock")}</strong> · {t("v2.catalog.inferred")}</p>
-              {catalogFailed ? <p className="spec-quiet">{t("v2.catalog.failed")}</p> : null}
-              {blockedChest !== null && spec.measurements.locked ? (
-                <p className="spec-warning" role="status">{t("v2.catalog.unlockChest", { value: blockedChest })}</p>
-              ) : null}
-              {ELASTICITY_TIERS.map((tier) => {
-                const entries = list.filter((entry) => entry.elasticityTier === tier);
-                if (!entries.length) return null;
-                return (
-                  <fieldset key={tier} className="spec-option-group">
-                    <legend>{t(`v2.elasticity.${tier}`)}</legend>
-                    <div className="spec-option-grid">
-                      {entries.map((entry) => {
-                        const selected = fabric?.skuId === entry.skuId && fabric.availability === entry.availability;
-                        return (
-                          <button key={entry.skuId} type="button" aria-pressed={selected} data-selected={selected}
-                            className="luna-opt spec-option spec-swatch-option" onClick={() => chooseFabric(entry)}>
-                            <span className="spec-swatch" data-fabric={entry.fabricClass}
-                              style={{ "--swatch-color": entry.color } as CSSProperties} aria-hidden="true" />
-                            <strong>{entry.name[locale]}</strong>
-                            {entry.company ? (
-                              <>
-                                <span className="spec-quiet">{entry.company.colorCard}</span>
-                                <span className="spec-quiet">{t("v2.catalog.dimensions", {
-                                  gsm: entry.company.gsm,
-                                  width: entry.company.widthCm,
-                                })}</span>
-                                {entry.company.risk.map((risk) => (
-                                  <span className="spec-warning" key={risk.en}>{risk[locale]}</span>
-                                ))}
-                              </>
-                            ) : <span className="spec-quiet">{entry.feel?.[locale]}</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                );
-              })}
-            </>
+            <StockFabricPicker selected={fabric} choose={chooseFabric} />
           ) : section === "topology" ? (
             <>
               {hasTopologyHints ? (
-                <label className="spec-threshold">{t("v2.hint.threshold")}
-                  <select value={threshold} onChange={(event) => setThreshold(Number(event.target.value))}>
-                    {HINT_THRESHOLDS.map((pct) => <option value={pct} key={pct}>{pct}%</option>)}
-                  </select>
-                </label>
+                <div className="spec-hint-controls">
+                  <label className="spec-threshold">{t("v2.hint.threshold")}
+                    <select value={threshold} onChange={(event) => setThreshold(Number(event.target.value))}>
+                      {HINT_THRESHOLDS.map((pct) => <option value={pct} key={pct}>{pct}%</option>)}
+                    </select>
+                  </label>
+                  {foldedCount > 0 ? (
+                    <button type="button" className="spec-text-button" aria-expanded={showFolded}
+                      onClick={() => setShowFolded((value) => !value)}>
+                      {showFolded ? t("v2.hint.fold") : t("v2.hint.expand", { count: foldedCount })}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
-              {TOPOLOGY_FIELDS.map((field) => {
+              {order.map((field) => {
                 const choice = topology[field];
-                const hint = optionHints?.[`topology_${field}`];
+                const hint = hintFor(field);
                 return (
                   <fieldset key={field} className="spec-option-group">
                     <legend>
@@ -208,10 +185,13 @@ export function FabricSpecEditor({
                       {TOPOLOGY_OPTIONS[field].map((option) => {
                         const selected = choice === option;
                         const label = t(`v2.topology.${option}`);
+                        const optionId = field + ":" + option;
+                        const hidden = !showFolded && activeOption !== optionId && isFolded(field, option);
                         const visual = resolveOptionHintVisual(hint, option, choice, showHints && !choice, false, threshold / 100);
                         return (
-                          <button key={option} type="button" aria-pressed={selected} data-selected={selected}
+                          <button key={option} type="button" hidden={hidden} aria-pressed={selected} data-selected={selected}
                             data-hint={visual.dataHint} className="luna-opt spec-option"
+                            onFocus={() => setActiveOption(optionId)} onBlur={() => setActiveOption(null)}
                             onClick={() => onChange({
                               garmentSpec: { ...spec, topology: { ...topology, [field]: option } },
                             }, label)}>

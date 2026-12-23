@@ -2,6 +2,8 @@ import type {
   CUFF_ELASTIC_TIERS,
   ELASTICITY_TIERS,
   INTERLINING_ZONES,
+  LEGACY_POM_KEYS,
+  MEASUREMENT_CATEGORIES,
   MEASUREMENT_SOURCES,
   POM_KEYS,
   PROTOTYPE_ROUTES,
@@ -285,12 +287,15 @@ export interface CompanyFabricDetails {
   spu: string;
   colorCard: string;
   composition: string;
-  widthCm: number;
+  widthCm?: number;
   gsm: number;
+  gsmSource?: "measured" | "listed" | "estimated";
   elasticityTier: string;
+  elasticitySource?: "table" | "inventory" | "estimated";
   k: number;
   drapeHint: string;
-  weightTier: string;
+  weightTier?: string;
+  physicsPresetId?: string;
   risk: readonly { "zh-CN": string; en: string }[];
   isHeavyShirting?: boolean;
 }
@@ -314,16 +319,19 @@ export interface GarmentFeel {
   cuffContractionRatio: number;
 }
 
-export type PomKey = (typeof POM_KEYS)[number];
-export type GarmentPom = Record<PomKey, number | null>;
+export type PomKey = (typeof POM_KEYS | typeof LEGACY_POM_KEYS)[number];
+export type GarmentPom = Partial<Record<PomKey, number | null>>;
 export type MeasurementSource = (typeof MEASUREMENT_SOURCES)[number];
+export type MeasurementCategory = (typeof MEASUREMENT_CATEGORIES)[number];
 
 export interface GarmentMeasurements {
+  category?: MeasurementCategory;
   baseSize: SizeBaseChoice | null;
   source: MeasurementSource;
   locked: boolean;
   pom: GarmentPom;
   shirtFitTier?: ShirtFitTier;
+  shirtAutoPom?: PomKey[];
 }
 
 export interface GarmentSpecV2 {

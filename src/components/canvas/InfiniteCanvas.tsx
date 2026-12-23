@@ -505,7 +505,7 @@ export function InfiniteCanvas({
           style={{
             backgroundColor:
               readingMode === "large" ? "var(--ink)" : "transparent",
-            color: readingMode === "large" ? "#ffffff" : "var(--ink)",
+            color: readingMode === "large" ? "var(--selected-ink)" : "var(--ink)",
           }}
         >
           <span>A+</span>
@@ -523,7 +523,7 @@ export function InfiniteCanvas({
             backgroundColor: readerOpen
               ? "var(--accent)"
               : "var(--surface-subtle)",
-            color: readerOpen ? "#ffffff" : "var(--ink)",
+            color: readerOpen ? "var(--selected-ink)" : "var(--ink)",
           }}
         >
           <BookOpen className="size-3.5" aria-hidden="true" />
@@ -668,7 +668,7 @@ export function InfiniteCanvas({
                 style={{
                   backgroundColor:
                     readingMode === "large" ? "var(--ink)" : "var(--surface)",
-                  color: readingMode === "large" ? "#ffffff" : "var(--ink)",
+                  color: readingMode === "large" ? "var(--selected-ink)" : "var(--ink)",
                 }}
               >
                 A+
@@ -700,7 +700,7 @@ export function InfiniteCanvas({
                     style={{
                       borderColor: active ? "var(--ink)" : "var(--border)",
                       backgroundColor: active ? "var(--ink)" : "var(--surface)",
-                      color: active ? "#ffffff" : "var(--ink)",
+                      color: active ? "var(--selected-ink)" : "var(--ink)",
                     }}
                   >
                     {getNodeLabel(item)}

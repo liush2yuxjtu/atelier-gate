@@ -5,21 +5,25 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { Check, ExternalLink, FileUp, FolderArchive, GripHorizontal, Images, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
-import { useMemo, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { renderDxfToPngDataUrl } from "../../lib/dxf";
 import { PatternMeasurements } from "./PatternMeasurements";
+import { GarmentMeasureDrawing } from "./GarmentMeasureDrawing";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
+  AvatarStandardChoice,
   ClosureChoice,
   ClosureLocationChoice,
   EdgeFinishChoice,
   EvaluationResponse,
+  GarmentMeasurements,
   GarmentPackage,
   HandoffPackReceipt,
   HardwareFinishChoice,
   NecklineChoice,
   NodeHintProps,
+  PomKey,
 } from "../../lib/types";
 import {
   FieldHintBanner,
@@ -601,11 +605,20 @@ export function DxfPatternNode({
   dragHandleProps,
   onUploadDxf,
   onConfirm,
+  onEdit,
 }: NodeCommonProps & {
   onUploadDxf: (file: File) => void;
+  onEdit: (measurements: GarmentMeasurements, avatar: AvatarStandardChoice) => void;
 }) {
   const { t } = useI18n();
   const preview = garment.dxfPreview;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [patternView, setPatternView] = useState(false);
+  const [hovered, setHovered] = useState<PomKey | null>(null);
+  const [focused, setFocused] = useState<PomKey | null>(null);
+  const activeMeasure = hovered ?? focused;
+  const hasPattern = Boolean(preview?.segments.length || garment.technicalSvg);
+  const showPattern = hasPattern && patternView && activeMeasure === null;
   const viewBox = preview
     ? `${preview.bounds.minX - 10} ${preview.bounds.minY - 10} ${Math.max(20, preview.bounds.maxX - preview.bounds.minX + 20)} ${Math.max(20, preview.bounds.maxY - preview.bounds.minY + 20)}`
     : "0 0 100 100";
@@ -618,19 +631,22 @@ export function DxfPatternNode({
         dragHandleProps={dragHandleProps}
       />
 
-      {/* BIG DXF Vector Frame or Technical Flat */}
-      <label className="pattern-spec-preview group relative flex h-72 cursor-pointer items-center justify-center overflow-hidden bg-[var(--bg-canvas)] p-4">
+      <div className="pattern-spec-preview">
         <input
+          ref={fileInput}
           type="file"
           accept=".dxf"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) onUploadDxf(file);
+            if (file) {
+              onUploadDxf(file);
+              setPatternView(true);
+            }
             e.target.value = "";
           }}
         />
-        {preview && preview.segments.length > 0 ? (
+        {!showPattern ? <GarmentMeasureDrawing active={activeMeasure} /> : preview && preview.segments.length > 0 ? (
           <svg
             viewBox={viewBox}
             className="h-full w-full"
@@ -656,24 +672,24 @@ export function DxfPatternNode({
           <img
             src={garment.technicalSvg}
             alt={t("pattern.flatAlt")}
-            className="h-full w-auto object-contain opacity-90 transition-transform duration-200 group-hover:scale-[1.03]"
+            className="h-full w-auto object-contain"
             draggable={false}
           />
-        ) : (
-          <div className="flex flex-col items-center gap-2 text-[var(--ink-muted)]">
-            <FileUp className="size-6 text-[var(--accent)]" aria-hidden="true" />
-            <span className="atelier-sm font-medium">{t("pattern.dropDxf")}</span>
-          </div>
-        )}
+        ) : null}
+        <div className="pattern-stage-actions">
+          {hasPattern ? (
+            <button type="button" onClick={() => setPatternView((value) => !value)}>
+              {showPattern ? t("v2.pom.diagram") : t("v2.pom.pattern")}
+            </button>
+          ) : null}
+          <button type="button" title={garment.dxfName ?? undefined} onClick={() => fileInput.current?.click()}>
+            <FileUp size={14} aria-hidden="true" />{t("v2.pom.importPattern")}
+          </button>
+        </div>
+      </div>
 
-        <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)]/92 px-3 py-1 atelier-sm font-medium text-[var(--ink)] shadow-sm">
-          <FileUp className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
-          <span>{garment.dxfName ? garment.dxfName : t("pattern.uploadDxf")}</span>
-        </span>
-      </label>
-
-      <PatternMeasurements key={`${garment.id}:${JSON.stringify(garment.garmentSpec?.measurements)}`}
-        garment={garment} onConfirm={onConfirm} />
+      <PatternMeasurements garment={garment} onConfirm={onConfirm} onEdit={onEdit}
+        onInspect={(key, source) => (source === "focus" ? setFocused : setHovered)(key)} />
     </div>
   );
 }

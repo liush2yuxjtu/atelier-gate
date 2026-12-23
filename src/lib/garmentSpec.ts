@@ -37,12 +37,12 @@ export function getGarmentSpec(
       pom: {
         chest: null,
         waist: null,
+        hip: null,
         length: garment.garmentLengthCm ?? null,
         shoulder: null,
-        sleeveLen: null,
-        bicep: null,
         armhole: null,
-        neckW: null,
+        neckCirc: null,
+        cuff: null,
       },
     },
   };

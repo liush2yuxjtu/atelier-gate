@@ -3,7 +3,7 @@ import companyStock from "./data/company-fabrics-instock.json" with { type: "jso
 import { enMessages, type MessageKey } from "./i18n/locales/en.ts";
 import { zhCNMessages } from "./i18n/locales/zh-CN.ts";
 import { SHIRT_ELASTICITY } from "./shirtEase.ts";
-import type { CompanyFabricDetails, FabricChoice, FabricSelection, PrototypeRoute } from "./types";
+import type { CompanyFabricDetails, FabricChoice, FabricElasticityTier, FabricSelection, PrototypeRoute } from "./types";
 
 type LocalizedText = FabricSelection["name"];
 
@@ -46,7 +46,7 @@ const STOCK_SWATCHES = [
   ["S00010688", "poplin-130", "twill", "woven_positive_ease"],
 ] as const satisfies readonly (readonly [CompanySku, PreviewPreset, FabricChoice, PrototypeRoute])[];
 
-export const COMPANY_FABRICS = STOCK_SWATCHES.map(([skuId, previewPreset, fabricClass, prototypeRoute]) => {
+const LEGACY_SWATCHES = STOCK_SWATCHES.map(([skuId, previewPreset, fabricClass, prototypeRoute]) => {
   const company: CompanyFabricDetails = companyStock[skuId];
   const elasticityTier = ELASTICITY_TIERS.find((tier) => SHIRT_ELASTICITY[tier].k === company.k);
   if (!elasticityTier) throw new Error(`Unknown elasticity coefficient for ${company.colorCard}`);
@@ -65,7 +65,107 @@ export const COMPANY_FABRICS = STOCK_SWATCHES.map(([skuId, previewPreset, fabric
 });
 
 export function findCompanyFabric(id: string) {
-  return COMPANY_FABRICS.find((entry) => entry.skuId === id || entry.company.colorCard === id);
+  return LEGACY_SWATCHES.find((entry) => entry.skuId === id || entry.company.colorCard === id);
+}
+
+const STOCK_CLASSES = {
+  "01_chiffon_sheer": "chiffon",
+  "02_satin_charmeuse": "satin",
+  "03_cotton_poplin_shirt": "poplin",
+  "04_woven_stretch_4way": "poplin",
+  "05_linen_slub_crisp": "poplin",
+  "06_woven_twill_suiting": "twill",
+  "07_denim_heavy": "denim",
+  "08_wool_tweed_coat": "twill",
+  "09_knit_jersey_tee": "jersey",
+  "10_knit_nylon_spandex": "jersey",
+  "11_knit_rib_2x2": "rib_knit",
+  "12_knit_scuba_interlock": "heavy_knit",
+  "13_knit_fleece_heavy": "french_terry",
+  "14_velvet_suede_plush": "heavy_knit",
+  "15_pu_lace_specialty": "lace_mesh",
+} as const satisfies Record<string, FabricChoice>;
+
+const DRAPE_KEYS = {
+  fluid: "v2.catalog.drape.fluid",
+  moderate: "v2.catalog.drape.moderate",
+  firm: "v2.catalog.drape.firm",
+} as const satisfies Record<string, MessageKey>;
+const RISK_LABELS = {
+  shrinkage: "v2.catalog.risk.shrinkage",
+  shedding: "v2.catalog.risk.shedding",
+  snagging: "v2.catalog.risk.snagging",
+  spandex_review: "v2.catalog.risk.spandex_review",
+  composition_review: "v2.catalog.risk.composition_review",
+} as const satisfies Record<string, MessageKey>;
+
+interface StockRow {
+  colorCard: string;
+  spu: string;
+  name: string;
+  composition: string;
+  gsm: number;
+  widthCm?: number;
+  gsmSource: NonNullable<CompanyFabricDetails["gsmSource"]>;
+  tier: FabricElasticityTier;
+  elasticitySource: NonNullable<CompanyFabricDetails["elasticitySource"]>;
+  drape: keyof typeof DRAPE_KEYS;
+  knit: boolean;
+  preset: keyof typeof STOCK_CLASSES;
+  heavyShirting?: true;
+  risks?: (keyof typeof RISK_LABELS)[];
+}
+
+function toStockEntry(row: StockRow): FabricCatalogEntry {
+  const fabricClass = STOCK_CLASSES[row.preset];
+  if (!fabricClass || !Object.hasOwn(DRAPE_KEYS, row.drape) ||
+      !ELASTICITY_TIERS.includes(row.tier) || !Number.isFinite(row.gsm) || row.gsm <= 0 ||
+      !/^S\d+$/.test(row.colorCard) || !/^SPU\d+$/.test(row.spu) || typeof row.name !== "string") {
+    throw new Error("Invalid company stock entry");
+  }
+  return {
+    skuId: row.colorCard,
+    availability: "in_stock",
+    name: { "zh-CN": row.name, en: row.name },
+    elasticityTier: row.tier,
+    prototypeRoute: row.knit ? "knit_negative_ease" : "woven_positive_ease",
+    physics: { warpStretchPct: null, weftStretchPct: null, gsm: row.gsm, bending: null },
+    company: {
+      colorCard: row.colorCard,
+      spu: row.spu,
+      composition: row.composition,
+      widthCm: row.widthCm,
+      gsm: row.gsm,
+      gsmSource: row.gsmSource,
+      elasticityTier: zhCNMessages["v2.elasticity." + row.tier as MessageKey],
+      elasticitySource: row.elasticitySource,
+      k: SHIRT_ELASTICITY[row.tier].k,
+      drapeHint: row.drape,
+      physicsPresetId: row.preset,
+      isHeavyShirting: row.heavyShirting,
+      risk: row.risks?.map((risk) => swatchText(RISK_LABELS[risk])) ?? [],
+    },
+    feel: swatchText(DRAPE_KEYS[row.drape]),
+    fabricClass,
+    // The inventory has no dye swatches. Show a neutral material illustration.
+    color: "#77746e",
+  };
+}
+
+let stockRequest: Promise<FabricCatalogEntry[]> | undefined;
+
+export function loadCompanyStock(): Promise<FabricCatalogEntry[]> {
+  stockRequest ??= (async () => {
+    const response = await fetch(import.meta.env.BASE_URL + "data/company-stock-v2.json");
+    if (!response.ok) throw new Error("Could not load company stock");
+    const data = await response.json() as { format?: number; entries?: StockRow[] };
+    if (data.format !== 2 || !Array.isArray(data.entries)) throw new Error("Unexpected stock catalog");
+    return data.entries.map(toStockEntry);
+  })().catch((error) => {
+    stockRequest = undefined;
+    throw error;
+  });
+  return stockRequest;
 }
 
 const FABRIC_CLASSES: ReadonlySet<unknown> = new Set<FabricChoice>([

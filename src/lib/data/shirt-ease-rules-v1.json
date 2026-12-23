@@ -28,7 +28,8 @@
   },
   "functionalEaseCm": {
     "chest": 3.0,
-    "waist": 2.0
+    "waist": 2.0,
+    "hip": 5.0
   },
   "elasticity": {
     "none": {

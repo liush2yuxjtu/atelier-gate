@@ -42,7 +42,7 @@ export function classifyOptionProbabilities(
       (entry) =>
         entry.value.length > 0 &&
         Number.isFinite(entry.probability) &&
-        entry.probability > 0,
+        entry.probability >= 0,
     )
     .sort((a, b) => b.probability - a.probability)
     .map((entry) => ({
@@ -50,7 +50,7 @@ export function classifyOptionProbabilities(
       probability: Number(entry.probability.toFixed(4)),
     }));
 
-  if (sorted.length === 0) return null;
+  if (sorted.length === 0 || sorted[0].probability === 0) return null;
 
   const p1 = sorted[0].probability;
   const p2 = sorted[1]?.probability ?? 0;
@@ -116,6 +116,11 @@ export function classifyOptionProbabilities(
  * - Never mutates or infers selection; selectedValue must come exclusively from confirmed human input.
  * - Renders pure percentage text (e.g. "91%") without model prefix.
  */
+export function isOutsideHintThreshold(probability: number, threshold: number) {
+  const percent = Math.round(probability * 100);
+  return percent <= Math.round((1 - threshold) * 100) || percent >= Math.round(threshold * 100);
+}
+
 export function resolveOptionHintVisual(
   fieldHint: FieldHintResult | undefined,
   optionValue: string,
@@ -146,7 +151,7 @@ export function resolveOptionHintVisual(
 
   const prob = isPrimary ? primary.probability : secondary!.probability;
   const percent = Math.round(prob * 100);
-  if (threshold !== undefined && (percent <= Math.round((1 - threshold) * 100) || percent >= Math.round(threshold * 100))) {
+  if (threshold !== undefined && isOutsideHintThreshold(prob, threshold)) {
     return empty;
   }
 

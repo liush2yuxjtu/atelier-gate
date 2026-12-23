@@ -86,10 +86,12 @@ import type {
   ApprovalArtifact,
   ApprovalGroup,
   ApprovalPresetId,
+  AvatarStandardChoice,
   CanvasNode,
   ElementKind,
   EvaluationResponse,
   FixedPresetKind,
+  GarmentMeasurements,
   GarmentPackage,
   GateKey,
   HandoffPackReceipt,
@@ -1559,6 +1561,20 @@ export function App() {
     },
     [garment.id, provider, runEvaluation, setGarment, specRechecks, syncCustomProject],
   );
+
+  const updateMeasurementDraft = useCallback((measurements: GarmentMeasurements, avatarStandard: AvatarStandardChoice) => {
+    const updated = setGarment((current) => {
+      const spec = getGarmentSpec(current);
+      if (spec.measurements.locked) return current;
+      return {
+        ...current,
+        avatarStandard,
+        garmentSpec: { ...spec, measurements },
+        patternConfirmed: false,
+      };
+    }, garment.id);
+    if (updated) syncCustomProject(updated);
+  }, [garment.id, setGarment, syncCustomProject]);
 
   const handleUploadPhoto = useCallback(
     (side: "front" | "back", file: File) => {
@@ -3056,7 +3072,7 @@ export function App() {
               }
               void handleBuildHandoffPack("zip");
             }}
-            className="hidden shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 sm:inline-flex"
+            className="hidden shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 atelier-sm font-semibold text-[var(--selected-ink)] transition-opacity duration-150 hover:opacity-90 sm:inline-flex"
             style={{
               backgroundColor:
                 passedCount === TOTAL_GATES ? "var(--pass)" : "var(--ink)",
@@ -3385,11 +3401,13 @@ export function App() {
             case "dxf_frame":
               return (
                 <DxfPatternNode
+                  key={garment.id}
                   garment={garment}
                   probability={gates.pattern}
                   dragHandleProps={dragHandleProps}
                   onUploadDxf={(file) => void handleUploadDxf(file)}
                   onConfirm={confirm}
+                  onEdit={updateMeasurementDraft}
                 />
               );
             case "image_approval":

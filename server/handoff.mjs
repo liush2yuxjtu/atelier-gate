@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { identifyRasterImage } from "./images.mjs";
-import { INTERLINING_ZONES, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
+import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
   const brief = document.getElementById("brief-md");
@@ -526,12 +526,17 @@ const V2_LABELS = {
   pattern_master_verified: ["版师核准", "Patternmaker verified"],
   chest: ["胸围", "Chest"],
   waist: ["腰围", "Waist"],
+  hip: ["摆/臀围", "Hem / hip"],
   length: ["衣长", "Length"],
   shoulder: ["肩宽", "Shoulder"],
   sleeveLen: ["袖长", "Sleeve length"],
   bicep: ["袖肥", "Bicep"],
   armhole: ["袖窿深", "Armhole depth"],
   neckW: ["领宽", "Neck width"],
+  neckCirc: ["领围", "Collar circumference"],
+  cuff: ["长袖口", "Long-sleeve cuff"],
+  tshirt: ["T恤", "T-shirt"],
+  shirt: ["衬衫", "Shirt"],
 };
 
 const SHIRT_FIT_LABELS = {
@@ -560,11 +565,14 @@ function describeV2Spec(spec, isEn) {
     ? (isEn ? "Sample swatch" : "样布")
     : companyCode || inline(fabric?.skuId);
   const risk = Array.isArray(company?.risk) ? company.risk.map((item) => inline(item?.[locale])) : [];
-  const fitTier = measurements?.shirtFitTier;
+  const isTee = measurements?.category === "tshirt";
+  const fitTier = isTee ? getTeeFitTier(measurements.baseSize, measurements.pom?.chest) : measurements?.shirtFitTier;
   const fitLabel = Object.hasOwn(SHIRT_FIT_LABELS, fitTier) ? SHIRT_FIT_LABELS[fitTier][isEn ? 1 : 0] : "";
-  const fitReview = Object.hasOwn(SHIRT_FIT_REVIEW, fitTier) ? SHIRT_FIT_REVIEW[fitTier][isEn ? 1 : 0] : "";
+  const fitReview = !isTee && Object.hasOwn(SHIRT_FIT_REVIEW, fitTier) ? SHIRT_FIT_REVIEW[fitTier][isEn ? 1 : 0] : "";
+  const weightNote = company?.gsmSource === "estimated" ? (isEn ? "AI-estimated weight" : "AI估算克重") : "";
+  const pomKeys = measurements?.category === undefined ? LEGACY_POM_KEYS : POM_KEYS;
   return {
-    fabric: format([inline(fabric?.name?.[locale]), fabricCode, label(fabric?.prototypeRoute), ...risk]),
+    fabric: format([inline(fabric?.name?.[locale]), fabricCode, label(fabric?.prototypeRoute), weightNote, ...risk]),
     splicing: format([label(topology?.splicing)]),
     collar: format([label(topology?.collar), label(topology?.edgeFinish)]),
     sleeve: format([label(topology?.sleeve)]),
@@ -574,9 +582,9 @@ function describeV2Spec(spec, isEn) {
       ...INTERLINING_ZONES.filter((zone) => feel?.interlining?.[zone] === true).map(label),
     ]),
     measurements: format([
-      measurements?.baseSize, fitLabel, label(measurements?.source),
+      label(measurements?.category), measurements?.baseSize, fitLabel, label(measurements?.source),
       measurements?.locked ? (isEn ? "Locked" : "已锁定") : (isEn ? "Unlocked" : "未锁定"),
-      ...POM_KEYS.filter((key) => isPomValue(key, measurements?.pom?.[key]))
+      ...pomKeys.filter((key) => isPomValue(key, measurements?.pom?.[key]))
         .map((key) => `${label(key)} ${measurements.pom[key]} cm`),
       fitReview,
     ]),

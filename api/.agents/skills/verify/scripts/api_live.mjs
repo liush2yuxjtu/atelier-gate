@@ -364,6 +364,42 @@ try {
   check("api_v2_company_stock_brief", structuredBrief.includes("SPU00017655 / S00012077") &&
     structuredBrief.includes("5–8%氨纶待确认"));
 
+  const approvedPom = {
+    chest: 94, waist: 76, hip: 95, shoulder: 38, armhole: 20.5, neckCirc: 39.6, cuff: 20, length: 56,
+  };
+  const tee = {
+    ...sampleV2,
+    garmentSpec: {
+      ...spec,
+      measurements: { ...spec.measurements, category: "tshirt", pom: approvedPom },
+    },
+  };
+  const teeEvaluation = await postV2("/api/evaluate", { garment: tee });
+  check("api_v2_tee_pom_locked", teeEvaluation.status === 200 && teeEvaluation.json?.gates?.pattern >= 0.72);
+  const teePack = await postV2("/api/export-handoff-pack", {
+    mode: "final", garment: tee, evaluation: teeEvaluation.json,
+  });
+  if (teePack.json?.packId) createdPackDirs.push(join(TMP_HANDOFFS_DIR, teePack.json.packId));
+  check("api_v2_tee_pom_export", teePack.status === 200 &&
+    teePack.json?.garmentSpec?.measurements.category === "tshirt" &&
+    JSON.stringify(teePack.json?.garmentSpec?.measurements.pom) === JSON.stringify(approvedPom));
+  const teeBrief = await readFile(join(TMP_HANDOFFS_DIR, teePack.json.packId, "WORKER_BRIEF.md"), "utf8");
+  check("api_v2_tee_pom_brief", teeBrief.includes("T恤 · M · 合体") &&
+    teeBrief.includes("领围 39.6 cm") && teeBrief.includes("长袖口 20 cm") && teeBrief.includes("摆/臀围 95 cm"));
+
+  const shirtBelowFloor = await postV2("/api/evaluate", {
+    garment: {
+      ...tee,
+      garmentSpec: {
+        ...tee.garmentSpec,
+        fabric: { ...spec.fabric, elasticityTier: "none" },
+        measurements: { ...tee.garmentSpec.measurements, category: "shirt", pom: { ...approvedPom, chest: 97.34 } },
+      },
+    },
+  });
+  check("api_v2_shirt_floor_blocks_pattern", shirtBelowFloor.status === 200 &&
+    shirtBelowFloor.json?.gates?.pattern < 0.72);
+
   const assetQueryGalleryRes = await sendHttp({
     port,
     method: "GET",

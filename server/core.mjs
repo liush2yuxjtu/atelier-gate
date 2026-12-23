@@ -777,7 +777,7 @@ export function classifyOptionHintAnswer(
       (entry) =>
         entry.value.length > 0 &&
         Number.isFinite(entry.probability) &&
-        entry.probability > 0,
+        entry.probability >= 0,
     )
     .sort((a, b) => b.probability - a.probability)
     .map((entry) => ({
@@ -785,7 +785,7 @@ export function classifyOptionHintAnswer(
       probability: Number(entry.probability.toFixed(4)),
     }));
 
-  if (sorted.length === 0) return null;
+  if (sorted.length === 0 || sorted[0].probability === 0) return null;
 
   const p1 = sorted[0].probability;
   const p2 = sorted[1]?.probability ?? 0;

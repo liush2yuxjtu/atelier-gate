@@ -166,6 +166,7 @@ function createDistServer() {
     } else if (
       pathname.startsWith("/app/") &&
       !pathname.startsWith("/app/assets/") &&
+      !pathname.startsWith("/app/data/") &&
       !pathname.startsWith("/app/samples/")
     ) {
       candidate = resolveSafeFile(DIST_DIR, "app/index.html");
@@ -538,6 +539,15 @@ try {
       `status=${assetRes.status} bytes=${assetRes.raw.length}`,
     );
   }
+
+  const stockRes = await sendHttp({ port, path: "/app/data/company-stock-v2.json" });
+  check("stock_index_200_json", stockRes.status === 200 &&
+    stockRes.headers["content-type"]?.includes("application/json"));
+  const stock = JSON.parse(stockRes.text);
+  check("stock_index_stock_and_presets", stock.format === 2 && stock.entries.length === 3082 &&
+    new Set(stock.entries.map((entry) => entry.colorCard)).size === stock.entries.length &&
+    new Set(stock.entries.map((entry) => entry.preset)).size === 15 &&
+    !stock.entries.some(({ colorCard }) => colorCard === "S00010907" || colorCard === "S00010535"));
 
   // 3. Static metadata, telemetry script, styles, and sample media
   for (const staticPath of ["/telemetry.js", "/styles.css", "/llms.txt", "/robots.txt", "/sitemap.xml"]) {

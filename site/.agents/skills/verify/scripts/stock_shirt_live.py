@@ -1,8 +1,9 @@
-"""Drive in-stock swatches and shirt measurements in the built workbench."""
+"""Drive stock, structure, feel and measurement cards in real Chromium."""
 
 import argparse
 import json
 import re
+from contextlib import nullcontext
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -11,35 +12,11 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 
-STOCK_PREVIEWS = {
-    "S00012077": "modal-210",
-    "S00003904": "roma-280",
-    "S00013732": "mesh-110",
-    "S00012745": "acetate-135",
-    "S00011991": "chiffon-95",
-    "S00012223": "poplin-130",
-    "S00010807": "modal-210",
-    "S00009829": "modal-210",
-    "S00004390": "roma-280",
-    "S00011933": "poplin-130",
-    "S00009286": "acetate-135",
-    "S00012279": "acetate-135",
-    "S00010688": "poplin-130",
-}
-
-PREVIEW_FIXTURE = """<!doctype html><output></output><script>
-const query = new URLSearchParams(location.search);
-const origin = query.get("parentOrigin");
-const channel = "atelier-fabric-preview:v1";
-addEventListener("message", (event) => {
-  const { config, channel: incoming, type } = event.data;
-  if (event.source !== parent || event.origin !== origin || incoming !== channel || type !== "configure") return;
-  if (config.fabricId !== query.get("fabric")) throw new Error("Preview preset mismatch");
-  document.querySelector("output").textContent = JSON.stringify(config);
-  parent.postMessage({ channel, type: "state", state: { status: "ready", fabricId: config.fabricId } }, origin);
-});
-parent.postMessage({ channel, type: "ready" }, origin);
-</script>"""
+STOCK_PATH = "/app/data/company-stock-v2.json"
+POM = ("chest", "waist", "hip", "shoulder", "armhole", "neckCirc", "cuff", "length")
+CLOTH = '[data-stock-card]'
+COLLAR = "领型裁片"
+DEV_COPY = re.compile(r"\b(?:Luna|JEV|Gemini-Decision|MCP|WebMCP|JSON|WebGL|ERP|SSE|HTTP|API)\b|bx_\w+", re.I)
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -51,166 +28,298 @@ def open_card(page, name):
     reader = page.locator('[data-reader-sheet="true"]')
     if reader.is_visible():
         reader.get_by_role("button", name="关闭 1:1 专注阅读侧栏").click()
-    page.get_by_role("button", name="工艺卡", exact=True).click()
+    page.get_by_role("button", name="工艺卡", exact=True).or_(
+        page.get_by_role("button", name="打开预存卡菜单", exact=True)
+    ).first.click()
     page.get_by_role("button", name=name, exact=True).click()
     page.locator('[data-focus-reader-toggle="true"]').click()
     expect(reader).to_be_visible()
     return reader
 
 
-def verify(page, args):
-    receipt = []
+def swatch(reader, value, code):
+    reader.get_by_role("searchbox").fill(value)
+    card = reader.locator(f'[data-stock-card="{code}"]')
+    expect(card).to_be_visible()
+    return card
+
+
+def choose_stock(reader, code):
+    card = swatch(reader, code, code)
+    card.click()
+    expect(card).to_have_attribute("aria-pressed", "true")
+    return card
+
+
+def note(value, probability):
+    return {"value": value, "probability": probability}
+
+
+def hint(entries):
+    top = entries[0]
+    return {"status": "primary", "top": [top], "distribution": entries, "maxProbability": top["probability"]}
+
+
+def wire_fixtures(page):
+    requests = []
+    errors = []
+    failures = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+    page.on("response", lambda response: failures.append((response.status, response.url)) if response.status >= 400 else None)
 
     def handle_api(route):
-        if route.request.method == "POST" and route.request.url.endswith("/api/evaluate"):
-            receipt.append(route.request.post_data_json["garment"])
-            route.fulfill(json={
-                "provider": "luna-decisions", "nextElement": "fabric_drape",
-                "gates": {key: 0.9 for key in ("views", "color", "fabric", "trim", "sleeve", "silhouette", "closure", "pattern")},
-                "confidence": 0.9, "label": "Fabric", "reasoning": "", "optionHints": {},
-            })
-        else:
+        if route.request.method != "POST" or not route.request.url.endswith("/api/evaluate"):
             route.fulfill(status=200, json={})
+            return
+        body = route.request.post_data_json
+        requests.append(body)
+        structure = body["garment"].get("garmentSpec", {}).get("topology", {})
+        route.fulfill(json={
+            "provider": "luna-decisions",
+            "nextElement": "dxf_frame" if body["garment"]["patternConfirmed"] else "fabric_drape",
+            "gates": {key: 0.9 for key in ("views", "color", "fabric", "trim", "sleeve", "silhouette", "closure", "pattern")},
+            "confidence": 0.9, "label": "", "reasoning": "",
+            "optionHints": {
+                "topology_collar": hint([note("bound_collar", .88), note("separate_collar", .12), note("integrated_collar", 0)]),
+                "topology_edgeFinish": hint([note("binding", 1), note("single_fold", 0), note("facing_rib", 0)]),
+                "topology_dart": hint([note("princess_seam", .78), note("no_dart", .22)]) if structure.get("collar") else {
+                    "status": "abstain", "top": [], "maxProbability": 0.4, "reasonCode": "low_confidence",
+                },
+            },
+        })
 
     page.route("**/api/**", handle_api)
-    page.route(re.compile(r"/atelier-fabric-probe\.html\?"),
-               lambda route: route.fulfill(content_type="text/html", body=PREVIEW_FIXTURE))
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"{args.origin}/app/?preset=clo-sya0942&dev=1")
+    return requests, errors, failures
+
+
+def width_check(reader, selector):
+    overflow = reader.locator(selector).evaluate_all(
+        "(nodes) => nodes.filter(n => n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1).map(n => n.className)"
+    )
+    assert not overflow, overflow
+    assert not DEV_COPY.search(reader.inner_text()), reader.inner_text()
+
+
+def verify_full(page, receipts, output):
     fabric = open_card(page, "面料与里衬")
-    swatches = fabric.locator(".spec-swatch-option")
-    expect(swatches).to_have_count(6 if args.baseline else len(STOCK_PREVIEWS))
-    page.screenshot(path=args.output / "stock.png", animations="disabled")
-    pattern = open_card(page, "基码与纸样")
-    expect(pattern.locator('input[name="chest"]')).to_have_value("92")
-    page.screenshot(path=args.output / "measurements.png", animations="disabled")
-    if args.baseline:
-        assert not errors, errors
-        return
+    expect(fabric.get_by_text("3082 款现货", exact=True)).to_be_visible()
+    expect(fabric.locator(CLOTH)).to_have_count(12)
+    page.screenshot(path=output / "stock.png", animations="disabled")
 
-    fabric = open_card(page, "面料与里衬")
-    expect(fabric.get_by_text("公司在库", exact=True)).to_be_visible()
-    assert not re.search(r"\b(JSON|API|ERP|Luna|MCP)\b", fabric.inner_text(), re.I)
-    expect(swatches.filter(has_text="S00009829")).to_contain_text("缩率风险")
-    expect(swatches.filter(has_text="S00012077")).to_contain_text("5–8%氨纶待确认")
-    for card, preset in STOCK_PREVIEWS.items():
-        swatch = swatches.filter(has_text=card)
-        swatch.click()
-        expect(swatch).to_have_attribute("aria-pressed", "true")
-        if args.preview:
-            frame = fabric.locator("iframe")
-            expect(frame).to_have_attribute("src", re.compile(rf"[?&]fabric={preset}(?:&|$)"))
-            expect(frame).to_be_visible()
-            config = json.loads(frame.content_frame.locator("output").inner_text())
-            assert config == {
-                "fabricId": preset, "cuff": "tight_balloon", "volume": "balloon",
-                "interlining": {"collarFuse": True, "placketFuse": False, "cuffFuse": True},
-            }, config
-    print(f"PASS: {len(STOCK_PREVIEWS)} stock choices and risk tags")
-    if args.preview:
-        print(f"PASS: {len(STOCK_PREVIEWS)} compatible preview configurations")
+    found = swatch(fabric, "spu00017655", "S00012077")
+    expect(found).to_contain_text("中弹")
+    expect(found).to_contain_text("5–8%氨纶待核")
+    found = swatch(fabric, "兰精莫代尔棉", "S00012077")
+    expect(found).to_contain_text("230 g/m²")
+    swatch(fabric, "47%莫代尔", "S00012077")
+    expect(swatch(fabric, "S00014398", "S00014398")).to_contain_text("AI估算克重")
+    expect(swatch(fabric, "S00009829", "S00009829")).to_contain_text("缩率风险")
+    fabric.get_by_role("button", name="无弹", exact=True).click()
+    expect(fabric.get_by_text("没有匹配的现货")).to_be_visible()
+    fabric.get_by_role("button", name="全部", exact=True).click()
+    fabric.get_by_role("searchbox").fill("S00010907")
+    expect(fabric.get_by_text("没有匹配的现货")).to_be_visible()
 
-    def choose_and_read_chest(card, floor, tight):
-        open_card(page, "面料与里衬").locator(".spec-swatch-option").filter(has_text=card).click()
-        measurements = open_card(page, "基码与纸样")
-        measurements.get_by_role("button", name="紧身", exact=True).click()
-        chest = measurements.locator('input[name="chest"]')
-        expect(chest).to_have_attribute("min", floor)
-        expect(chest).to_have_value(tight)
-        return measurements
+    choose_stock(fabric, "S00012223")
+    expect(fabric.get_by_text("梭织母版", exact=True)).to_be_visible()
+    choose_stock(fabric, "S00009829")
+    expect(fabric.get_by_text("针织母版", exact=True)).to_be_visible()
+    assert fabric.locator("iframe").count() == 0
+    swatch_path = fabric.locator(".fabric-preview-swatch")
+    rest = swatch_path.get_attribute("d")
+    fabric.get_by_role("button", name="风力").click()
+    assert swatch_path.get_attribute("d") != rest
+    fabric.get_by_role("button", name="重力").click()
+    fabric.get_by_role("button", name="手拽").click()
+    figure = fabric.locator(".fabric-preview-figure").bounding_box()
+    assert figure
+    rest = swatch_path.get_attribute("d")
+    page.mouse.move(figure["x"] + figure["width"] * .37, figure["y"] + figure["height"] * .38)
+    page.mouse.down()
+    page.mouse.move(figure["x"] + figure["width"] * .42, figure["y"] + figure["height"] * .43)
+    assert swatch_path.get_attribute("d") != rest
+    page.mouse.up()
+    expect(swatch_path).to_have_attribute("d", rest)
+    print("PASS: stock search by code, SPU, name and composition; filter, risks, routes, and built-in wind/gravity/drag")
 
-    choose_and_read_chest("S00012223", "97.35", "98.35")
-    choose_and_read_chest("S00003904", "89.35", "95.95")
-    choose_and_read_chest("S00013732", "95.35", "97.45")
-    choose_and_read_chest("S00010688", "95.35", "97.9")
-    pattern = choose_and_read_chest("S00009829", "87.35", "95.35")
-    chest = pattern.locator('input[name="chest"]')
-    for tier, expected in (("合体", "96.35"), ("较宽松", "102.35"), ("宽松", "110.35")):
-        pattern.get_by_role("button", name=tier, exact=True).click()
-        expect(chest).to_have_value(expected)
-        values = pattern.locator(".pattern-pom-grid input").evaluate_all("(inputs) => inputs.map(i => i.value)")
-        assert len(values) == 8 and all(values), values
-        if tier == "较宽松":
-            expect(pattern.get_by_text("较宽松腰围待版师复核。", exact=False)).to_be_visible()
-            expect(pattern.locator('input[name="waist"]')).to_have_value("102.66")
-        if tier == "宽松":
-            expect(pattern.get_by_text("宽松臀围待版师复核。", exact=False)).to_be_visible()
-    print("PASS: four fit tiers, eight populated measurements, all chest floors and thick twill compensation")
+    fabric.get_by_role("button", name="结构", exact=True).click()
+    collar = fabric.get_by_role("group", name=COLLAR, exact=True)
+    edge = fabric.get_by_role("group", name="边口做法", exact=True)
+    bound = collar.get_by_role("button", name=re.compile("滚边捆条领"))
+    expect(bound).to_contain_text("88%")
+    expect(bound).to_have_attribute("aria-pressed", "false")
+    expect(collar.get_by_role("button", name="连裁立领")).to_have_count(0)
+    expect(edge.get_by_role("button")).to_have_count(0)
+    fabric.get_by_role("combobox", name="提示阈值").select_option("85")
+    expect(bound).to_be_hidden()
+    fabric.get_by_role("button", name=re.compile(r"展开 \d+ 项")).click()
+    expect(bound).to_be_visible()
+    expect(bound).not_to_contain_text("88%")
+    assert not re.search(r"\b(?:0|100)%", edge.inner_text()), edge.inner_text()
+    fabric.get_by_role("combobox", name="提示阈值").select_option("95")
+    page.screenshot(path=output / "topology.png", animations="disabled")
+    with page.expect_response(lambda response: response.url.endswith("/api/evaluate") and
+                              response.request.post_data_json["garment"]["garmentSpec"]["topology"]["collar"] == "bound_collar"):
+        bound.click()
+    expect(bound).to_have_attribute("aria-pressed", "true")
+    assert receipts[-1]["includeOptionHints"] is True
+    expect(fabric.get_by_role("button", name=re.compile("公主线"))).to_contain_text("78%")
 
-    lock = pattern.get_by_role("button", name="锁定尺寸", exact=True)
-    chest.fill("87.34")
-    expect(lock).to_be_disabled()
-    expect(chest).to_have_attribute("aria-invalid", "true")
-    chest.fill("87.35")
-    pattern.locator('input[name="armhole"]').fill("20.5")
-    source = pattern.get_by_label("尺寸来源")
-    source.select_option("pattern_master_verified")
-    with page.expect_response(lambda response: response.url.endswith("/api/evaluate")
-                              and response.request.post_data_json["garment"]["patternConfirmed"]):
-        lock.click()
-    pattern = open_card(page, "基码与纸样")
+    fabric.get_by_role("button", name="手感", exact=True).click()
+    fabric.get_by_role("button", name=re.compile("大摆流瀑")).click()
+    fabric.get_by_role("button", name=re.compile("轻收贴腕")).click()
+    with page.expect_response(lambda response: response.url.endswith("/api/evaluate") and
+                              response.request.post_data_json["garment"]["garmentSpec"]["feel"]["interlining"]["placketFuse"]):
+        fabric.get_by_label("门襟衬", exact=True).check()
+    feel = receipts[-1]["garment"]["garmentSpec"]["feel"]
+    assert (feel["flareExpansionCm"], feel["fullnessRatio"], feel["cuffContractionRatio"]) == (32, 2.2, .85), feel
+    print("PASS: symmetric threshold and explicit choice; re-scored hints and deterministic feel settings in the next request")
+
+    reader = open_card(page, "基码与纸样")
+    chest = reader.locator('input[name="chest"]')
+    expect(chest).to_have_value("92")
+    page.screenshot(path=output / "measurements.png", animations="disabled")
+    reader.get_by_role("button", name="T恤", exact=True).click()
+    for value, tier in (
+        ("70", "tight"), ("90", "tight"), ("90.5", "unclassified"),
+        ("91", "fitted"), ("98", "fitted"), ("98.5", "unclassified"),
+        ("99", "relaxed"), ("111", "relaxed"), ("111.5", "unclassified"),
+        ("112", "loose"), ("200", "loose"), ("200.5", "unclassified"),
+    ):
+        chest.fill(value)
+        expect(reader.locator("[data-tee-fit]")).to_have_attribute("data-tee-fit", tier)
+    values = reader.locator(".pattern-pom-grid input").evaluate_all("(inputs) => inputs.map(i => i.value)")
+    reader.get_by_role("button", name=re.compile(r"合体.*91")).click()
+    reader.get_by_role("button", name=re.compile(r"94 cm.*\+1.5")).click()
+    expect(chest).to_have_value("94")
+    assert reader.locator(".pattern-pom-grid input").evaluate_all("(inputs) => inputs.map(i => i.value)")[1:] == values[1:]
+    reader.get_by_label("基码").select_option("L")
+    expect(reader.locator("[data-tee-fit]")).to_have_count(0)
+    reader.get_by_label("基码").select_option("M")
+    expect(reader.locator("[data-tee-fit]")).to_have_attribute("data-tee-fit", "fitted")
+
+    for name, value in (("hip", "95"), ("armhole", "20.5"), ("neckCirc", "39.6"), ("cuff", "20")):
+        reader.locator(f'input[name="{name}"]').fill(value)
+    reader.get_by_label("尺寸来源").select_option("pattern_master_verified")
+    with page.expect_response(lambda response: response.url.endswith("/api/evaluate") and
+                              response.request.post_data_json["garment"]["patternConfirmed"]):
+        reader.get_by_role("button", name="锁定尺寸").click()
+    sent = receipts[-1]["garment"]["garmentSpec"]["measurements"]
+    assert sent["category"] == "tshirt" and sent["source"] == "pattern_master_verified" and sent["locked"], sent
+    assert all(sent["pom"].get(key) is not None for key in POM) and sent["pom"]["armhole"] == 20.5, sent
+    reader = open_card(page, "基码与纸样")
+    expect(reader.get_by_role("button", name="衬衫", exact=True)).to_be_disabled()
     expect(chest).not_to_be_editable()
-    expect(source).to_be_disabled()
-    expect(pattern.get_by_role("button", name="合体", exact=True)).to_be_disabled()
-    expect(pattern.get_by_text("宽松臀围待版师复核。", exact=False)).to_be_visible()
-    assert receipt[-1]["chestEaseCm"] == -6
-    sent = receipt[-1]["garmentSpec"]
-    assert sent["measurements"]["source"] == "pattern_master_verified"
-    assert sent["measurements"]["shirtFitTier"] == "loose"
-    assert sent["measurements"]["locked"] and sent["measurements"]["pom"]["armhole"] == 20.5
-    assert sent["fabric"]["company"]["colorCard"] == "S00009829"
-    assert sent["fabric"]["physics"] == {"warpStretchPct": None, "weftStretchPct": None, "gsm": 260, "bending": None}
-    fabric = open_card(page, "面料与里衬")
-    fabric.locator(".spec-swatch-option").filter(has_text="S00012223").click()
-    expect(fabric.get_by_text("成衣胸围至少达到 97.35 cm", exact=False)).to_be_visible()
-    expect(fabric.locator(".spec-swatch-option").filter(has_text="S00009829")).to_have_attribute("aria-pressed", "true")
-    pattern = open_card(page, "基码与纸样")
-    pattern.get_by_role("button", name="解锁尺寸", exact=True).click()
-    expect(pattern.get_by_label("尺寸来源")).to_have_value("designer_estimate")
-    expect(pattern.locator('input[name="armhole"]')).to_have_value("20.5")
-    page.set_viewport_size({"width": 390, "height": 844})
-    expect(pattern.locator('input[name="armhole"]')).to_be_editable()
-    page.screenshot(path=args.output / "measurements-mobile.png", animations="disabled")
-    print("PASS: manual edit, lock and unlock receipts, blocked incompatible fabric switch, 390 px reader")
+    reader.get_by_role("button", name="解锁尺寸").click()
+    expect(reader.get_by_label("尺寸来源")).to_have_value("designer_estimate")
+    expect(chest).to_be_editable()
+    reader.get_by_role("button", name="衬衫", exact=True).click()
+    for tier, expected in (("紧身", "95.35"), ("合体", "96.35"), ("较宽松", "102.35"), ("宽松", "110.35")):
+        reader.get_by_role("button", name=tier, exact=True).click()
+        expect(chest).to_have_value(expected)
+    expect(reader.get_by_text("宽松臀围待版师复核。", exact=False)).to_be_visible()
 
-    page.set_viewport_size({"width": 1280, "height": 820})
-    pattern.get_by_role("button", name="关闭 1:1 专注阅读侧栏").click()
-    page.get_by_role("button", name="新建项目", exact=True).click()
-    expect(open_card(page, "面料与里衬").locator(".spec-swatch-option")).to_have_count(len(STOCK_PREVIEWS))
-    pattern = open_card(page, "基码与纸样")
-    expect(pattern.get_by_role("button", name="紧身", exact=True)).to_be_disabled()
-    pattern.get_by_role("combobox", name="基码", exact=True).select_option("F")
-    pattern.get_by_role("button", name="紧身", exact=True).click()
-    expect(pattern.get_by_text("均码暂按 M 码估算。")).to_be_visible()
-    expect(pattern.locator('input[name="length"]')).to_have_value("58")
-    assert all(pattern.locator(".pattern-pom-grid input").evaluate_all("(inputs) => inputs.map(i => i.value)"))
-    assert not errors, errors
-    print("PASS: stock and eight targets in a blank project with no provider or database calls")
+    armhole = reader.locator('input[name="armhole"]')
+    armhole.fill("")
+    armhole.press_sequentially("20.5")
+    expect(armhole).to_have_value("20.5")
+    expect(reader.locator('[data-pom-line="armhole"]')).to_be_visible()
+    width_check(reader, ".pattern-pom-grid label, .pattern-measurements")
+    page.screenshot(path=output / "measurement-line.png", animations="disabled")
+    choose_stock(open_card(page, "面料与里衬"), "S00012223")
+    reader = open_card(page, "基码与纸样")
+    expect(chest).to_have_value("113.35")
+    expect(armhole).to_have_value("20.5")
+    expect(chest).to_have_attribute("min", "97.35")
+
+    choose_stock(open_card(page, "面料与里衬"), "S00009829")
+    reader = open_card(page, "基码与纸样")
+    expect(chest).to_have_attribute("min", "87.35")
+    chest.fill("87.34")
+    expect(reader.get_by_role("button", name="锁定尺寸")).to_be_disabled()
+    chest.fill("87.35")
+    reader.get_by_role("button", name="锁定尺寸").click()
+    expect(chest).not_to_be_editable()
+    fabric = open_card(page, "面料与里衬")
+    swatch(fabric, "S00012223", "S00012223").click()
+    expect(fabric.get_by_text("成衣胸围至少达到 97.35 cm", exact=False)).to_be_visible()
+    expect(fabric.get_by_text("针织母版", exact=True)).to_be_visible()
+    print("PASS: 12 chest boundaries, source locks, 8 points, narrow decimals, fabric-linked shirt draft and locked floor")
+
+
+def verify_layout(page, output, theme, width):
+    suffix = f"{theme}-{width}"
+    fabric = open_card(page, "面料与里衬")
+    expect(fabric.get_by_role("searchbox")).to_be_visible()
+    expect(swatch(fabric, "S00012077", "S00012077")).to_contain_text("5–8%氨纶待核")
+    width_check(fabric, ".spec-editor-panel, .stock-grid, .stock-search, .spec-swatch-option")
+    page.screenshot(path=output / f"stock-{suffix}.png", animations="disabled")
+    reader = open_card(page, "基码与纸样")
+    reader.get_by_role("button", name="T恤", exact=True).click()
+    armhole = reader.locator('input[name="armhole"]')
+    armhole.fill("20.5")
+    armhole.focus()
+    expect(reader.locator('[data-pom-line="armhole"]')).to_be_visible()
+    assert armhole.evaluate("""input => {
+        const style = getComputedStyle(input);
+        const context = document.createElement('canvas').getContext('2d');
+        context.font = style.fontSize + ' ' + style.fontFamily;
+        return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            > context.measureText(input.value).width;
+    }""")
+    width_check(reader, ".pattern-measurements, .pattern-pom-grid, .pattern-pom-grid label")
+    expected_background = "rgb(37, 36, 32)" if theme == "dark" else "rgb(255, 255, 255)"
+    expect(reader.locator(".pattern-measurements")).to_have_css("background-color", expected_background if width >= 1024 else "rgba(0, 0, 0, 0)")
+    page.screenshot(path=output / f"measurements-{suffix}.png", animations="disabled")
+    print(f"PASS: {theme} {width}px stock and measurement reader, decimal visible, zero horizontal clipping")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dist", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--baseline", action="store_true")
-    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--origin", help="Use an existing deployment instead of local dist")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     handler = partial(QuietStaticHandler, directory=args.dist)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as playwright:
-        args.origin = f"http://127.0.0.1:{server.server_port}"
-        Thread(target=server.serve_forever, daemon=True).start()
+    server_context = nullcontext() if args.origin else ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    with server_context as server, sync_playwright() as playwright:
+        if server:
+            Thread(target=server.serve_forever, daemon=True).start()
+        origin = args.origin or f"http://127.0.0.1:{server.server_port}"
         browser = playwright.chromium.launch()
-        context = browser.new_context(viewport={"width": 1280, "height": 820}, locale="zh-CN")
-        context.set_default_timeout(8_000)
-        context.set_extra_http_headers({"X-Atelier-Dev": "1"})
-        context.add_init_script("localStorage.setItem('atelier_gate_locale', 'zh-CN')")
+        print(f"Chromium {browser.version} · {origin}")
         try:
-            verify(context.new_page(), args)
+            for theme, width, height in (("light", 1280, 820), ("dark", 1280, 820), ("light", 390, 844), ("dark", 390, 844)):
+                context = browser.new_context(
+                    viewport={"width": width, "height": height}, locale="zh-CN", color_scheme=theme,
+                    extra_http_headers={"X-Atelier-Dev": "1"},
+                )
+                context.set_default_timeout(9_000)
+                context.add_init_script("localStorage.setItem('atelier_gate_locale', 'zh-CN')")
+                try:
+                    page = context.new_page()
+                    receipts, errors, failures = wire_fixtures(page)
+                    page.goto(f"{origin}/app/?preset=clo-sya0942&dev=1")
+                    if theme == "light" and width == 1280:
+                        index = context.request.get(origin + STOCK_PATH)
+                        assert index.ok and "application/json" in index.headers["content-type"]
+                        stock = index.json()
+                        assert len(stock["entries"]) == 3082 and len({row["preset"] for row in stock["entries"]}) == 15
+                        verify_full(page, receipts, args.output)
+                        (args.output / "browser-receipt.json").write_text(json.dumps([
+                            item["garment"].get("garmentSpec") for item in receipts
+                        ], ensure_ascii=False, indent=2))
+                        page.goto(f"{origin}/app/?preset=clo-sya0942&dev=1")
+                    verify_layout(page, args.output, theme, width)
+                    assert not errors and not failures, {"console": errors, "http": failures}
+                finally:
+                    context.close()
         finally:
             browser.close()
-            server.shutdown()
+            if server:
+                server.shutdown()
 
 
 if __name__ == "__main__":
