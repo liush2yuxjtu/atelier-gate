@@ -1,4 +1,4 @@
-import { SAMPLE_FABRICS, toFabricSelection } from "./fabricCatalog.ts";
+import { findCompanyFabric, toFabricSelection } from "./fabricCatalog.ts";
 import { buildGarmentFeel, getGarmentSpec } from "./garmentSpec.ts";
 import type { GarmentPackage } from "./types";
 
@@ -9,7 +9,7 @@ export interface SamplePreset {
   garment: GarmentPackage;
 }
 
-const myzSwatch = SAMPLE_FABRICS.find((entry) => entry.skuId === "modal-210")!;
+const myzSwatch = findCompanyFabric("modal-210")!;
 const myzSpec = getGarmentSpec({ sizeBase: "M" });
 const syaSpec = getGarmentSpec({ sizeBase: "M" });
 
@@ -101,7 +101,6 @@ const samplePresets: SamplePreset[] = [
       },
       lining: "unlined_sheer",
       drapeLevel: 68,
-      stretchLevel: 82,
       fabricConfirmed: true,
       closure: "pull_on",
       closureConfirmed: true,
@@ -137,7 +136,7 @@ const samplePresets: SamplePreset[] = [
       scopeTarget: "top_only",
       excludeLowerGarment: true,
       excludeAccessories: true,
-      gsmWeight: 210,
+      gsmWeight: myzSwatch.physics.gsm,
       sheerOpacity: 0,
       closureLocation: "none",
       hardwareFinish: "none",

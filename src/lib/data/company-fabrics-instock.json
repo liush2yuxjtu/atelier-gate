@@ -1,0 +1,174 @@
+{
+  "modal-210": {
+    "spu": "SPU00017655",
+    "colorCard": "S00012077",
+    "composition": "47%棉 6%氨纶 47%莫代尔",
+    "widthCm": 185.0,
+    "gsm": 230.0,
+    "elasticityTier": "高弹",
+    "k": 1.0,
+    "drapeHint": "中垂",
+    "weightTier": "厚料",
+    "risk": [
+      {
+        "zh-CN": "5–8%氨纶待确认",
+        "en": "Verify stretch for 5–8% spandex"
+      }
+    ]
+  },
+  "roma-280": {
+    "spu": "SPU00004284",
+    "colorCard": "S00003904",
+    "composition": "97%聚酯纤维 3%氨纶",
+    "widthCm": 163.0,
+    "gsm": 300.0,
+    "elasticityTier": "中弹",
+    "k": 0.8,
+    "drapeHint": "待测",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "mesh-110": {
+    "spu": "SPU00020445",
+    "colorCard": "S00013732",
+    "composition": "94%锦纶 6%氨纶",
+    "widthCm": 173.0,
+    "gsm": 137.0,
+    "elasticityTier": "微弹",
+    "k": 0.3,
+    "drapeHint": "待测",
+    "weightTier": "薄料",
+    "risk": [
+      {
+        "zh-CN": "5–8%氨纶待确认",
+        "en": "Verify stretch for 5–8% spandex"
+      }
+    ]
+  },
+  "acetate-135": {
+    "spu": "SPU00018659",
+    "colorCard": "S00012745",
+    "composition": "100%醋酸",
+    "widthCm": 145.0,
+    "gsm": 140.0,
+    "elasticityTier": "无弹",
+    "k": 0.0,
+    "drapeHint": "强垂",
+    "weightTier": "薄料",
+    "risk": []
+  },
+  "chiffon-95": {
+    "spu": "SPU00017528",
+    "colorCard": "S00011991",
+    "composition": "100%涤纶",
+    "widthCm": 150.0,
+    "gsm": 90.0,
+    "elasticityTier": "无弹",
+    "k": 0.0,
+    "drapeHint": "强垂",
+    "weightTier": "薄料",
+    "risk": []
+  },
+  "poplin-130": {
+    "spu": "SPU00017898",
+    "colorCard": "S00012223",
+    "composition": "100%棉",
+    "widthCm": 150.0,
+    "gsm": 140.0,
+    "elasticityTier": "无弹",
+    "k": 0.0,
+    "drapeHint": "中垂",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "S00010807": {
+    "spu": "SPU00015061",
+    "colorCard": "S00010807",
+    "composition": "95%涤纶 5%氨纶",
+    "widthCm": 172.0,
+    "gsm": 180.0,
+    "elasticityTier": "高弹",
+    "k": 1.0,
+    "drapeHint": "中垂",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "S00009829": {
+    "spu": "SPU00012918",
+    "colorCard": "S00009829",
+    "composition": "8%氨纶 92%粘胶",
+    "widthCm": 175.0,
+    "gsm": 260.0,
+    "elasticityTier": "高弹",
+    "k": 1.0,
+    "drapeHint": "中垂",
+    "weightTier": "厚料",
+    "risk": [
+      {
+        "zh-CN": "缩率风险",
+        "en": "Shrinkage risk"
+      }
+    ]
+  },
+  "S00004390": {
+    "spu": "SPU00005399",
+    "colorCard": "S00004390",
+    "composition": "95%涤纶 5%氨纶",
+    "widthCm": 165.0,
+    "gsm": 250.0,
+    "elasticityTier": "中弹",
+    "k": 0.8,
+    "drapeHint": "待测",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "S00011933": {
+    "spu": "SPU00017433",
+    "colorCard": "S00011933",
+    "composition": "35%棉 60%涤纶 5%氨纶",
+    "widthCm": 150.0,
+    "gsm": 115.0,
+    "elasticityTier": "微弹",
+    "k": 0.3,
+    "drapeHint": "中垂",
+    "weightTier": "薄料",
+    "risk": []
+  },
+  "S00009286": {
+    "spu": "SPU00011729",
+    "colorCard": "S00009286",
+    "composition": "5%氨纶(拉架) 95%聚酯纤维(涤纶)",
+    "widthCm": 150.0,
+    "gsm": 200.0,
+    "elasticityTier": "微弹",
+    "k": 0.3,
+    "drapeHint": "强垂",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "S00012279": {
+    "spu": "SPU00017989",
+    "colorCard": "S00012279",
+    "composition": "100%天丝",
+    "widthCm": 145.0,
+    "gsm": 158.0,
+    "elasticityTier": "无弹",
+    "k": 0.0,
+    "drapeHint": "强垂",
+    "weightTier": "中料",
+    "risk": []
+  },
+  "S00010688": {
+    "spu": "SPU00014740",
+    "colorCard": "S00010688",
+    "composition": "78.5%聚酯纤维 2%氨纶 19.5%粘胶",
+    "widthCm": 150.0,
+    "gsm": 300.0,
+    "elasticityTier": "微弹",
+    "k": 0.3,
+    "drapeHint": "弱垂",
+    "weightTier": "厚料",
+    "risk": [],
+    "isHeavyShirting": true
+  }
+}

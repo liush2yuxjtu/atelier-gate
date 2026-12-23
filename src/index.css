@@ -768,6 +768,20 @@ body {
   font-weight: 500;
 }
 
+.spec-swatch-option[data-selected="true"] .spec-quiet {
+  color: white;
+}
+
+.spec-warning {
+  width: fit-content;
+  border-radius: 5px;
+  padding: 2px 5px;
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 .spec-threshold,
 .spec-interlining {
   display: flex;
@@ -805,6 +819,37 @@ body {
   gap: 9px;
   padding: 12px;
   font-size: 0.83rem;
+}
+
+.pattern-fit-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  background: var(--surface-subtle);
+}
+
+.pattern-fit-options button {
+  min-height: 30px;
+  border-radius: 5px;
+  padding: 3px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pattern-fit-options button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+
+.pattern-fit-options button:disabled {
+  cursor: default;
+}
+
+.pattern-fit-options button:disabled[aria-pressed="false"] {
+  opacity: 0.48;
 }
 
 .pattern-measurement-context,
@@ -846,6 +891,10 @@ body {
 
 .pattern-pom-grid input[readonly] {
   background: var(--surface-subtle);
+}
+
+.pattern-pom-grid input[aria-invalid="true"] {
+  border-color: var(--warn);
 }
 
 .pattern-lock-button {

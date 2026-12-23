@@ -1,0 +1,60 @@
+{
+  "kBase": 0.0,
+  "fitEaseCm": {
+    "tight": {
+      "chest": 5.0,
+      "waist": 7.0,
+      "hip": 6.0,
+      "shoulder": 0.5
+    },
+    "fitted": {
+      "chest": 6.0,
+      "waist": 8.0,
+      "hip": 8.0,
+      "shoulder": 0.8
+    },
+    "relaxed": {
+      "chest": 12.0,
+      "waist": 31.0,
+      "hip": 12.0,
+      "shoulder": 1.5
+    },
+    "loose": {
+      "chest": 20.0,
+      "waist": 16.0,
+      "hip": 35.0,
+      "shoulder": 4.0
+    }
+  },
+  "functionalEaseCm": {
+    "chest": 3.0,
+    "waist": 2.0
+  },
+  "elasticity": {
+    "none": {
+      "k": 0.0,
+      "chestFloorCm": 4.0
+    },
+    "slight": {
+      "k": 0.3,
+      "chestFloorCm": 2.0
+    },
+    "medium": {
+      "k": 0.8,
+      "chestFloorCm": -4.0
+    },
+    "high": {
+      "k": 1.0,
+      "chestFloorCm": -6.0
+    }
+  },
+  "thicknessCompensationCm": {
+    "default": 0.0,
+    "oxfordOrHeavyTwill": [
+      0.3,
+      0.6
+    ]
+  },
+  "armholeChestEaseFactor": 0.2,
+  "neckCircumferenceEaseCm": 1.5
+}

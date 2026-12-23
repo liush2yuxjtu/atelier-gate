@@ -659,14 +659,13 @@ export function FabricDrapeNode({
   onConfirm,
   optionHints,
   showHints,
-  sampleProject,
-}: NodeCommonProps & { sampleProject: boolean }) {
+}: NodeCommonProps) {
   const { t } = useI18n();
 
   return (
     <div className="fabric-spec-card flex flex-col overflow-hidden rounded-[20px]">
       <NodeHeader title={t("v2.fabricTitle")} probability={probability} dragHandleProps={dragHandleProps} />
-      <FabricSpecEditor key={garment.id} garment={garment} sampleProject={sampleProject}
+      <FabricSpecEditor key={garment.id} garment={garment}
         onChange={onConfirm} optionHints={optionHints} showHints={showHints} />
     </div>
   );

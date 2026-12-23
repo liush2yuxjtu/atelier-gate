@@ -7,10 +7,11 @@ import {
   TOPOLOGY_OPTIONS,
   VOLUME_TIERS,
 } from "../../../shared/garment-spec.mjs";
-import { SAMPLE_FABRICS, loadStockFabrics, toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
+import { COMPANY_FABRICS, loadStockFabrics, toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
 import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
+import { getShirtChestMinimum } from "../../lib/shirtEase";
 import type { GarmentPackage, NodeHintProps, TopologyField } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
@@ -58,13 +59,11 @@ function OptionDrawing({ option }: { option: keyof typeof OPTION_DRAWINGS }) {
 
 interface FabricSpecEditorProps extends NodeHintProps {
   garment: GarmentPackage;
-  sampleProject: boolean;
   onChange: (patch: Partial<GarmentPackage>, label: string) => void;
 }
 
 export function FabricSpecEditor({
   garment,
-  sampleProject,
   optionHints,
   showHints = true,
   onChange,
@@ -75,8 +74,9 @@ export function FabricSpecEditor({
   const [section, setSection] = useState<(typeof SECTIONS)[number]>("stock");
   const [threshold, setThreshold] = useState(95);
   const catalogUrl = import.meta.env.VITE_ATELIER_FABRIC_CATALOG_URL as string | undefined;
-  const [stock, setStock] = useState<FabricCatalogEntry[] | null>(null);
+  const [stock, setStock] = useState<FabricCatalogEntry[]>([]);
   const [catalogFailed, setCatalogFailed] = useState(false);
+  const [blockedChest, setBlockedChest] = useState<number | null>(null);
 
   useEffect(() => {
     if (!catalogUrl) return;
@@ -87,16 +87,30 @@ export function FabricSpecEditor({
     return () => request.abort();
   }, [catalogUrl]);
 
-  const list = catalogUrl ? stock ?? [] : sampleProject ? SAMPLE_FABRICS : [];
+  const list: readonly FabricCatalogEntry[] = [...COMPANY_FABRICS, ...stock];
   const hasTopologyHints = showHints && TOPOLOGY_FIELDS.some((field) => optionHints?.[`topology_${field}`]);
 
   function chooseFabric(entry: FabricCatalogEntry) {
+    const nextFabric = toFabricSelection(entry);
+    const measurements = spec.measurements;
+    if (measurements.locked && measurements.shirtFitTier && measurements.baseSize && measurements.pom.chest !== null) {
+      const minimum = getShirtChestMinimum(measurements.baseSize, nextFabric);
+      if (measurements.pom.chest < minimum) {
+        setBlockedChest(minimum);
+        return;
+      }
+    }
+    setBlockedChest(null);
+    const { warpStretchPct, weftStretchPct, gsm } = entry.physics;
+    const stretchLevel = warpStretchPct === null && weftStretchPct === null
+      ? undefined
+      : Math.max(warpStretchPct ?? 0, weftStretchPct ?? 0);
     onChange({
-      garmentSpec: { ...spec, fabric: toFabricSelection(entry) },
+      garmentSpec: { ...spec, fabric: nextFabric },
       fabric: entry.fabricClass,
       fabricConfirmed: true,
-      gsmWeight: entry.physics.gsm,
-      stretchLevel: Math.max(entry.physics.warpStretchPct ?? 0, entry.physics.weftStretchPct ?? 0),
+      gsmWeight: gsm,
+      stretchLevel,
     }, t("fabric.triggerSelect", { label: entry.name[locale] }));
   }
 
@@ -130,10 +144,11 @@ export function FabricSpecEditor({
         <div key={section} className="spec-editor-panel" data-scrollable="true">
           {section === "stock" ? (
             <>
-              {list.length === 0 ? (
-                <p className="spec-quiet">{t(catalogFailed ? "v2.catalog.failed" : catalogUrl && !stock ? "v2.catalog.loading" : "v2.catalog.empty")}</p>
+              <p className="spec-quiet"><strong>{t("v2.catalog.stock")}</strong> · {t("v2.catalog.inferred")}</p>
+              {catalogFailed ? <p className="spec-quiet">{t("v2.catalog.failed")}</p> : null}
+              {blockedChest !== null && spec.measurements.locked ? (
+                <p className="spec-warning" role="status">{t("v2.catalog.unlockChest", { value: blockedChest })}</p>
               ) : null}
-              {!catalogUrl && sampleProject ? <p className="spec-quiet">{t("v2.catalog.sample")}</p> : null}
               {ELASTICITY_TIERS.map((tier) => {
                 const entries = list.filter((entry) => entry.elasticityTier === tier);
                 if (!entries.length) return null;
@@ -149,8 +164,18 @@ export function FabricSpecEditor({
                             <span className="spec-swatch" data-fabric={entry.fabricClass}
                               style={{ "--swatch-color": entry.color } as CSSProperties} aria-hidden="true" />
                             <strong>{entry.name[locale]}</strong>
-                            <span className="spec-quiet">{entry.feel[locale]}</span>
-                            {entry.availability === "in_stock" ? <span className="spec-quiet">{entry.skuId}</span> : null}
+                            {entry.company ? (
+                              <>
+                                <span className="spec-quiet">{entry.company.colorCard}</span>
+                                <span className="spec-quiet">{t("v2.catalog.dimensions", {
+                                  gsm: entry.company.gsm,
+                                  width: entry.company.widthCm,
+                                })}</span>
+                                {entry.company.risk.map((risk) => (
+                                  <span className="spec-warning" key={risk.en}>{risk[locale]}</span>
+                                ))}
+                              </>
+                            ) : <span className="spec-quiet">{entry.feel?.[locale]}</span>}
                           </button>
                         );
                       })}

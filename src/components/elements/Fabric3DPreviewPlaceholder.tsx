@@ -1,5 +1,6 @@
 import { ArrowDown, Hand, Wind } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { findCompanyFabric } from "../../lib/fabricCatalog";
 import { useI18n } from "../../lib/i18n";
 import type { CuffElasticTier, Interlining, VolumeTier } from "../../lib/types";
 
@@ -13,15 +14,14 @@ export interface Fabric3DPreviewPlaceholderProps {
 
 function getEmbedSrc({
   embedUrl,
-  fabricSkuId,
   cuffElasticTier,
   volumeTier,
-}: Fabric3DPreviewPlaceholderProps): string | undefined {
-  if (!embedUrl || !fabricSkuId || typeof window === "undefined") return;
+}: Fabric3DPreviewPlaceholderProps, fabricId: string | null): string | undefined {
+  if (!embedUrl || !fabricId || typeof window === "undefined") return;
   try {
     const url = new URL(embedUrl, window.location.href);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && url.origin === window.location.origin)) return;
-    url.searchParams.set("fabric", fabricSkuId);
+    url.searchParams.set("fabric", fabricId);
     url.searchParams.set("cuff", cuffElasticTier);
     url.searchParams.set("volume", volumeTier);
     url.searchParams.set("parentOrigin", window.location.origin);
@@ -34,10 +34,11 @@ function getEmbedSrc({
 export function Fabric3DPreviewPlaceholder(props: Fabric3DPreviewPlaceholderProps) {
   const { t } = useI18n();
   const shade = useId();
-  const src = getEmbedSrc(props);
+  const { fabricSkuId, cuffElasticTier, volumeTier, interlining } = props;
+  const fabricId = fabricSkuId ? findCompanyFabric(fabricSkuId)?.previewPreset ?? fabricSkuId : null;
+  const src = getEmbedSrc(props, fabricId);
   const frame = useRef<HTMLIFrameElement>(null);
   const [readySrc, setReadySrc] = useState<string>();
-  const { fabricSkuId, cuffElasticTier, volumeTier, interlining } = props;
   const previewReady = Boolean(src && readySrc === src);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function Fabric3DPreviewPlaceholder(props: Fabric3DPreviewPlaceholderProp
     const { origin } = new URL(src);
     const channel = "atelier-fabric-preview:v1";
     const target = frame.current;
-    const config = { fabricId: fabricSkuId, cuff: cuffElasticTier, volume: volumeTier, interlining };
+    const config = { fabricId, cuff: cuffElasticTier, volume: volumeTier, interlining };
 
     function configure() {
       target?.contentWindow?.postMessage({ channel, type: "configure", config }, origin);
@@ -59,7 +60,7 @@ export function Fabric3DPreviewPlaceholder(props: Fabric3DPreviewPlaceholderProp
         setReadySrc(undefined);
         return;
       }
-      if (type === "state" && state?.status === "ready" && state.fabricId === fabricSkuId) setReadySrc(src);
+      if (type === "state" && state?.status === "ready" && state.fabricId === fabricId) setReadySrc(src);
     }
 
     window.addEventListener("message", readPreview);
@@ -69,12 +70,13 @@ export function Fabric3DPreviewPlaceholder(props: Fabric3DPreviewPlaceholderProp
       window.removeEventListener("message", readPreview);
       target?.removeEventListener("load", configure);
     };
-  }, [src, fabricSkuId, cuffElasticTier, volumeTier, interlining]);
+  }, [src, fabricId, cuffElasticTier, volumeTier, interlining]);
 
   return (
     <section aria-label={t("v2.preview.title")} className="fabric-preview-stage">
       {src ? (
         <iframe
+          key={src}
           ref={frame}
           className="absolute inset-0 h-full w-full border-0"
           style={{ visibility: previewReady ? "visible" : "hidden" }}

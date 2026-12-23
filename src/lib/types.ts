@@ -8,6 +8,7 @@ import type {
   TOPOLOGY_OPTIONS,
   VOLUME_TIERS,
 } from "../../shared/garment-spec.mjs";
+import type { ShirtFitTier } from "./shirtEase";
 
 export type ProviderId = "luna-decisions";
 
@@ -280,6 +281,20 @@ export interface FabricPhysics {
   bending: { warpMicroNm: number; weftMicroNm: number } | null;
 }
 
+export interface CompanyFabricDetails {
+  spu: string;
+  colorCard: string;
+  composition: string;
+  widthCm: number;
+  gsm: number;
+  elasticityTier: string;
+  k: number;
+  drapeHint: string;
+  weightTier: string;
+  risk: readonly { "zh-CN": string; en: string }[];
+  isHeavyShirting?: boolean;
+}
+
 export interface FabricSelection {
   skuId: string;
   availability: "in_stock" | "sample";
@@ -287,6 +302,7 @@ export interface FabricSelection {
   elasticityTier: FabricElasticityTier;
   prototypeRoute: PrototypeRoute;
   physics: FabricPhysics;
+  company?: CompanyFabricDetails;
 }
 
 export interface GarmentFeel {
@@ -307,6 +323,7 @@ export interface GarmentMeasurements {
   source: MeasurementSource;
   locked: boolean;
   pom: GarmentPom;
+  shirtFitTier?: ShirtFitTier;
 }
 
 export interface GarmentSpecV2 {
@@ -333,7 +350,7 @@ export interface GarmentPackage {
   fabric: FabricChoice | null;
   lining: LiningChoice;
   drapeLevel: number;
-  stretchLevel: number;
+  stretchLevel?: number;
   garmentSpec?: GarmentSpecV2;
   fabricConfirmed: boolean;
   closure: ClosureChoice | null;

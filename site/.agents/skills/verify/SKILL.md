@@ -43,10 +43,16 @@ done
 
 ## Fabric and measurement cards
 
-Open `/app/?preset=clo-sya0942&dev=1` in Chromium on Boat. Use the card catalog to open the fabric card. Check the sample label. Pick one knit swatch. Pick one woven swatch. Read back both block labels. Open the 1:1 reader at desktop width. Check that the placeholder fills the stage. Verify the three disabled trial controls. Inspect the on-screen text for model names and internal identifiers.
+Run the stock and shirt verifier in Chromium on Boat against the built `dist/`. It opens the 1:1 reader from the card catalog. It checks all thirteen in-stock swatches, warning tags, the four fit tiers, eight targets, chest floors, and manual lock and unlock. The verifier intercepts requests to isolate the browser from the database and providers.
+
+```bash
+python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-stock-shirt
+```
+
+To exercise the preview handshake, rebuild the app with `VITE_ATELIER_FABRIC_PREVIEW_URL=/atelier-fabric-probe.html`. Pass `--preview` to the verifier. It serves a fixture for the preview URL and checks the configured preset, cuff, volume and interlining for every swatch. For matched prior captures, run the verifier against the previous build with `--baseline`.
 
 Use an isolated option-hint response with 88% and 100% examples. Check that the 88% hint does not select a construction. Check that the threshold can suppress this hint. Verify that the 100% hint stays hidden. Choose the structure, volume, cuff and interlining directly. Read the v2 fields in the next evaluation request.
 
-Open the size and pattern card. Enter `20.5` in armhole depth. Choose the measurement source and lock the table. Check that edits are blocked and that the receipt preserves the source and all eight points. Unlock the table and check the decimal in the 390 px reader.
+The shirt verifier checks the `20.5` armhole edit in the lock request and the 390 px reader. It reads back the patternmaker source and checks that unlock resets the source to designer estimate. It checks that a locked shirt below a new fabric’s chest floor blocks that fabric change.
 
 For the stock feed probe, build with `VITE_ATELIER_FABRIC_CATALOG_URL` pointing at the isolated fixture path. Serve a list of `FabricCatalogEntry` records with `in_stock` and unavailable statuses. Check that only available records with valid physical data can be selected. Read the stock selection's warp, weft, weight and bending in the outbound specification. The optional `VITE_ATELIER_FABRIC_PREVIEW_URL` enables the live slot after a matching preview responds. Leave it unset during placeholder verification.

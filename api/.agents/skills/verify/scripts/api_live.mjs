@@ -359,8 +359,10 @@ try {
   check("api_v2_final_spec_readback", stored.status === 200 &&
     JSON.stringify(stored.json?.garmentSpec) === JSON.stringify(spec));
   const structuredBrief = await readFile(join(TMP_HANDOFFS_DIR, stored.json.packId, "WORKER_BRIEF.md"), "utf8");
-  check("api_v2_handoff_brief", structuredBrief.includes("袖笼深 20.5 cm") &&
+  check("api_v2_handoff_brief", structuredBrief.includes("袖窿深 20.5 cm") &&
     structuredBrief.includes("针织原型") && structuredBrief.includes("独立另裁领"));
+  check("api_v2_company_stock_brief", structuredBrief.includes("SPU00017655 / S00012077") &&
+    structuredBrief.includes("5–8%氨纶待确认"));
 
   const assetQueryGalleryRes = await sendHttp({
     port,

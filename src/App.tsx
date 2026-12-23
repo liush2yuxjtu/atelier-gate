@@ -3356,7 +3356,6 @@ export function App() {
               return (
                 <FabricDrapeNode
                   garment={garment}
-                  sampleProject={SAMPLE_PRESETS.some((preset) => preset.id === activeThread.basePresetId)}
                   probability={gates.fabric}
                   dragHandleProps={dragHandleProps}
                   onConfirm={confirm}

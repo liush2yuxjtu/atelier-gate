@@ -530,8 +530,20 @@ const V2_LABELS = {
   shoulder: ["肩宽", "Shoulder"],
   sleeveLen: ["袖长", "Sleeve length"],
   bicep: ["袖肥", "Bicep"],
-  armhole: ["袖笼深", "Armhole depth"],
+  armhole: ["袖窿深", "Armhole depth"],
   neckW: ["领宽", "Neck width"],
+};
+
+const SHIRT_FIT_LABELS = {
+  tight: ["紧身", "Close fit"],
+  fitted: ["合体", "Fitted"],
+  relaxed: ["较宽松", "Relaxed"],
+  loose: ["宽松", "Loose"],
+};
+
+const SHIRT_FIT_REVIEW = {
+  relaxed: ["较宽松腰围待版师复核。肩宽上限待复核。", "Ask the patternmaker to review the relaxed waist and shoulder width limit."],
+  loose: ["宽松臀围待版师复核。肩宽上限待复核。", "Ask the patternmaker to review the loose hip and shoulder width limit."],
 };
 
 function describeV2Spec(spec, isEn) {
@@ -541,12 +553,18 @@ function describeV2Spec(spec, isEn) {
   const format = (parts) => parts.filter(Boolean).join(" · ") || (isEn ? "Pending confirmation" : "待确认");
   const { fabric, topology, feel, measurements } = spec;
   const locale = isEn ? "en" : "zh-CN";
-  const fabricName = fabric?.name?.[locale];
-  const fabricDescription = typeof fabricName === "string" ? fabricName.replace(/[\r\n|]+/g, " ") : "";
-  const code = typeof fabric?.skuId === "string" ? fabric.skuId.replace(/[\r\n|]+/g, " ") : "";
-  const fabricStatus = fabric?.availability === "sample" ? (isEn ? "Sample swatch" : "样布") : code;
+  const inline = (value) => typeof value === "string" ? value.replace(/[\r\n|]+/g, " ") : "";
+  const { company } = fabric ?? {};
+  const companyCode = [inline(company?.spu), inline(company?.colorCard)].filter(Boolean).join(" / ");
+  const fabricCode = fabric?.availability === "sample"
+    ? (isEn ? "Sample swatch" : "样布")
+    : companyCode || inline(fabric?.skuId);
+  const risk = Array.isArray(company?.risk) ? company.risk.map((item) => inline(item?.[locale])) : [];
+  const fitTier = measurements?.shirtFitTier;
+  const fitLabel = Object.hasOwn(SHIRT_FIT_LABELS, fitTier) ? SHIRT_FIT_LABELS[fitTier][isEn ? 1 : 0] : "";
+  const fitReview = Object.hasOwn(SHIRT_FIT_REVIEW, fitTier) ? SHIRT_FIT_REVIEW[fitTier][isEn ? 1 : 0] : "";
   return {
-    fabric: format([fabricDescription, fabricStatus, label(fabric?.prototypeRoute)]),
+    fabric: format([inline(fabric?.name?.[locale]), fabricCode, label(fabric?.prototypeRoute), ...risk]),
     splicing: format([label(topology?.splicing)]),
     collar: format([label(topology?.collar), label(topology?.edgeFinish)]),
     sleeve: format([label(topology?.sleeve)]),
@@ -556,10 +574,11 @@ function describeV2Spec(spec, isEn) {
       ...INTERLINING_ZONES.filter((zone) => feel?.interlining?.[zone] === true).map(label),
     ]),
     measurements: format([
-      measurements?.baseSize, label(measurements?.source),
+      measurements?.baseSize, fitLabel, label(measurements?.source),
       measurements?.locked ? (isEn ? "Locked" : "已锁定") : (isEn ? "Unlocked" : "未锁定"),
       ...POM_KEYS.filter((key) => isPomValue(key, measurements?.pom?.[key]))
         .map((key) => `${label(key)} ${measurements.pom[key]} cm`),
+      fitReview,
     ]),
   };
 }
@@ -603,7 +622,8 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
     measureParts.push(isEn ? `Length ${garment.garmentLengthCm} cm` : `衣长 ${garment.garmentLengthCm} cm`);
   }
   if (typeof garment.chestEaseCm === "number") {
-    measureParts.push(isEn ? `Chest ease +${garment.chestEaseCm} cm` : `胸围松量 +${garment.chestEaseCm} cm`);
+    const ease = garment.chestEaseCm < 0 ? `${garment.chestEaseCm}` : `+${garment.chestEaseCm}`;
+    measureParts.push(isEn ? `Chest ease ${ease} cm` : `胸围松量 ${ease} cm`);
   }
 
   if (isEn) {
