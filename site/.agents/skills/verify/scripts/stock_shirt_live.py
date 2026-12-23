@@ -126,22 +126,29 @@ def verify_full(page, receipts, output):
     choose_stock(fabric, "S00009829")
     expect(fabric.get_by_text("针织母版", exact=True)).to_be_visible()
     assert fabric.locator("iframe").count() == 0
-    swatch_path = fabric.locator(".fabric-preview-swatch")
-    rest = swatch_path.get_attribute("d")
+    stage = fabric.locator(".fabric-preview-stage")
+    expect(stage).to_have_attribute("data-ready", "true")
+    canvas = fabric.locator("canvas.fabric-preview-figure")
+    expect(canvas).to_be_visible()
+    rest = canvas.get_attribute("data-cloth-checksum")
+    assert rest and rest != "init", rest
     fabric.get_by_role("button", name="风力").click()
-    assert swatch_path.get_attribute("d") != rest
+    assert canvas.get_attribute("data-cloth-checksum") != rest
     fabric.get_by_role("button", name="重力").click()
     fabric.get_by_role("button", name="手拽").click()
-    figure = fabric.locator(".fabric-preview-figure").bounding_box()
+    figure = canvas.bounding_box()
     assert figure
-    rest = swatch_path.get_attribute("d")
-    page.mouse.move(figure["x"] + figure["width"] * .37, figure["y"] + figure["height"] * .38)
+    rest = canvas.get_attribute("data-cloth-checksum")
+    page.mouse.move(figure["x"] + figure["width"] * .36, figure["y"] + figure["height"] * .45)
     page.mouse.down()
-    page.mouse.move(figure["x"] + figure["width"] * .42, figure["y"] + figure["height"] * .43)
-    assert swatch_path.get_attribute("d") != rest
+    page.mouse.move(figure["x"] + figure["width"] * .44, figure["y"] + figure["height"] * .54, steps=4)
+    assert canvas.get_attribute("data-cloth-checksum") != rest
     page.mouse.up()
-    expect(swatch_path).to_have_attribute("d", rest)
-    print("PASS: stock search by code, SPU, name and composition; filter, risks, routes, and built-in wind/gravity/drag")
+    fabric.get_by_role("button", name="缩褶", exact=True).click()
+    fabric.get_by_role("button", name="应变图", exact=True).click()
+    fabric.get_by_role("button", name="实物", exact=True).click()
+    fabric.get_by_role("button", name="悬垂", exact=True).click()
+    print("PASS: stock search by code, SPU, name and composition; filter, risks, routes, and 3D WASM cloth physics wind/gravity/drag/rig/shader")
 
     fabric.get_by_role("button", name="结构", exact=True).click()
     collar = fabric.get_by_role("group", name=COLLAR, exact=True)
@@ -166,7 +173,7 @@ def verify_full(page, receipts, output):
     assert receipts[-1]["includeOptionHints"] is True
     expect(fabric.get_by_role("button", name=re.compile("公主线"))).to_contain_text("78%")
 
-    fabric.get_by_role("button", name="手感", exact=True).click()
+    fabric.get_by_role("button", name="工艺手感", exact=True).click()
     fabric.get_by_role("button", name=re.compile("大摆流瀑")).click()
     fabric.get_by_role("button", name=re.compile("轻收贴腕")).click()
     with page.expect_response(lambda response: response.url.endswith("/api/evaluate") and

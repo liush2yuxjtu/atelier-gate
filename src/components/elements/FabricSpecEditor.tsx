@@ -153,7 +153,13 @@ export function FabricSpecEditor({
 
   return (
     <>
-      <Fabric3DPreviewPlaceholder selected={Boolean(fabric)} volumeTier={feel.volumeTier} />
+      <Fabric3DPreviewPlaceholder
+        selected={Boolean(fabric)}
+        volumeTier={feel.volumeTier}
+        fabric={fabric}
+        feel={feel}
+        fabricClass={garment.fabric}
+      />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
           {SECTIONS.map((id) => (

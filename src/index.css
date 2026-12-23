@@ -622,26 +622,31 @@ body {
   }
 }
 
-/* Garment specification */
+/* Garment specification — Atelier 3D Lite Viewer Stage */
 .fabric-preview-stage {
   position: relative;
-  display: grid;
+  display: block;
   height: 324px;
-  place-items: center;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 38%, var(--preview-light), var(--preview-edge) 72%);
+  background: radial-gradient(ellipse at 44% 38%, var(--preview-light), var(--preview-edge) 76%);
 }
 
-.fabric-preview-figure {
-  position: absolute;
-  top: 3%;
-  width: min(70%, 270px);
-  height: 82%;
-  filter: drop-shadow(0 8px 12px #40536b14);
+.fabric-preview-figure,
+.lv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.fabric-preview-figure:active,
+.lv-canvas:active {
+  cursor: grabbing;
 }
 
 .fabric-preview-figure[data-tug="true"] {
-  cursor: grab;
+  cursor: crosshair;
   touch-action: none;
 }
 
@@ -649,27 +654,118 @@ body {
   cursor: grabbing;
 }
 
+.lv-hud-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.lv-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 4px 14px rgba(17, 18, 20, 0.06);
+  pointer-events: auto;
+}
+
+.lv-pill-group button {
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.lv-pill-group button:hover {
+  color: var(--ink);
+}
+
+.lv-pill-group button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--selected-ink);
+  font-weight: 600;
+}
+
+.lv-telemetry {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 4;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  max-width: min(440px, 44%);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 4px 14px rgba(17, 18, 20, 0.06);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.lv-tel-title {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-tel-sep {
+  color: var(--ink-muted);
+  opacity: 0.55;
+}
+
+.lv-tel-num {
+  color: var(--ink-muted);
+  font-weight: 550;
+}
+
 .fabric-preview-caption {
   position: absolute;
   inset: auto 8px 10px;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-  text-align: center;
-  color: var(--ink);
-  font-size: 0.8rem;
-  line-height: 1.3;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .fabric-preview-capsule {
-  display: flex;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border: 1px solid var(--border);
   border-radius: 100px;
   padding: 4px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(14px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 8px 24px rgba(17, 18, 20, 0.08);
+  pointer-events: auto;
 }
 
 .fabric-preview-capsule button {
@@ -679,19 +775,71 @@ body {
   padding: 5px 9px;
   border-radius: 99px;
   color: var(--ink-muted);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
+  font-weight: 550;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.fabric-preview-capsule button:hover {
+  color: var(--ink);
 }
 
 .fabric-preview-capsule button[aria-pressed="true"] {
-  background: var(--surface-subtle);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--selected-ink);
 }
 
 .fabric-preview-capsule svg,
 .pattern-lock-button svg {
   width: 14px;
   height: 14px;
+  flex: none;
+}
+
+.lv-cap-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--border);
+  flex: none;
+}
+
+.lv-dye-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 4px 6px;
+}
+
+.fabric-preview-capsule .lv-dye-dot {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.fabric-preview-capsule .lv-dye-dot[aria-pressed="true"] {
+  background-color: transparent;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+}
+
+/* Inline compact card hides extra secondary pills to stay razor clean */
+.fabric-spec-card .lv-pill-compact,
+.fabric-spec-card .lv-dye-wrap,
+.pattern-spec-card .lv-pill-compact {
+  display: none;
+}
+
+[data-visual-editor="true"] .fabric-spec-card .lv-pill-compact,
+[data-visual-editor="true"] .fabric-spec-card .lv-dye-wrap,
+[data-visual-editor="true"] .pattern-spec-card .lv-pill-compact {
+  display: inline-flex;
 }
 
 .spec-section-bar {
@@ -975,41 +1123,85 @@ body {
   position: relative;
   display: grid;
   flex: none;
-  height: 285px;
+  height: 300px;
   place-items: center;
   overflow: hidden;
-  padding: 8px 8px 40px;
-  background: radial-gradient(ellipse at 50% 38%, var(--preview-light), var(--preview-edge) 75%);
+  padding: 0;
+  background: radial-gradient(ellipse at 50% 38%, var(--preview-light), var(--preview-edge) 76%);
 }
 
-.garment-measure-drawing {
-  width: min(100%, 540px);
+.garment-measure-drawing,
+.lv-measure-stage {
+  position: relative;
+  width: 100%;
   height: 100%;
-  max-height: 100%;
+  overflow: hidden;
 }
 
-.garment-measure-body,
-.garment-measure-details {
-  fill: var(--figure-fill);
-  stroke: var(--figure-line);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
+.lv-measure-hud {
+  top: 10px;
+  left: 10px;
 }
 
-.garment-measure-details {
-  fill: none;
-  stroke-width: .9;
+.lv-fit-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 52px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
-.garment-measure-line {
-  fill: var(--figure-measure);
-  stroke: var(--figure-measure);
-  stroke-width: 1.7;
-  stroke-dasharray: 4 2;
+.lv-fit-ramp {
+  width: 68px;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #eb382e 0%, #f9c724 25%, #33c770 52%, #29add6 78%, #4785eb 100%);
 }
 
-.garment-measure-line circle {
-  stroke: none;
+.lv-pom-callout {
+  position: absolute;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--figure-measure) 55%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(17, 18, 20, 0.14);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -135%);
+  pointer-events: none;
+}
+
+.lv-pom-callout strong {
+  color: var(--figure-measure);
+  font-weight: 700;
+}
+
+.lv-pom-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--figure-measure);
+  flex: none;
 }
 
 .pattern-stage-actions {
@@ -1204,12 +1396,12 @@ body {
 
 @media (max-width: 1023px) {
   [data-visual-editor="true"] .fabric-preview-stage {
-    height: clamp(205px, 32dvh, 305px);
+    height: clamp(240px, 36dvh, 330px);
   }
 
-  [data-visual-editor="true"] .fabric-preview-figure {
-    top: 1%;
-    height: 79%;
+  [data-visual-editor="true"] .fabric-spec-card .lv-dye-wrap,
+  [data-visual-editor="true"] .fabric-spec-card .lv-pill-compact {
+    display: none;
   }
 
   [data-visual-editor="true"] .spec-editor-panel {
@@ -1225,7 +1417,7 @@ body {
     position: sticky;
     top: -12px;
     z-index: 1;
-    height: clamp(165px, 27dvh, 250px);
+    height: clamp(210px, 31dvh, 290px);
   }
 }
 
@@ -1252,14 +1444,14 @@ body {
     height: 100%;
   }
 
-  [data-visual-editor="true"] .fabric-preview-figure {
-    top: 5%;
-    width: min(65%, 580px);
-    height: 83%;
+  [data-visual-editor="true"] .lv-telemetry {
+    display: inline-flex;
   }
 
   [data-visual-editor="true"] .fabric-preview-caption {
-    bottom: 18px;
+    left: 14px;
+    right: max(27%, 340px);
+    bottom: 16px;
   }
 
   [data-visual-editor="true"] :is(.fabric-spec-controls, .pattern-measurements) {
@@ -1272,6 +1464,7 @@ body {
     border: 1px solid var(--border);
     border-radius: 14px;
     background: var(--surface);
+    z-index: 5;
   }
 
   [data-visual-editor="true"] .spec-editor-panel {
@@ -1295,5 +1488,6 @@ body {
 
   [data-visual-editor="true"] .pattern-stage-actions {
     right: max(28%, 350px);
+    z-index: 5;
   }
 }

@@ -646,7 +646,7 @@ export function DxfPatternNode({
             e.target.value = "";
           }}
         />
-        {!showPattern ? <GarmentMeasureDrawing active={activeMeasure} /> : preview && preview.segments.length > 0 ? (
+        {!showPattern ? <GarmentMeasureDrawing active={activeMeasure} garment={garment} /> : preview && preview.segments.length > 0 ? (
           <svg
             viewBox={viewBox}
             className="h-full w-full"
