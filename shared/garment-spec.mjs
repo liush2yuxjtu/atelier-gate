@@ -23,6 +23,9 @@ export const CUFF_ELASTIC_TIERS = {
 };
 
 export const INTERLINING_ZONES = /** @type {const} */ (["collarFuse", "placketFuse", "cuffFuse"]);
+export const QUALITY_TIERS = /** @type {const} */ (["basic", "standard", "premium"]);
+export const TOPSTITCH_OPTIONS = /** @type {const} */ (["hidden", "single", "double"]);
+export const INTERLINING_FIRMNESS = /** @type {const} */ (["soft", "medium", "crisp"]);
 export const ELASTICITY_TIERS = /** @type {const} */ (["high", "medium", "slight", "none"]);
 export const PROTOTYPE_ROUTES = /** @type {const} */ (["knit_negative_ease", "woven_positive_ease"]);
 export const MEASUREMENT_SOURCES = /** @type {const} */ (["designer_estimate", "pattern_master_verified"]);
@@ -84,6 +87,10 @@ export function hasReadyV2Fabric(spec) {
     PROTOTYPE_ROUTES.includes(fabric.prototypeRoute) &&
     hasFabricPhysics(fabric.physics) && hasCompleteTopology(topology) &&
     INTERLINING_ZONES.every((zone) => typeof feel?.interlining?.[zone] === "boolean") &&
+    (feel?.qualityTier === undefined || QUALITY_TIERS.includes(feel.qualityTier)) &&
+    (feel?.topstitch === undefined || TOPSTITCH_OPTIONS.includes(feel.topstitch)) &&
+    (feel?.interliningFirmness === undefined || INTERLINING_FIRMNESS.includes(feel.interliningFirmness)) &&
+    (feel?.specialCraftAlert === undefined || typeof feel.specialCraftAlert === "boolean") &&
     typeof feel?.volumeTier === "string" && Object.hasOwn(VOLUME_TIERS, feel.volumeTier) &&
     typeof feel?.cuffElasticTier === "string" && Object.hasOwn(CUFF_ELASTIC_TIERS, feel.cuffElasticTier) &&
     VOLUME_TIERS[feel.volumeTier].flareExpansionCm === feel.flareExpansionCm &&

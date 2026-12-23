@@ -12,11 +12,16 @@ export function buildGarmentFeel(
   volumeTier: VolumeTier,
   cuffElasticTier: CuffElasticTier,
   interlining: Interlining,
+  craft?: Partial<Pick<GarmentFeel, "qualityTier" | "topstitch" | "interliningFirmness" | "specialCraftAlert">>,
 ): GarmentFeel {
   return {
     volumeTier,
     cuffElasticTier,
     interlining,
+    qualityTier: craft?.qualityTier ?? "standard",
+    topstitch: craft?.topstitch ?? "hidden",
+    interliningFirmness: craft?.interliningFirmness ?? "medium",
+    specialCraftAlert: craft?.specialCraftAlert ?? false,
     ...VOLUME_TIERS[volumeTier],
     ...CUFF_ELASTIC_TIERS[cuffElasticTier],
   };

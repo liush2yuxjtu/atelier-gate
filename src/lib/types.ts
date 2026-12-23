@@ -1,13 +1,16 @@
 import type {
   CUFF_ELASTIC_TIERS,
   ELASTICITY_TIERS,
+  INTERLINING_FIRMNESS,
   INTERLINING_ZONES,
   LEGACY_POM_KEYS,
   MEASUREMENT_CATEGORIES,
   MEASUREMENT_SOURCES,
   POM_KEYS,
   PROTOTYPE_ROUTES,
+  QUALITY_TIERS,
   TOPOLOGY_OPTIONS,
+  TOPSTITCH_OPTIONS,
   VOLUME_TIERS,
 } from "../../shared/garment-spec.mjs";
 import type { ShirtFitTier } from "./shirtEase";
@@ -275,6 +278,9 @@ export type TopologyHintField = `topology_${TopologyField}`;
 export type VolumeTier = keyof typeof VOLUME_TIERS;
 export type CuffElasticTier = keyof typeof CUFF_ELASTIC_TIERS;
 export type Interlining = Record<(typeof INTERLINING_ZONES)[number], boolean>;
+export type QualityTier = (typeof QUALITY_TIERS)[number];
+export type TopstitchOption = (typeof TOPSTITCH_OPTIONS)[number];
+export type InterliningFirmness = (typeof INTERLINING_FIRMNESS)[number];
 
 export interface FabricPhysics {
   warpStretchPct: number | null;
@@ -314,6 +320,10 @@ export interface GarmentFeel {
   volumeTier: VolumeTier;
   cuffElasticTier: CuffElasticTier;
   interlining: Interlining;
+  qualityTier?: QualityTier;
+  topstitch?: TopstitchOption;
+  interliningFirmness?: InterliningFirmness;
+  specialCraftAlert?: boolean;
   flareExpansionCm: number;
   fullnessRatio: number;
   cuffContractionRatio: number;

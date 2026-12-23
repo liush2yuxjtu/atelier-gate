@@ -6,6 +6,9 @@ import { assertEvaluationInvariants, resolveEvaluationTarget } from "../../../..
 import { createInitialWorkspaceThreadsStore, createWorkspaceThreadState, workspaceThreadsReducer } from "../../../../src/lib/workspaceThreads.ts";
 import { WORKSPACE_PRESET_IDS, workspacePresetId } from "../../../../site/preset-ids.js";
 import { sanitizeEvent } from "../../../../server/telemetry.mjs";
+import { buildZeroContextSpecs } from "../../../../server/handoff.mjs";
+import { hasReadyV2Fabric } from "../../../../shared/garment-spec.mjs";
+import { buildGarmentFeel } from "../../../../src/lib/garmentSpec.ts";
 import { CONFIRMED_GARMENT, PASSING_GATES } from "./fixtures.mjs";
 
 const garment = { ...SAMPLE_PRESETS[0].garment, ...CONFIRMED_GARMENT };
@@ -176,4 +179,40 @@ test("telemetry shares the sample identifiers and retains fork and hem-preset at
   assert.equal(event.project_id, projectId);
   assert.equal(event.preset_id, "clo-myz0571");
   assert.equal(event.properties.approvalPreset, "untucked_hem_angle");
+});
+
+test("sample-maker craft fields validate in v2 spec and flow cleanly into bilingual handoff specs", () => {
+  const baseGarment = SAMPLE_PRESETS.find((preset) => preset.id === "clo-myz0571")?.garment;
+  assert.ok(baseGarment?.garmentSpec);
+  const upgradedSpec = {
+    ...baseGarment.garmentSpec,
+    feel: buildGarmentFeel(
+      "soft_a",
+      "soft_gather",
+      { collarFuse: true, placketFuse: false, cuffFuse: false },
+      { qualityTier: "premium", topstitch: "double", interliningFirmness: "crisp", specialCraftAlert: true },
+    ),
+  };
+  assert.equal(hasReadyV2Fabric(upgradedSpec), true);
+
+  const invalidSpec = {
+    ...upgradedSpec,
+    feel: { ...upgradedSpec.feel, qualityTier: "unknown_tier" },
+  };
+  assert.equal(hasReadyV2Fabric(invalidSpec), false);
+
+  const zhSpecs = buildZeroContextSpecs({ ...baseGarment, garmentSpec: upgradedSpec }, "zh-CN");
+  const enSpecs = buildZeroContextSpecs({ ...baseGarment, garmentSpec: upgradedSpec }, "en");
+  const zhJoined = zhSpecs.map(([k, v]) => `${k}:${v}`).join(" | ");
+  const enJoined = enSpecs.map(([k, v]) => `${k}:${v}`).join(" | ");
+  assert.match(zhJoined, /高档精工/);
+  assert.match(zhJoined, /双道装饰明线/);
+  assert.match(zhJoined, /骨感硬衬/);
+  assert.match(zhJoined, /需核价 1 分钟初筛/);
+  const enFeelEntry = enSpecs.find(([, v]) => /Premium tier/.test(v));
+  assert.ok(enFeelEntry);
+  assert.match(enFeelEntry[1], /Double topstitch/);
+  assert.match(enFeelEntry[1], /Crisp interlining/);
+  assert.match(enFeelEntry[1], /Pre-cost screen required/);
+  assert.equal(/[\u4e00-\u9fff]/.test(`${enFeelEntry[0]}:${enFeelEntry[1]}`), false);
 });

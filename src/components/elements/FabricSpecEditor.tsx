@@ -2,8 +2,11 @@ import { useState } from "react";
 import {
   CUFF_ELASTIC_TIERS,
   hasCompleteTopology,
+  INTERLINING_FIRMNESS,
   INTERLINING_ZONES,
+  QUALITY_TIERS,
   TOPOLOGY_OPTIONS,
+  TOPSTITCH_OPTIONS,
   VOLUME_TIERS,
 } from "../../../shared/garment-spec.mjs";
 import { toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
@@ -47,6 +50,12 @@ const OPTION_DRAWINGS = {
   loose: "M12 13h24v24H12z",
   soft_gather: "M10 13h28l-7 24H17z M17 30q7 4 14 0",
   tight_balloon: "M9 13h30q7 16-8 24H17Q2 29 9 13z M17 31q7 4 14 0",
+  basic: "M10 24h28 M12 19l4 10 4-10 4 10 4-10 4 10 4-10",
+  standard: "M10 19h28 M10 27h28 M13 31h4m5 0h4m5 0h4",
+  premium: "M10 16h28 M10 24h28 M10 32h28 M13 20h4m5 0h4m5 0h4 M13 28h4m5 0h4m5 0h4",
+  hidden: "M10 14h28v20H10z M24 14v20",
+  single: "M10 14h28v20H10z M24 14v20 M28 17v3m0 4v3m0 4v2",
+  double: "M10 14h28v20H10z M24 14v20 M20 17v3m0 4v3m0 4v2 M28 17v3m0 4v3m0 4v2",
 } as const;
 
 function OptionDrawing({ option }: { option: keyof typeof OPTION_DRAWINGS }) {
@@ -122,12 +131,25 @@ export function FabricSpecEditor({
     return null;
   }
 
-  function setFeel(next: Partial<Pick<typeof feel, "volumeTier" | "cuffElasticTier" | "interlining">>) {
-    const { volumeTier, cuffElasticTier, interlining } = { ...feel, ...next };
+  function setFeel(next: Partial<Pick<typeof feel, "volumeTier" | "cuffElasticTier" | "interlining" | "qualityTier" | "topstitch" | "interliningFirmness" | "specialCraftAlert">>) {
+    const merged = { ...feel, ...next };
     onChange({
-      garmentSpec: { ...spec, feel: buildGarmentFeel(volumeTier, cuffElasticTier, interlining) },
+      garmentSpec: {
+        ...spec,
+        feel: buildGarmentFeel(merged.volumeTier, merged.cuffElasticTier, merged.interlining, {
+          qualityTier: merged.qualityTier,
+          topstitch: merged.topstitch,
+          interliningFirmness: merged.interliningFirmness,
+          specialCraftAlert: merged.specialCraftAlert,
+        }),
+      },
     }, t("v2.section.feel"));
   }
+  const hasInterlining = INTERLINING_ZONES.some((zone) => feel.interlining[zone]);
+  const currentQualityTier = feel.qualityTier ?? "standard";
+  const currentTopstitch = feel.topstitch ?? "hidden";
+  const currentFirmness = feel.interliningFirmness ?? "medium";
+  const currentSpecialCraft = feel.specialCraftAlert === true;
 
   return (
     <>
@@ -211,6 +233,30 @@ export function FabricSpecEditor({
           ) : (
             <>
               <fieldset className="spec-option-group">
+                <legend>{t("v2.qualityTier")}</legend>
+                <div className="spec-option-grid">
+                  {QUALITY_TIERS.map((tier) => (
+                    <button key={tier} type="button" aria-pressed={currentQualityTier === tier}
+                      data-selected={currentQualityTier === tier} className="luna-opt spec-option"
+                      onClick={() => setFeel({ qualityTier: tier })}>
+                      <OptionDrawing option={tier} />{t(`v2.qualityTier.${tier}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="spec-option-group">
+                <legend>{t("v2.topstitch")}</legend>
+                <div className="spec-option-grid">
+                  {TOPSTITCH_OPTIONS.map((stitch) => (
+                    <button key={stitch} type="button" aria-pressed={currentTopstitch === stitch}
+                      data-selected={currentTopstitch === stitch} className="luna-opt spec-option"
+                      onClick={() => setFeel({ topstitch: stitch })}>
+                      <OptionDrawing option={stitch} />{t(`v2.topstitch.${stitch}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="spec-option-group">
                 <legend>{t("v2.volume")}</legend>
                 <div className="spec-option-grid">
                   {VOLUMES.map((tier) => (
@@ -246,6 +292,17 @@ export function FabricSpecEditor({
                   ))}
                 </div>
               </fieldset>
+              {hasInterlining ? (
+                <label className="spec-threshold">{t("v2.interliningFirmness")}
+                  <select value={currentFirmness} onChange={(event) => setFeel({
+                    interliningFirmness: event.target.value as NonNullable<typeof feel.interliningFirmness>,
+                  })}>
+                    {INTERLINING_FIRMNESS.map((firmness) => (
+                      <option value={firmness} key={firmness}>{t(`v2.interliningFirmness.${firmness}`)}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label className="spec-threshold">{t("v2.lining")}
                 <select value={garment.lining} onChange={(event) => onChange({
                   lining: event.target.value as GarmentPackage["lining"],
@@ -253,6 +310,14 @@ export function FabricSpecEditor({
                   {LININGS.map((lining) => <option value={lining} key={lining}>{t(`fabric.lining.${lining}`)}</option>)}
                 </select>
               </label>
+              <label className="spec-interlining">
+                <input type="checkbox" checked={currentSpecialCraft}
+                  onChange={(event) => setFeel({ specialCraftAlert: event.target.checked })} />
+                {t("v2.specialCraftAlert")}
+              </label>
+              {currentSpecialCraft ? (
+                <span className="spec-warning" role="status">{t("v2.specialCraftNotice")}</span>
+              ) : null}
             </>
           )}
         </div>
