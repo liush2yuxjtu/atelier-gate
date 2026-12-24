@@ -92,6 +92,7 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
+  overscroll-behavior: none;
   overflow: hidden;
   background-color: var(--bg-canvas);
   color: var(--ink);
@@ -638,6 +639,7 @@ body {
   height: 100%;
   cursor: grab;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 .fabric-preview-figure:active,

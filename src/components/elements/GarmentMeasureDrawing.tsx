@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { resolveFabricOptical } from "../../lib/fabricPhysicsPresets";
 import { getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
@@ -12,6 +13,12 @@ import {
   type GarmentStageRenderer,
   type MeshGeometry,
 } from "../../lib/liteViewer3d";
+import {
+  attachSafariGestureZoom,
+  classifyWheelIntent,
+  createWheelGestureSession,
+  getNavInputMode,
+} from "../../lib/trackpadGestures";
 import type { GarmentPackage, PomKey } from "../../lib/types";
 
 type MeasureViewMode = "textured" | "fitmap" | "avatar";
@@ -314,13 +321,17 @@ export function GarmentMeasureDrawing({
     pitch: 0.07,
     dist: 1.58,
     targetY: 1.36,
+    panX: 0,
+    panY: 0,
   });
   const rendererRef = useRef<GarmentStageRenderer | null>(null);
-  const dragRef = useRef<{ pointerId: number | null; lastX: number; lastY: number }>({
+  const dragRef = useRef<{ pointerId: number | null; mode: "orbit" | "pan" | null; lastX: number; lastY: number }>({
     pointerId: null,
+    mode: null,
     lastX: 0,
     lastY: 0,
   });
+  const wheelSessionRef = useRef(createWheelGestureSession());
 
   // Load real CLO3D Mia avatar + CLO3D garment binary meshes once (cached across mounts)
   useEffect(() => {
@@ -354,15 +365,20 @@ export function GarmentMeasureDrawing({
     const ch = Math.max(1, canvas.clientHeight);
     const aspect = cw / ch;
     const proj = mat4Perspective(0.62, aspect, 0.05, 16.0);
-    const { yaw, pitch, dist, targetY } = camRef.current;
+    const { yaw, pitch, dist, targetY, panX, panY } = camRef.current;
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
+    const lookX = panX;
+    const lookY = targetY + panY;
     const eye: [number, number, number] = [
-      dist * cp * Math.sin(yaw),
-      targetY + dist * sp,
+      lookX + dist * cp * Math.sin(yaw),
+      lookY + dist * sp,
       dist * cp * Math.cos(yaw),
     ];
-    const mvp = mat4Mul(proj, mat4LookAt(eye, [0, targetY, -0.02], [0, 1, 0]));
+    const mvp = mat4Mul(proj, mat4LookAt(eye, [lookX, lookY, -0.02], [0, 1, 0]));
+    canvas.dataset.camDist = dist.toFixed(3);
+    canvas.dataset.camPan = `${panX.toFixed(3)},${panY.toFixed(3)}`;
+    canvas.dataset.camYaw = yaw.toFixed(3);
 
     renderer.render({
       mvp,
@@ -420,42 +436,110 @@ export function GarmentMeasureDrawing({
     renderNowRef.current();
   }, [meshes, morphed, activeGarmentMesh, displayMode, optical, pomRibbon]);
 
+  // Native non-passive wheel + Safari pinch handlers on 3D garment stage:
+  // Trackpad two-finger swipe = 3D pan; two-finger pinch (or Mouse wheel) = 3D zoom; zero leak to outer canvas.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const applyPanPx = (dxPx: number, dyPx: number) => {
+      const cam = camRef.current;
+      const panScale = cam.dist * 0.00095;
+      cam.panX = clamp(cam.panX + dxPx * panScale, -0.34, 0.34);
+      cam.panY = clamp(cam.panY - dyPx * panScale, -0.34, 0.34);
+      renderNowRef.current();
+    };
+
+    const applyZoomFactor = (factor: number) => {
+      camRef.current.dist = clamp(camRef.current.dist / factor, 0.78, 2.55);
+      renderNowRef.current();
+    };
+
+    const onNativeWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const intent = classifyWheelIntent(event, getNavInputMode(), wheelSessionRef.current);
+      if (intent.kind === "absorb") return;
+      if (intent.kind === "zoom") {
+        applyZoomFactor(intent.factor);
+      } else {
+        applyPanPx(intent.dx, intent.dy);
+      }
+    };
+
+    canvas.addEventListener("wheel", onNativeWheel, { passive: false });
+    const detachSafari = attachSafariGestureZoom(canvas, wheelSessionRef.current, (ratio) => {
+      applyZoomFactor(ratio);
+    });
+    return () => {
+      canvas.removeEventListener("wheel", onNativeWheel);
+      detachSafari();
+    };
+  }, []);
+
   function selectCamera(preset: CameraPreset) {
     setCamPreset(preset);
     camRef.current.yaw = CAMERA_YAW[preset];
     camRef.current.pitch = preset === "side" ? 0.08 : 0.10;
+    camRef.current.panX = 0;
+    camRef.current.panY = 0;
+    renderNowRef.current();
+  }
+
+  function resetCamera() {
+    setCamPreset("front");
+    camRef.current = {
+      yaw: CAMERA_YAW.front,
+      pitch: 0.07,
+      dist: 1.58,
+      targetY: 1.36,
+      panX: 0,
+      panY: 0,
+    };
+    renderNowRef.current();
+  }
+
+  function zoomCamera(multiplier: number) {
+    camRef.current.dist = clamp(camRef.current.dist * multiplier, 0.78, 2.55);
     renderNowRef.current();
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 && event.button !== 2) return;
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     event.stopPropagation();
-    dragRef.current = { pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY };
+    const isPan = event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      mode: isPan ? "pan" : "orbit",
+      lastX: event.clientX,
+      lastY: event.clientY,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
-    if (dragRef.current.pointerId !== event.pointerId) return;
+    if (dragRef.current.pointerId !== event.pointerId || !dragRef.current.mode) return;
     event.stopPropagation();
     const dx = event.clientX - dragRef.current.lastX;
     const dy = event.clientY - dragRef.current.lastY;
     dragRef.current.lastX = event.clientX;
     dragRef.current.lastY = event.clientY;
-    camRef.current.yaw -= dx * 0.009;
-    camRef.current.pitch = clamp(camRef.current.pitch + dy * 0.007, -0.35, 0.85);
+    if (dragRef.current.mode === "pan") {
+      const panScale = camRef.current.dist * 0.0012;
+      camRef.current.panX = clamp(camRef.current.panX - dx * panScale, -0.34, 0.34);
+      camRef.current.panY = clamp(camRef.current.panY + dy * panScale, -0.34, 0.34);
+    } else {
+      camRef.current.yaw -= dx * 0.009;
+      camRef.current.pitch = clamp(camRef.current.pitch + dy * 0.007, -0.35, 0.85);
+    }
     renderNowRef.current();
   }
 
   function onPointerUp(event: PointerEvent<HTMLCanvasElement>) {
     if (dragRef.current.pointerId === event.pointerId) {
       dragRef.current.pointerId = null;
+      dragRef.current.mode = null;
     }
-  }
-
-  function onWheel(event: WheelEvent<HTMLCanvasElement>) {
-    event.stopPropagation();
-    camRef.current.dist = clamp(camRef.current.dist * (1 + event.deltaY * 0.001), 0.78, 2.55);
-    renderNowRef.current();
   }
 
   const easeSign = chestEase >= 0 ? `+${chestEase.toFixed(1)}` : chestEase.toFixed(1);
@@ -473,12 +557,12 @@ export function GarmentMeasureDrawing({
         ref={canvasRef}
         className="lv-canvas"
         onContextMenu={(e) => e.preventDefault()}
+        onDoubleClick={resetCamera}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onLostPointerCapture={onPointerUp}
-        onWheel={onWheel}
       />
 
       {/* Top-Left Lite Viewer Mode & Angle Rail */}
@@ -505,6 +589,30 @@ export function GarmentMeasureDrawing({
               {t(`v2.pom.angle.${preset}`)}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => zoomCamera(1.14)}
+            title={t("v2.preview.zoomOut")}
+            aria-label={t("v2.preview.zoomOut")}
+          >
+            <Minus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomCamera(0.88)}
+            title={t("v2.preview.zoomIn")}
+            aria-label={t("v2.preview.zoomIn")}
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={resetCamera}
+            title={t("v2.preview.resetCamera")}
+            aria-label={t("v2.preview.resetCamera")}
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

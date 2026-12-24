@@ -1,4 +1,4 @@
-import { BookOpen, Focus, Maximize2, Minus, Plus, X } from "lucide-react";
+import { BookOpen, Focus, Hand, Maximize2, Minus, Mouse, Plus, X } from "lucide-react";
 import { motion } from "motion/react";
 import {
   useCallback,
@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -16,6 +17,12 @@ import {
   createInitialCanvasPointerState,
   type CanvasPointerMachineState,
 } from "../../lib/machines";
+import {
+  attachSafariGestureZoom,
+  classifyWheelIntent,
+  createWheelGestureSession,
+  useNavInputMode,
+} from "../../lib/trackpadGestures";
 import type { CanvasNode, GateProbabilities } from "../../lib/types";
 
 export interface CameraState {
@@ -72,6 +79,13 @@ export function InfiniteCanvas({
 }: InfiniteCanvasProps) {
   const { t } = useI18n();
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [navMode, setNavMode] = useNavInputMode();
+  const navModeRef = useRef(navMode);
+  navModeRef.current = navMode;
+  const wheelSessionRef = useRef(createWheelGestureSession());
+  const [spacePanning, setSpacePanning] = useState(false);
+  const spacePanningRef = useRef(false);
+  spacePanningRef.current = spacePanning;
   const [pointerMachine, dispatchPointer] = useReducer(
     canvasPointerTransition,
     undefined,
@@ -82,10 +96,16 @@ export function InfiniteCanvas({
 
   const handleBackgroundPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
       const target = event.target as HTMLElement;
-      if (target.closest("[data-canvas-node='true']")) return;
       if (target.closest("[data-canvas-ui='true']")) return;
+      const isMiddle = event.button === 1;
+      const isSpaceDrag = spacePanningRef.current && event.button === 0;
+      if (!isMiddle && !isSpaceDrag) {
+        if (event.button !== 0) return;
+        if (target.closest("[data-canvas-node='true']")) return;
+      } else {
+        event.preventDefault();
+      }
       event.currentTarget.setPointerCapture(event.pointerId);
       const next = canvasPointerTransition(pointerStateRef.current, {
         type: "START_PAN",
@@ -166,44 +186,80 @@ export function InfiniteCanvas({
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("[data-scrollable='true']")) return;
-      event.preventDefault();
+
+    const zoomAtClientPoint = (factor: number, clientX: number, clientY: number) => {
       const rect = el.getBoundingClientRect();
       const cam = cameraRef.current;
-      const isPinchOrZoom = event.ctrlKey || event.metaKey || event.deltaX === 0;
-      if (isPinchOrZoom && Math.abs(event.deltaY) >= 2) {
-        const factor = Math.exp(-event.deltaY * 0.0014);
-        const nextScale = Math.min(
-          MAX_CANVAS_SCALE,
-          Math.max(MIN_CANVAS_SCALE, cam.scale * factor),
-        );
-        const cursorX = event.clientX - rect.left;
-        const cursorY = event.clientY - rect.top;
-        const worldX = (cursorX - cam.x) / cam.scale;
-        const worldY = (cursorY - cam.y) / cam.scale;
-        onCameraChange({
-          scale: nextScale,
-          x: cursorX - worldX * nextScale,
-          y: cursorY - worldY * nextScale,
-        });
-        return;
-      }
+      const nextScale = Math.min(
+        MAX_CANVAS_SCALE,
+        Math.max(MIN_CANVAS_SCALE, cam.scale * factor),
+      );
+      const cursorX = clientX - rect.left;
+      const cursorY = clientY - rect.top;
+      const worldX = (cursorX - cam.x) / cam.scale;
+      const worldY = (cursorY - cam.y) / cam.scale;
       onCameraChange({
-        ...cam,
-        x: cam.x - event.deltaX,
-        y: cam.y - event.deltaY,
+        scale: nextScale,
+        x: cursorX - worldX * nextScale,
+        y: cursorY - worldY * nextScale,
       });
     };
+
+    const onWheel = (event: WheelEvent) => {
+      const target = event.target as HTMLElement | null;
+      // Never hijack 3D Lite Viewer stages — they own their own non-passive wheel & pinch handlers
+      if (target?.closest(".lv-stage, .lv-measure-stage")) return;
+      // Keep Focus Reader & floating HUD completely isolated from background canvas pan/zoom
+      if (target?.closest("[data-reader-sheet='true']") || target?.closest("[data-canvas-ui='true']")) {
+        if (event.ctrlKey || event.metaKey) event.preventDefault();
+        return;
+      }
+      // Allow scrollable panels inside cards to scroll naturally, while blocking accidental browser pinch-zoom
+      const scrollable = target?.closest("[data-scrollable='true']") as HTMLElement | null;
+      if (scrollable) {
+        if (event.ctrlKey || event.metaKey) {
+          event.preventDefault();
+          return;
+        }
+        const canScrollY = scrollable.scrollHeight > scrollable.clientHeight + 1;
+        const canScrollX = scrollable.scrollWidth > scrollable.clientWidth + 1;
+        if (canScrollY || canScrollX) return;
+      }
+
+      event.preventDefault();
+      const intent = classifyWheelIntent(event, navModeRef.current, wheelSessionRef.current);
+      if (intent.kind === "absorb") return;
+      if (intent.kind === "zoom") {
+        zoomAtClientPoint(intent.factor, event.clientX, event.clientY);
+        return;
+      }
+      const cam = cameraRef.current;
+      onCameraChange({
+        ...cam,
+        x: cam.x - intent.dx,
+        y: cam.y - intent.dy,
+      });
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    const detachSafari = attachSafariGestureZoom(el, wheelSessionRef.current, (ratio, cx, cy) => {
+      zoomAtClientPoint(ratio, cx || window.innerWidth / 2, cy || window.innerHeight / 2);
+    });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      detachSafari();
+    };
   }, [onCameraChange]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.code === "Space" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setSpacePanning(true);
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "0") {
         onFitView();
@@ -218,8 +274,18 @@ export function InfiniteCanvas({
         onToggleReader();
       }
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space") setSpacePanning(false);
+    };
+    const onBlur = () => setSpacePanning(false);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [onFitView, onToggleReader, zoomAroundCenter]);
 
   const sourceNode = useMemo(
@@ -298,9 +364,13 @@ export function InfiniteCanvas({
       data-pointer-phase={pointerMachine.phase}
       data-zoom-lod={zoomLod}
       data-canvas-scale={camera.scale.toFixed(2)}
+      data-canvas-pan={`${Math.round(camera.x)},${Math.round(camera.y)}`}
+      data-nav-mode={navMode}
       className="relative h-full w-full overflow-hidden select-none"
       style={{
-        cursor: pointerMachine.phase === "panning" ? "grabbing" : "grab",
+        cursor: pointerMachine.phase === "panning" ? "grabbing" : spacePanning ? "grab" : "grab",
+        overscrollBehavior: "none",
+        touchAction: "none",
         backgroundColor: "var(--bg-canvas)",
         backgroundImage: `radial-gradient(circle, var(--bg-dot) 1.25px, transparent 1.25px)`,
         backgroundSize: `${gridSpacing}px ${gridSpacing}px`,
@@ -621,6 +691,30 @@ export function InfiniteCanvas({
             className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
             <Maximize2 className="size-3.5" />
+          </button>
+          <span className="mx-0.5 h-4 w-px bg-[var(--border)]" />
+          <button
+            type="button"
+            data-nav-mode-toggle="true"
+            onClick={() => setNavMode(navMode === "trackpad" ? "mouse" : "trackpad")}
+            aria-label={t("canvas.navMode.toggleAria")}
+            title={
+              navMode === "trackpad"
+                ? t("canvas.navMode.trackpadTitle")
+                : t("canvas.navMode.mouseTitle")
+            }
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+          >
+            {navMode === "trackpad" ? (
+              <Hand className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Mouse className="size-3.5" aria-hidden="true" />
+            )}
+            <span>
+              {navMode === "trackpad"
+                ? t("canvas.navMode.trackpad")
+                : t("canvas.navMode.mouse")}
+            </span>
           </button>
         </div>
       </div>

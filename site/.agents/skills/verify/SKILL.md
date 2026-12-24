@@ -56,6 +56,8 @@ Read an 88% hint before clicking any choice. Check that both ends of the confide
 
 Check M chest bands including `90.5`. Apply a T-shirt suggestion and compare the other seven points. Change the base size to L and check that it has no M classification. Read back the locked source and the eight points from the evaluation request. Switch to shirt. Compare the automatic chest value after a fabric change and the retained manual armhole value. Check that `20.5` fits on the 390 px reader and highlights its guide. Block a fabric change that would violate a locked shirt's chest minimum.
 
+Exercise Mac trackpad pan vs. pinch zoom on the 2D canvas (`data-nav-mode="trackpad"`): confirm vertical (`deltaX === 0`) and diagonal two-finger swipes pan without altering `data-canvas-scale`, `ctrlKey` pinch zooms smoothly, immediate post-pinch trailing drift is absorbed, and the `data-nav-mode-toggle` switches cleanly between `trackpad` and `mouse`. Confirm both 3D Lite Viewer canvases (cloth physics & Mia garment) isolate two-finger pan and pinch zoom from the outer 2D canvas.
+
 Capture light and dark screenshots at 1280 and 390 px. Compare the candidate screenshots with the same preset and reader in the previous build. The production run reads the deployed app and stock index with the developer header. It uses the same evaluation fixture to avoid provider calls.
 
 ```bash

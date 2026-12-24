@@ -1,5 +1,5 @@
-import { ArrowDown, Hand, RotateCcw, Sparkles, Wind } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import { ArrowDown, Hand, Minus, Plus, RotateCcw, Sparkles, Wind } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   resolveClothPhysics,
   resolveFabricOptical,
@@ -17,6 +17,12 @@ import {
   type ClothStageRenderer,
   type ClothWasmExports,
 } from "../../lib/liteViewer3d";
+import {
+  attachSafariGestureZoom,
+  classifyWheelIntent,
+  createWheelGestureSession,
+  getNavInputMode,
+} from "../../lib/trackpadGestures";
 import type { FabricChoice, FabricSelection, GarmentFeel, VolumeTier } from "../../lib/types";
 
 const GRID_W = 25;
@@ -74,10 +80,14 @@ function computeChecksum(pos: Float32Array): string {
 }
 
 function defaultCameraForRig(rig: number) {
-  if (rig === 0) return { yaw: 0.52, pitch: 0.44, dist: 0.78, targetY: -0.02 };
-  if (rig === 1) return { yaw: 0.34, pitch: 0.16, dist: 0.82, targetY: 0.03 };
-  if (rig === 2) return { yaw: 0.22, pitch: 0.28, dist: 0.80, targetY: -0.01 };
-  return { yaw: 0.34, pitch: 0.20, dist: 0.78, targetY: 0.04 };
+  if (rig === 0) return { yaw: 0.52, pitch: 0.44, dist: 0.78, targetY: -0.02, panX: 0, panY: 0 };
+  if (rig === 1) return { yaw: 0.34, pitch: 0.16, dist: 0.82, targetY: 0.03, panX: 0, panY: 0 };
+  if (rig === 2) return { yaw: 0.22, pitch: 0.28, dist: 0.80, targetY: -0.01, panX: 0, panY: 0 };
+  return { yaw: 0.34, pitch: 0.20, dist: 0.78, targetY: 0.04, panX: 0, panY: 0 };
+}
+
+function clampVal(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
 }
 
 export function Fabric3DPreviewPlaceholder({
@@ -172,7 +182,7 @@ export function Fabric3DPreviewPlaceholder({
 
   const dragRef = useRef<{
     pointerId: number | null;
-    mode: "orbit" | "grab" | null;
+    mode: "orbit" | "pan" | "grab" | null;
     lastX: number;
     lastY: number;
     grabWorld: [number, number, number];
@@ -185,6 +195,7 @@ export function Fabric3DPreviewPlaceholder({
     grabWorld: [0, 0, 0],
     grabDepth: 0.78,
   });
+  const wheelSessionRef = useRef(createWheelGestureSession());
 
   // Boot WASM solver + WebGL/Canvas2D Lite Viewer renderer
   useEffect(() => {
@@ -304,14 +315,18 @@ export function Fabric3DPreviewPlaceholder({
           const cp = Math.cos(s.cam.pitch);
           const sp = Math.sin(s.cam.pitch);
           // Shift camera slightly right when desktop overlay panel sits on the right
-          const targetX = cw >= 740 ? 0.11 : 0.0;
+          const baseTargetX = cw >= 740 ? 0.11 : 0.0;
+          const targetX = baseTargetX + s.cam.panX;
+          const targetY = s.cam.targetY + s.cam.panY;
           const eye: [number, number, number] = [
             targetX + s.cam.dist * cp * Math.sin(s.cam.yaw),
-            s.cam.targetY + s.cam.dist * sp,
+            targetY + s.cam.dist * sp,
             s.cam.dist * cp * Math.cos(s.cam.yaw),
           ];
-          const mvp = mat4Mul(proj, mat4LookAt(eye, [targetX, s.cam.targetY, 0], [0, 1, 0]));
+          const mvp = mat4Mul(proj, mat4LookAt(eye, [targetX, targetY, 0], [0, 1, 0]));
           s.mvp = mvp;
+          canvas.dataset.camDist = s.cam.dist.toFixed(3);
+          canvas.dataset.camPan = `${s.cam.panX.toFixed(3)},${s.cam.panY.toFixed(3)}`;
 
           renderer.render({
             mvp,
@@ -467,6 +482,48 @@ export function Fabric3DPreviewPlaceholder({
     simRef.current?.wake(1200);
   }, [viewMode, dye, optical]);
 
+  // Native non-passive wheel + Safari pinch gesture handlers on 3D canvas:
+  // Trackpad two-finger swipe = 3D pan; two-finger pinch (or Mouse wheel) = 3D zoom; zero leak to outer canvas.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const applyPanPx = (dxPx: number, dyPx: number) => {
+      const s = stateRef.current;
+      const panScale = s.cam.dist * 0.0011;
+      s.cam.panX = clampVal(s.cam.panX + dxPx * panScale, -0.36, 0.36);
+      s.cam.panY = clampVal(s.cam.panY - dyPx * panScale, -0.28, 0.28);
+      simRef.current?.wake(1200);
+    };
+
+    const applyZoomFactor = (factor: number) => {
+      const s = stateRef.current;
+      s.cam.dist = clampVal(s.cam.dist / factor, 0.44, 1.65);
+      simRef.current?.wake(1200);
+    };
+
+    const onNativeWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const intent = classifyWheelIntent(event, getNavInputMode(), wheelSessionRef.current);
+      if (intent.kind === "absorb") return;
+      if (intent.kind === "zoom") {
+        applyZoomFactor(intent.factor);
+      } else {
+        applyPanPx(intent.dx, intent.dy);
+      }
+    };
+
+    canvas.addEventListener("wheel", onNativeWheel, { passive: false });
+    const detachSafari = attachSafariGestureZoom(canvas, wheelSessionRef.current, (ratio) => {
+      applyZoomFactor(ratio);
+    });
+    return () => {
+      canvas.removeEventListener("wheel", onNativeWheel);
+      detachSafari();
+    };
+  }, []);
+
   function pickVertex(clientX: number, clientY: number) {
     const sim = simRef.current;
     const canvas = canvasRef.current;
@@ -508,7 +565,7 @@ export function Fabric3DPreviewPlaceholder({
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 && event.button !== 2) return;
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     event.stopPropagation();
     const sim = simRef.current;
     if (!sim) return;
@@ -516,6 +573,12 @@ export function Fabric3DPreviewPlaceholder({
     dragRef.current.lastX = event.clientX;
     dragRef.current.lastY = event.clientY;
     event.currentTarget.setPointerCapture(event.pointerId);
+
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
+      dragRef.current.mode = "pan";
+      sim.wake(2400);
+      return;
+    }
 
     if (hand && event.button === 0) {
       const hit = pickVertex(event.clientX, event.clientY);
@@ -554,6 +617,11 @@ export function Fabric3DPreviewPlaceholder({
       stateRef.current.cam.yaw -= dx * 0.0085;
       stateRef.current.cam.pitch = Math.max(-0.25, Math.min(1.22, stateRef.current.cam.pitch + dy * 0.0075));
       sim.wake(1600);
+    } else if (dragRef.current.mode === "pan") {
+      const panScale = stateRef.current.cam.dist * 0.0014;
+      stateRef.current.cam.panX = clampVal(stateRef.current.cam.panX - dx * panScale, -0.36, 0.36);
+      stateRef.current.cam.panY = clampVal(stateRef.current.cam.panY + dy * panScale, -0.28, 0.28);
+      sim.wake(1600);
     } else if (dragRef.current.mode === "grab") {
       const d = screenDeltaToWorld(dx, dy, dragRef.current.grabDepth);
       dragRef.current.grabWorld[0] += d[0];
@@ -582,9 +650,13 @@ export function Fabric3DPreviewPlaceholder({
     dragRef.current.mode = null;
   }
 
-  function onWheel(event: WheelEvent<HTMLCanvasElement>) {
-    event.stopPropagation();
-    stateRef.current.cam.dist = Math.max(0.46, Math.min(1.65, stateRef.current.cam.dist * (1 + event.deltaY * 0.001)));
+  function zoomStage(multiplier: number) {
+    stateRef.current.cam.dist = clampVal(stateRef.current.cam.dist * multiplier, 0.44, 1.65);
+    simRef.current?.wake(1200);
+  }
+
+  function resetCameraView() {
+    stateRef.current.cam = defaultCameraForRig(stateRef.current.rig);
     simRef.current?.wake(1200);
   }
 
@@ -615,12 +687,12 @@ export function Fabric3DPreviewPlaceholder({
         data-view={viewMode}
         data-cloth-checksum={telemetry.checksum}
         onContextMenu={(e) => e.preventDefault()}
+        onDoubleClick={resetCameraView}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onLostPointerCapture={onPointerUp}
-        onWheel={onWheel}
       />
 
       {/* Top-Left Lite Viewer Floating Pill Bar: Rig · Shader View · Grain */}
@@ -694,6 +766,12 @@ export function Fabric3DPreviewPlaceholder({
           <span className="lv-cap-divider" aria-hidden="true" />
           <button type="button" onClick={() => simRef.current?.flick()} title={t("v2.preview.flick")}>
             <Sparkles aria-hidden="true" />{t("v2.preview.flick")}
+          </button>
+          <button type="button" onClick={() => zoomStage(1.16)} title={t("v2.preview.zoomOut")} aria-label={t("v2.preview.zoomOut")}>
+            <Minus aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => zoomStage(0.86)} title={t("v2.preview.zoomIn")} aria-label={t("v2.preview.zoomIn")}>
+            <Plus aria-hidden="true" />
           </button>
           <button type="button" onClick={() => simRef.current?.reset()} title={t("v2.preview.reset")} aria-label={t("v2.preview.reset")}>
             <RotateCcw aria-hidden="true" />

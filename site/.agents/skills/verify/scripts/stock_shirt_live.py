@@ -101,7 +101,111 @@ def width_check(reader, selector):
     assert not DEV_COPY.search(reader.inner_text()), reader.inner_text()
 
 
+def verify_trackpad_gestures(page):
+    """Prove Mac Trackpad two-finger swipe pans cleanly, pinch zooms cleanly, and 3D viewers never leak to outer canvas."""
+    reader = page.locator('[data-reader-sheet="true"]')
+    if reader.is_visible():
+        reader.get_by_role("button", name="关闭 1:1 专注阅读侧栏").click()
+        expect(reader).to_be_hidden()
+
+    vp = page.locator("[data-nav-mode]")
+    expect(vp).to_have_attribute("data-nav-mode", "trackpad")
+
+    def read_cam():
+        scale = float(vp.get_attribute("data-canvas-scale"))
+        px, py = [int(v) for v in vp.get_attribute("data-canvas-pan").split(",")]
+        return scale, px, py
+
+    def fire_wheel(locator, dx, dy, ctrl=False):
+        locator.evaluate(
+            """(el, p) => {
+                const r = el.getBoundingClientRect();
+                el.dispatchEvent(new WheelEvent('wheel', {
+                    deltaX: p.dx, deltaY: p.dy, deltaMode: 0,
+                    ctrlKey: p.ctrl, bubbles: true, cancelable: true,
+                    clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5,
+                }));
+            }""",
+            {"dx": dx, "dy": dy, "ctrl": ctrl},
+        )
+
+    # 1. Pure vertical two-finger swipe (deltaX == 0) MUST pan Y and NEVER zoom!
+    s0, x0, y0 = read_cam()
+    fire_wheel(vp, 0, 120, ctrl=False)
+    s1, x1, y1 = read_cam()
+    assert abs(s1 - s0) < 1e-6, f"Vertical trackpad swipe wrongly zoomed: {s0} -> {s1}"
+    assert y1 == y0 - 120 and x1 == x0, f"Vertical trackpad swipe did not pan Y: {(x0, y0)} -> {(x1, y1)}"
+
+    # 2. Diagonal two-finger swipe MUST pan X & Y and NEVER zoom!
+    fire_wheel(vp, 48, -36, ctrl=False)
+    s2, x2, y2 = read_cam()
+    assert abs(s2 - s1) < 1e-6, f"Diagonal trackpad swipe wrongly zoomed: {s1} -> {s2}"
+    assert x2 == x1 - 48 and y2 == y1 + 36, f"Diagonal pan mismatch: {(x1, y1)} -> {(x2, y2)}"
+
+    # 3. Two-finger pinch (ctrlKey=True) MUST zoom smoothly!
+    fire_wheel(vp, 0, -20, ctrl=True)
+    s3, x3, y3 = read_cam()
+    assert s3 > s2 + 0.05, f"Trackpad pinch did not zoom in: {s2} -> {s3}"
+
+    # 4. Post-pinch inertia shield (<220ms non-ctrl drift) MUST be absorbed without pan lurch!
+    fire_wheel(vp, 18, 18, ctrl=False)
+    s4, x4, y4 = read_cam()
+    assert (s4, x4, y4) == (s3, x3, y3), f"Post-pinch drift leaked: {(s3, x3, y3)} -> {(s4, x4, y4)}"
+
+    # 5. Mouse mode toggle switches wheel to zoom and back cleanly
+    toggle = page.locator('[data-nav-mode-toggle="true"]')
+    toggle.click()
+    expect(vp).to_have_attribute("data-nav-mode", "mouse")
+    fire_wheel(vp, 0, -100, ctrl=False)
+    s5, _, _ = read_cam()
+    assert s5 > s4 + 0.05, f"Mouse wheel did not zoom in mouse mode: {s4} -> {s5}"
+    toggle.click()
+    expect(vp).to_have_attribute("data-nav-mode", "trackpad")
+
+    # 6. 3D Fabric stage: trackpad swipe pans 3D camera, pinch zooms 3D camera, ZERO leak to outer 2D canvas
+    fabric = open_card(page, "面料与里衬")
+    canvas3d = fabric.locator("canvas.fabric-preview-figure")
+    expect(canvas3d).to_be_visible()
+    page.wait_for_timeout(250)
+    outer_fabric_before = read_cam()
+    d0 = float(canvas3d.get_attribute("data-cam-dist"))
+    p0 = canvas3d.get_attribute("data-cam-pan")
+    fire_wheel(canvas3d, 55, 35, ctrl=False)
+    page.wait_for_timeout(120)
+    d1 = float(canvas3d.get_attribute("data-cam-dist"))
+    p1 = canvas3d.get_attribute("data-cam-pan")
+    assert abs(d1 - d0) < 1e-3, f"3D fabric trackpad swipe wrongly zoomed: {d0} -> {d1}"
+    assert p1 != p0, f"3D fabric trackpad swipe did not pan: {p0} -> {p1}"
+    fire_wheel(canvas3d, 0, -20, ctrl=True)
+    page.wait_for_timeout(120)
+    d2 = float(canvas3d.get_attribute("data-cam-dist"))
+    assert d2 < d1 - 0.03, f"3D fabric pinch did not zoom in: {d1} -> {d2}"
+    assert read_cam() == outer_fabric_before, f"3D fabric gestures leaked to outer 2D canvas: {outer_fabric_before} -> {read_cam()}"
+
+    # 7. 3D Garment measurement stage: same strict pan vs pinch isolation
+    pom_reader = open_card(page, "基码与纸样")
+    garment3d = pom_reader.locator(".lv-measure-stage canvas.lv-canvas")
+    expect(garment3d).to_be_visible()
+    page.wait_for_timeout(250)
+    outer_garment_before = read_cam()
+    gd0 = float(garment3d.get_attribute("data-cam-dist"))
+    gp0 = garment3d.get_attribute("data-cam-pan")
+    fire_wheel(garment3d, 60, -40, ctrl=False)
+    page.wait_for_timeout(120)
+    gd1 = float(garment3d.get_attribute("data-cam-dist"))
+    gp1 = garment3d.get_attribute("data-cam-pan")
+    assert abs(gd1 - gd0) < 1e-3, f"3D garment trackpad swipe wrongly zoomed: {gd0} -> {gd1}"
+    assert gp1 != gp0, f"3D garment trackpad swipe did not pan: {gp0} -> {gp1}"
+    fire_wheel(garment3d, 0, -20, ctrl=True)
+    page.wait_for_timeout(120)
+    gd2 = float(garment3d.get_attribute("data-cam-dist"))
+    assert gd2 < gd1 - 0.05, f"3D garment pinch did not zoom in: {gd1} -> {gd2}"
+    assert read_cam() == outer_garment_before, f"3D garment gestures leaked to outer 2D canvas: {outer_garment_before} -> {read_cam()}"
+    print("PASS: Mac trackpad pure pan vs pinch zoom, post-pinch shield, mouse toggle, and 3D stage isolation")
+
+
 def verify_full(page, receipts, output):
+    verify_trackpad_gestures(page)
     fabric = open_card(page, "面料与里衬")
     expect(fabric.get_by_text("3082 款现货", exact=True)).to_be_visible()
     expect(fabric.locator(CLOTH)).to_have_count(12)
