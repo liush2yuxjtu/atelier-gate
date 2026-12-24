@@ -657,7 +657,11 @@ export function InfiniteCanvas({
                     dragEvent,
                   );
                   dispatchPointer(dragEvent);
-                  viewportRef.current?.setPointerCapture(event.pointerId);
+                  try {
+                    viewportRef.current?.setPointerCapture(event.pointerId);
+                  } catch {
+                    // Ignore synthetic/canceled pointer capture errors
+                  }
                 },
               })}
             </motion.div>

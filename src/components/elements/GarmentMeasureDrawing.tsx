@@ -430,9 +430,9 @@ export function GarmentMeasureDrawing({
         garmentId: garment?.title || "mia-garment",
         engine: "atelier-gate-lv3d",
         easeDeltasCm: [
-          { key: "chest", label: "胸围", deltaCm: chestEase },
-          { key: "waist", label: "腰围", deltaCm: waistEase },
-          { key: "hip", label: "下摆/臀围", deltaCm: hipEase },
+          { key: "chest", label: t("v2.pom.chest"), deltaCm: chestEase },
+          { key: "waist", label: t("v2.pom.waist"), deltaCm: waistEase },
+          { key: "hip", label: t("v2.pom.hip"), deltaCm: hipEase },
         ],
         enabledPlugins: [...renderer.getEnabledPlugins()],
       });
@@ -562,7 +562,11 @@ export function GarmentMeasureDrawing({
       lastX: event.clientX,
       lastY: event.clientY,
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic/canceled pointer capture errors
+    }
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {

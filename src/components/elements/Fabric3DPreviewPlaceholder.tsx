@@ -628,7 +628,11 @@ export function Fabric3DPreviewPlaceholder({
     dragRef.current.pointerId = event.pointerId;
     dragRef.current.lastX = event.clientX;
     dragRef.current.lastY = event.clientY;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic/canceled pointer capture errors
+    }
 
     if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
       dragRef.current.mode = "pan";

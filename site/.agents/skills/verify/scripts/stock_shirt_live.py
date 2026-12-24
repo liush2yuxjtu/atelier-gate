@@ -396,6 +396,14 @@ def verify_layout(page, output, theme, width):
     if width < 768:
         search_px = fabric.get_by_role("searchbox").evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
         assert search_px >= 16.0, f"Mobile search input font-size {search_px}px < 16px triggers iOS Safari auto-zoom"
+        clipped_fabric_hud = fabric.locator(".fabric-preview-stage").evaluate("""stage => {
+            const sr = stage.getBoundingClientRect();
+            return Array.from(stage.querySelectorAll('.lv-hud-top button')).filter(b => {
+                const r = b.getBoundingClientRect();
+                return r.width > 0 && (r.right > sr.right + 1 || r.left < sr.left - 1);
+            }).map(b => b.textContent?.trim());
+        }""")
+        assert not clipped_fabric_hud, f"Mobile 3D fabric HUD buttons clipped: {clipped_fabric_hud}"
     expect(swatch(fabric, "S00012077", "S00012077")).to_contain_text("5–8%氨纶待核")
     width_check(fabric, ".spec-editor-panel, .stock-grid, .stock-search, .spec-swatch-option")
     page.screenshot(path=output / f"stock-{suffix}.png", animations="disabled")
@@ -405,6 +413,14 @@ def verify_layout(page, output, theme, width):
     if width < 768:
         pom_px = armhole.evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
         assert pom_px >= 16.0, f"Mobile POM input font-size {pom_px}px < 16px triggers iOS Safari auto-zoom"
+        clipped_measure_hud = reader.locator(".lv-measure-stage").evaluate("""stage => {
+            const sr = stage.getBoundingClientRect();
+            return Array.from(stage.querySelectorAll('.lv-hud-top button')).filter(b => {
+                const r = b.getBoundingClientRect();
+                return r.width > 0 && (r.right > sr.right + 1 || r.left < sr.left - 1);
+            }).map(b => b.textContent?.trim());
+        }""")
+        assert not clipped_measure_hud, f"Mobile 3D measure HUD buttons clipped: {clipped_measure_hud}"
     armhole.fill("20.5")
     armhole.focus()
     expect(reader.locator('[data-pom-line="armhole"]')).to_be_visible()

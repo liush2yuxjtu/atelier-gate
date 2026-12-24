@@ -1440,22 +1440,26 @@ body {
   }
 
   .lv-hud-top {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    pointer-events: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .lv-hud-top::-webkit-scrollbar {
-    display: none;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
   }
 
   .lv-pill-group {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
   }
 
-  .lv-pill-group button,
+  .lv-pill-group button {
+    min-height: 30px;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
   .fabric-preview-capsule button {
     min-height: 34px;
     padding: 5px 10px;
