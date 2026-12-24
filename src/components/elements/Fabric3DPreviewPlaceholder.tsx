@@ -196,6 +196,12 @@ export function Fabric3DPreviewPlaceholder({
     grabDepth: 0.78,
   });
   const wheelSessionRef = useRef(createWheelGestureSession());
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    lastDist: number;
+    lastMidX: number;
+    lastMidY: number;
+  } | null>(null);
 
   // Boot WASM solver + WebGL/Canvas2D Lite Viewer renderer
   useEffect(() => {
@@ -565,7 +571,36 @@ export function Fabric3DPreviewPlaceholder({
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    if (event.pointerType === "touch") {
+      event.stopPropagation();
+      const sim = simRef.current;
+      if (!sim) return;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore synthetic/canceled pointer capture errors
+      }
+      const touches = activeTouchesRef.current;
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.size === 2) {
+        if (dragRef.current.mode === "grab") {
+          sim.ex.cloth_end_grab(PTR_A);
+        }
+        dragRef.current.pointerId = null;
+        dragRef.current.mode = null;
+        const pts = Array.from(touches.values());
+        pinchRef.current = {
+          lastDist: Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+          lastMidX: (pts[0].x + pts[1].x) * 0.5,
+          lastMidY: (pts[0].y + pts[1].y) * 0.5,
+        };
+        sim.wake(2400);
+        return;
+      }
+      if (touches.size > 2) return;
+    } else if (event.button !== 0 && event.button !== 1 && event.button !== 2) {
+      return;
+    }
     event.stopPropagation();
     const sim = simRef.current;
     if (!sim) return;
@@ -580,7 +615,7 @@ export function Fabric3DPreviewPlaceholder({
       return;
     }
 
-    if (hand && event.button === 0) {
+    if (hand && (event.button === 0 || event.pointerType === "touch")) {
       const hit = pickVertex(event.clientX, event.clientY);
       const target = hit ?? {
         idx: Math.floor((GRID_H * 0.6) * GRID_W + GRID_W * 0.5),
@@ -604,6 +639,34 @@ export function Fabric3DPreviewPlaceholder({
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === "touch") {
+      const touches = activeTouchesRef.current;
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+      if (touches.size === 2 && pinchRef.current) {
+        event.stopPropagation();
+        const pts = Array.from(touches.values());
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const ratio = clampVal(dist / pinchRef.current.lastDist, 0.72, 1.38);
+        const dx = midX - pinchRef.current.lastMidX;
+        const dy = midY - pinchRef.current.lastMidY;
+        pinchRef.current.lastDist = dist;
+        pinchRef.current.lastMidX = midX;
+        pinchRef.current.lastMidY = midY;
+
+        const s = stateRef.current;
+        s.cam.dist = clampVal(s.cam.dist / ratio, 0.44, 1.65);
+        const panScale = s.cam.dist * 0.0014;
+        s.cam.panX = clampVal(s.cam.panX - dx * panScale, -0.36, 0.36);
+        s.cam.panY = clampVal(s.cam.panY + dy * panScale, -0.28, 0.28);
+        simRef.current?.wake(1600);
+        return;
+      }
+    }
+
     if (dragRef.current.pointerId !== event.pointerId || !dragRef.current.mode) return;
     event.stopPropagation();
     const sim = simRef.current;
@@ -640,6 +703,21 @@ export function Fabric3DPreviewPlaceholder({
   }
 
   function onPointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === "touch") {
+      const touches = activeTouchesRef.current;
+      touches.delete(event.pointerId);
+      if (touches.size < 2) {
+        pinchRef.current = null;
+      }
+      if (touches.size === 1) {
+        const [remainId, pt] = Array.from(touches.entries())[0];
+        dragRef.current.pointerId = remainId;
+        dragRef.current.mode = "orbit";
+        dragRef.current.lastX = pt.x;
+        dragRef.current.lastY = pt.y;
+        return;
+      }
+    }
     if (dragRef.current.pointerId !== event.pointerId) return;
     const sim = simRef.current;
     if (dragRef.current.mode === "grab" && sim) {

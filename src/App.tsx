@@ -301,7 +301,8 @@ function centerCameraForNodes(
             : 0.86;
     const maxReadable = readingMode === "large" ? 1.08 : 1.0;
     const fitted = Math.min(availW / solo.width, availH / Math.min(soloH, 680));
-    const scale = Math.min(maxReadable, Math.max(minReadable, fitted));
+    const effectiveMin = vw < 640 ? Math.min(minReadable, availW / (solo.width + 16)) : minReadable;
+    const scale = Math.min(maxReadable, Math.max(0.45, Math.max(effectiveMin, fitted)));
     const cx = solo.x + solo.width / 2;
     const scaledH = soloH * scale;
     const y =
@@ -403,10 +404,13 @@ function focusCameraOnNode(
           : 0.92;
   const desiredMax = readingMode === "large" ? 1.08 : 1.0;
   const widthScale = availW / (target.width + 24);
-  const scale = Math.min(
-    desiredMax,
-    Math.max(Math.min(desiredMin, widthScale), Math.min(widthScale, desiredMax)),
-  );
+  const scale =
+    vw < 640
+      ? Math.min(desiredMax, Math.max(0.45, Math.min(widthScale, desiredMax)))
+      : Math.min(
+          desiredMax,
+          Math.max(Math.min(desiredMin, widthScale), Math.min(widthScale, desiredMax)),
+        );
   const cx = target.x + target.width / 2;
   const scaledH = targetH * scale;
   const y =
@@ -2680,7 +2684,7 @@ export function App() {
               title={resolveThreadDisplayLabel(presetId)}
               value={presetId}
               onChange={(e) => handleSelectPreset(e.target.value)}
-              className="block min-w-0 max-w-[104px] cursor-pointer truncate rounded-full border-none bg-transparent px-1.5 py-1 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:max-w-[132px] sm:px-2 sm:py-1.5 lg:max-w-[152px] xl:max-w-[184px]"
+              className="block min-w-0 max-w-[88px] cursor-pointer truncate rounded-full border-none bg-transparent px-1.5 py-1 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:max-w-[132px] sm:px-2 sm:py-1.5 lg:max-w-[152px] xl:max-w-[184px]"
             >
               {allPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -2705,7 +2709,7 @@ export function App() {
               onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
               aria-label={t("header.cardsButton")}
               title={t("header.cardsButton")}
-              className="hidden size-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex xl:w-auto xl:px-2.5 xl:py-1.5"
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:size-8 xl:w-auto xl:px-2.5 xl:py-1.5"
             >
               <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
               <span className="hidden whitespace-nowrap xl:inline">
@@ -3099,7 +3103,7 @@ export function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18 }}
-            className="fixed top-18 left-5 z-40 flex max-h-[calc(100vh-110px)] w-[280px] flex-col overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--surface)]/96 p-3.5 backdrop-blur-md"
+            className="fixed top-18 right-3 left-3 z-40 flex max-h-[calc(100dvh-104px)] flex-col overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--surface)]/96 p-3.5 backdrop-blur-md sm:right-auto sm:left-5 sm:w-[280px]"
             style={{ boxShadow: "var(--shadow-float)" }}
           >
             <div className="mb-2 flex shrink-0 items-center justify-between border-b border-[var(--border)] pb-2.5">

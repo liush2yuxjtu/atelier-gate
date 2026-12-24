@@ -332,6 +332,12 @@ export function GarmentMeasureDrawing({
     lastY: 0,
   });
   const wheelSessionRef = useRef(createWheelGestureSession());
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    lastDist: number;
+    lastMidX: number;
+    lastMidY: number;
+  } | null>(null);
 
   // Load real CLO3D Mia avatar + CLO3D garment binary meshes once (cached across mounts)
   useEffect(() => {
@@ -505,7 +511,30 @@ export function GarmentMeasureDrawing({
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    if (event.pointerType === "touch") {
+      event.stopPropagation();
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore synthetic/canceled pointer capture errors
+      }
+      const touches = activeTouchesRef.current;
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.size === 2) {
+        dragRef.current.pointerId = null;
+        dragRef.current.mode = null;
+        const pts = Array.from(touches.values());
+        pinchRef.current = {
+          lastDist: Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+          lastMidX: (pts[0].x + pts[1].x) * 0.5,
+          lastMidY: (pts[0].y + pts[1].y) * 0.5,
+        };
+        return;
+      }
+      if (touches.size > 2) return;
+    } else if (event.button !== 0 && event.button !== 1 && event.button !== 2) {
+      return;
+    }
     event.stopPropagation();
     const isPan = event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey);
     dragRef.current = {
@@ -518,6 +547,33 @@ export function GarmentMeasureDrawing({
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === "touch") {
+      const touches = activeTouchesRef.current;
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+      if (touches.size === 2 && pinchRef.current) {
+        event.stopPropagation();
+        const pts = Array.from(touches.values());
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const ratio = clamp(dist / pinchRef.current.lastDist, 0.72, 1.38);
+        const dx = midX - pinchRef.current.lastMidX;
+        const dy = midY - pinchRef.current.lastMidY;
+        pinchRef.current.lastDist = dist;
+        pinchRef.current.lastMidX = midX;
+        pinchRef.current.lastMidY = midY;
+
+        camRef.current.dist = clamp(camRef.current.dist / ratio, 0.78, 2.55);
+        const panScale = camRef.current.dist * 0.0012;
+        camRef.current.panX = clamp(camRef.current.panX - dx * panScale, -0.34, 0.34);
+        camRef.current.panY = clamp(camRef.current.panY + dy * panScale, -0.34, 0.34);
+        renderNowRef.current();
+        return;
+      }
+    }
+
     if (dragRef.current.pointerId !== event.pointerId || !dragRef.current.mode) return;
     event.stopPropagation();
     const dx = event.clientX - dragRef.current.lastX;
@@ -536,6 +592,18 @@ export function GarmentMeasureDrawing({
   }
 
   function onPointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === "touch") {
+      const touches = activeTouchesRef.current;
+      touches.delete(event.pointerId);
+      if (touches.size < 2) {
+        pinchRef.current = null;
+      }
+      if (touches.size === 1) {
+        const [remainId, pt] = Array.from(touches.entries())[0];
+        dragRef.current = { pointerId: remainId, mode: "orbit", lastX: pt.x, lastY: pt.y };
+        return;
+      }
+    }
     if (dragRef.current.pointerId === event.pointerId) {
       dragRef.current.pointerId = null;
       dragRef.current.mode = null;

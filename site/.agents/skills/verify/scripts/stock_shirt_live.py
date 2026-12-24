@@ -237,7 +237,7 @@ def verify_full(page, receipts, output):
     rest = canvas.get_attribute("data-cloth-checksum")
     assert rest and rest != "init", rest
     fabric.get_by_role("button", name="风力").click()
-    assert canvas.get_attribute("data-cloth-checksum") != rest
+    expect(canvas).not_to_have_attribute("data-cloth-checksum", rest)
     fabric.get_by_role("button", name="重力").click()
     fabric.get_by_role("button", name="手拽").click()
     figure = canvas.bounding_box()
@@ -361,14 +361,39 @@ def verify_full(page, receipts, output):
 
 def verify_layout(page, output, theme, width):
     suffix = f"{theme}-{width}"
+    if width < 768:
+        # Mobile ergonomics assertions: visible mobile zoom controls, visible 工艺卡 button, 2-finger touch pinch, and >=16px inputs
+        expect(page.locator('[data-mobile-zoom-controls="true"]')).to_be_visible()
+        expect(page.get_by_role("button", name="工艺卡", exact=True)).to_be_visible()
+        vp = page.locator("[data-nav-mode]")
+        s_before = float(vp.get_attribute("data-canvas-scale"))
+        vp.evaluate("""(el) => {
+            const r = el.getBoundingClientRect();
+            const cx = r.left + r.width * 0.5;
+            const cy = r.top + r.height * 0.5;
+            el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, pointerType: 'touch', clientX: cx - 40, clientY: cy, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12, pointerType: 'touch', clientX: cx + 40, clientY: cy, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 11, pointerType: 'touch', clientX: cx - 72, clientY: cy, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 12, pointerType: 'touch', clientX: cx + 72, clientY: cy, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, pointerType: 'touch', clientX: cx - 72, clientY: cy, bubbles: true, cancelable: true }));
+            el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 12, pointerType: 'touch', clientX: cx + 72, clientY: cy, bubbles: true, cancelable: true }));
+        }""")
+        s_after = float(vp.get_attribute("data-canvas-scale"))
+        assert s_after > s_before + 0.08, f"Mobile 2-finger touch pinch failed: {s_before} -> {s_after}"
     fabric = open_card(page, "面料与里衬")
     expect(fabric.get_by_role("searchbox")).to_be_visible()
+    if width < 768:
+        search_px = fabric.get_by_role("searchbox").evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
+        assert search_px >= 16.0, f"Mobile search input font-size {search_px}px < 16px triggers iOS Safari auto-zoom"
     expect(swatch(fabric, "S00012077", "S00012077")).to_contain_text("5–8%氨纶待核")
     width_check(fabric, ".spec-editor-panel, .stock-grid, .stock-search, .spec-swatch-option")
     page.screenshot(path=output / f"stock-{suffix}.png", animations="disabled")
     reader = open_card(page, "基码与纸样")
     reader.get_by_role("button", name="T恤", exact=True).click()
     armhole = reader.locator('input[name="armhole"]')
+    if width < 768:
+        pom_px = armhole.evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
+        assert pom_px >= 16.0, f"Mobile POM input font-size {pom_px}px < 16px triggers iOS Safari auto-zoom"
     armhole.fill("20.5")
     armhole.focus()
     expect(reader.locator('[data-pom-line="armhole"]')).to_be_visible()

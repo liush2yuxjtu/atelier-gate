@@ -86,6 +86,15 @@ export function InfiniteCanvas({
   const [spacePanning, setSpacePanning] = useState(false);
   const spacePanningRef = useRef(false);
   spacePanningRef.current = spacePanning;
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    startDist: number;
+    startScale: number;
+    startMidX: number;
+    startMidY: number;
+    startCamX: number;
+    startCamY: number;
+  } | null>(null);
   const [pointerMachine, dispatchPointer] = useReducer(
     canvasPointerTransition,
     undefined,
@@ -94,10 +103,52 @@ export function InfiniteCanvas({
   const pointerStateRef = useRef<CanvasPointerMachineState>(pointerMachine);
   pointerStateRef.current = pointerMachine;
 
+  const handleTouchPinchDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType !== "touch") return;
+      const target = event.target as HTMLElement;
+      if (target.closest("[data-canvas-ui='true']")) return;
+      if (target.closest("[data-reader-sheet='true']")) return;
+      if (target.closest(".lv-stage, .lv-measure-stage")) return;
+      const touches = activeTouchesRef.current;
+      touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touches.size === 2) {
+        event.preventDefault();
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore synthetic/canceled pointer capture errors
+        }
+        pointerStateRef.current = { phase: "idle" };
+        dispatchPointer({ type: "POINTER_END" });
+        const pts = Array.from(touches.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const cam = cameraRef.current;
+        pinchRef.current = {
+          startDist: Math.max(12, dist),
+          startScale: cam.scale,
+          startMidX: midX,
+          startMidY: midY,
+          startCamX: cam.x,
+          startCamY: cam.y,
+        };
+      }
+    },
+    [],
+  );
+
   const handleBackgroundPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement;
       if (target.closest("[data-canvas-ui='true']")) return;
+      if (target.closest(".lv-stage, .lv-measure-stage")) return;
+
+      if (event.pointerType === "touch") {
+        if (activeTouchesRef.current.size >= 2) return;
+      }
+
       const isMiddle = event.button === 1;
       const isSpaceDrag = spacePanningRef.current && event.button === 0;
       if (!isMiddle && !isSpaceDrag) {
@@ -106,7 +157,11 @@ export function InfiniteCanvas({
       } else {
         event.preventDefault();
       }
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore synthetic/canceled pointer capture errors
+      }
       const next = canvasPointerTransition(pointerStateRef.current, {
         type: "START_PAN",
         pointerId: event.pointerId,
@@ -130,6 +185,40 @@ export function InfiniteCanvas({
 
   const handlePointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "touch") {
+        const touches = activeTouchesRef.current;
+        if (touches.has(event.pointerId)) {
+          touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        }
+        if (touches.size === 2 && pinchRef.current) {
+          event.preventDefault();
+          const pts = Array.from(touches.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) * 0.5;
+          const midY = (pts[0].y + pts[1].y) * 0.5;
+          const p = pinchRef.current;
+          const rect = viewportRef.current?.getBoundingClientRect();
+          const left = rect ? rect.left : 0;
+          const top = rect ? rect.top : 0;
+          const nextScale = Math.min(
+            MAX_CANVAS_SCALE,
+            Math.max(MIN_CANVAS_SCALE, p.startScale * (dist / p.startDist)),
+          );
+          const startLocalX = p.startMidX - left;
+          const startLocalY = p.startMidY - top;
+          const worldX = (startLocalX - p.startCamX) / p.startScale;
+          const worldY = (startLocalY - p.startCamY) / p.startScale;
+          const curLocalX = midX - left;
+          const curLocalY = midY - top;
+          onCameraChange({
+            scale: nextScale,
+            x: curLocalX - worldX * nextScale,
+            y: curLocalY - worldY * nextScale,
+          });
+          return;
+        }
+      }
+
       const current = pointerStateRef.current;
       if (current.phase === "dragging_node") {
         const dx = (event.clientX - current.pointerX) / camera.scale;
@@ -152,7 +241,39 @@ export function InfiniteCanvas({
     [camera, onCameraChange, onNodeMove],
   );
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerUp = useCallback((event?: ReactPointerEvent<HTMLDivElement>) => {
+    if (event && event.pointerType === "touch") {
+      const touches = activeTouchesRef.current;
+      touches.delete(event.pointerId);
+      if (touches.size < 2) {
+        pinchRef.current = null;
+      }
+      if (touches.size === 1) {
+        const [remainId, pt] = Array.from(touches.entries())[0];
+        const cam = cameraRef.current;
+        const next = canvasPointerTransition({ phase: "idle" }, {
+          type: "START_PAN",
+          pointerId: remainId,
+          pointerX: pt.x,
+          pointerY: pt.y,
+          camX: cam.x,
+          camY: cam.y,
+        });
+        pointerStateRef.current = next;
+        dispatchPointer({
+          type: "START_PAN",
+          pointerId: remainId,
+          pointerX: pt.x,
+          pointerY: pt.y,
+          camX: cam.x,
+          camY: cam.y,
+        });
+        return;
+      }
+    } else if (!event) {
+      activeTouchesRef.current.clear();
+      pinchRef.current = null;
+    }
     pointerStateRef.current = { phase: "idle" };
     dispatchPointer({ type: "POINTER_END" });
   }, []);
@@ -357,6 +478,7 @@ export function InfiniteCanvas({
   return (
     <div
       ref={viewportRef}
+      onPointerDownCapture={handleTouchPinchDown}
       onPointerDown={handleBackgroundPointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -543,23 +665,50 @@ export function InfiniteCanvas({
         })}
       </div>
 
-      {/* Top-Right Readability Capsule (Consistent across all viewports including <1024px embedded iframes; zero header or bottom-dock collision) */}
+      {/* Top-Right Readability & Mobile Zoom Capsule (Zero header or bottom-dock collision on all viewports) */}
       <div
         data-canvas-ui="true"
         data-readability-bar="true"
-        className="pointer-events-auto fixed top-[68px] right-3 z-20 flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-2 py-1 backdrop-blur-md sm:right-5"
+        className="pointer-events-auto fixed top-[62px] right-2.5 z-20 flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-1 backdrop-blur-md sm:top-[68px] sm:right-5 sm:gap-1 sm:px-2"
         style={{ boxShadow: "var(--shadow-float)" }}
       >
-        <button
-          type="button"
-          onClick={() => zoomAroundCenter(1)}
-          aria-label={t("canvas.resetZoom100Aria")}
-          title={t("canvas.resetZoom100Title")}
-          className="cursor-pointer rounded-full px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)] hover:bg-[var(--surface-subtle)] lg:hidden"
-        >
-          {Math.round(camera.scale * 100)}%
-        </button>
-        <span className="h-3.5 w-px bg-[var(--border)] lg:hidden" />
+        <div className="flex items-center gap-0.5 lg:hidden" data-mobile-zoom-controls="true">
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(camera.scale * 0.86)}
+            aria-label={t("canvas.zoomOutAria")}
+            className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+          >
+            <Minus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(1)}
+            aria-label={t("canvas.resetZoom100Aria")}
+            title={t("canvas.resetZoom100Title")}
+            className="cursor-pointer rounded-full px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+          >
+            {Math.round(camera.scale * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(camera.scale * 1.15)}
+            aria-label={t("canvas.zoomInAria")}
+            className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onFitView}
+            aria-label={t("canvas.fitViewAria")}
+            title={t("canvas.fitViewAria")}
+            className="flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+          >
+            <Maximize2 className="size-3.5" aria-hidden="true" />
+          </button>
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--border)]" />
+        </div>
         <button
           type="button"
           data-reading-mode-toggle="true"
@@ -703,14 +852,14 @@ export function InfiniteCanvas({
                 ? t("canvas.navMode.trackpadTitle")
                 : t("canvas.navMode.mouseTitle")
             }
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+            className="inline-flex size-7 cursor-pointer items-center justify-center gap-1 rounded-full text-[12px] font-semibold text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] xl:w-auto xl:px-2"
           >
             {navMode === "trackpad" ? (
               <Hand className="size-3.5" aria-hidden="true" />
             ) : (
               <Mouse className="size-3.5" aria-hidden="true" />
             )}
-            <span>
+            <span className="hidden xl:inline">
               {navMode === "trackpad"
                 ? t("canvas.navMode.trackpad")
                 : t("canvas.navMode.mouse")}
@@ -727,7 +876,7 @@ export function InfiniteCanvas({
           data-visual-editor={visualEditor ? "true" : undefined}
           aria-label={t("reader.titleBadge")}
           onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto fixed top-[68px] right-4 bottom-4 z-40 flex w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-[24px] border border-[var(--border-strong)] bg-[var(--surface)]/98 backdrop-blur-md"
+          className="pointer-events-auto fixed inset-x-0 top-[56px] bottom-0 z-40 flex w-full flex-col overflow-hidden rounded-t-[20px] border-t border-[var(--border-strong)] bg-[var(--surface)]/98 backdrop-blur-md sm:inset-x-auto sm:top-[68px] sm:right-4 sm:bottom-4 sm:w-[min(560px,calc(100vw-32px))] sm:rounded-[24px] sm:border"
           style={{ boxShadow: "var(--shadow-node-active)" }}
         >
           <div className="reader-editor-header flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
