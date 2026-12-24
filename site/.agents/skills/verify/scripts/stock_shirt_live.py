@@ -142,14 +142,25 @@ def verify_trackpad_gestures(page):
     assert abs(s2 - s1) < 1e-6, f"Diagonal trackpad swipe wrongly zoomed: {s1} -> {s2}"
     assert x2 == x1 - 48 and y2 == y1 + 36, f"Diagonal pan mismatch: {(x1, y1)} -> {(x2, y2)}"
 
-    # 3. Two-finger pinch (ctrlKey=True) MUST zoom smoothly!
-    fire_wheel(vp, 0, -20, ctrl=True)
-    s3, x3, y3 = read_cam()
+    # 3 & 4. Two-finger pinch (ctrlKey=True) MUST zoom smoothly, and immediate (<220ms) trailing drift MUST be absorbed!
+    s3, x3, y3, s4, x4, y4 = vp.evaluate(
+        """async (el) => {
+            const raf = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+            const r = el.getBoundingClientRect();
+            const opts = { deltaMode: 0, bubbles: true, cancelable: true, clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.5 };
+            el.dispatchEvent(new WheelEvent('wheel', { ...opts, deltaX: 0, deltaY: -20, ctrlKey: true }));
+            await raf();
+            const s3 = parseFloat(el.getAttribute('data-canvas-scale'));
+            const [x3, y3] = el.getAttribute('data-canvas-pan').split(',').map(Number);
+            // Fire stray non-ctrl trailing momentum immediately inside the 220ms post-pinch shield window
+            el.dispatchEvent(new WheelEvent('wheel', { ...opts, deltaX: 18, deltaY: 18, ctrlKey: false }));
+            await raf();
+            const s4 = parseFloat(el.getAttribute('data-canvas-scale'));
+            const [x4, y4] = el.getAttribute('data-canvas-pan').split(',').map(Number);
+            return [s3, x3, y3, s4, x4, y4];
+        }"""
+    )
     assert s3 > s2 + 0.05, f"Trackpad pinch did not zoom in: {s2} -> {s3}"
-
-    # 4. Post-pinch inertia shield (<220ms non-ctrl drift) MUST be absorbed without pan lurch!
-    fire_wheel(vp, 18, 18, ctrl=False)
-    s4, x4, y4 = read_cam()
     assert (s4, x4, y4) == (s3, x3, y3), f"Post-pinch drift leaked: {(s3, x3, y3)} -> {(s4, x4, y4)}"
 
     # 5. Mouse mode toggle switches wheel to zoom and back cleanly
