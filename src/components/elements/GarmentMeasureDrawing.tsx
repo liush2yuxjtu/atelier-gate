@@ -5,12 +5,15 @@ import { getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
 import {
   createGarmentStageRenderer,
+  evaluateAtelierGateRedZoneReport,
   loadLv3dMesh,
   mat4LookAt,
   mat4Mul,
   mat4Perspective,
   projectPoint,
+  publishAtelierGateAxReport,
   type GarmentStageRenderer,
+  type LiteViewerPluginInput,
   type MeshGeometry,
 } from "../../lib/liteViewer3d";
 import {
@@ -247,9 +250,11 @@ function morphGarment(
 export function GarmentMeasureDrawing({
   active,
   garment,
+  pluginConfig,
 }: {
   active: PomKey | null;
   garment?: GarmentPackage;
+  pluginConfig?: LiteViewerPluginInput;
 }) {
   const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -418,8 +423,22 @@ export function GarmentMeasureDrawing({
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage) return;
-    const renderer = createGarmentStageRenderer(canvas);
+    const renderer = createGarmentStageRenderer(canvas, pluginConfig);
     rendererRef.current = renderer;
+    if (renderer.hasPlugin("ax-red-zone-report")) {
+      const axReport = evaluateAtelierGateRedZoneReport({
+        garmentId: garment?.title || "mia-garment",
+        engine: "atelier-gate-lv3d",
+        easeDeltasCm: [
+          { key: "chest", label: "胸围", deltaCm: chestEase },
+          { key: "waist", label: "腰围", deltaCm: waistEase },
+          { key: "hip", label: "下摆/臀围", deltaCm: hipEase },
+        ],
+        enabledPlugins: [...renderer.getEnabledPlugins()],
+      });
+      renderer.setAxRedZoneReport(axReport);
+      publishAtelierGateAxReport("garment", axReport);
+    }
     renderNowRef.current();
 
     const resizeObs =

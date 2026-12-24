@@ -1,4 +1,9 @@
 import type { FabricOpticalProfile } from "./fabricPhysicsPresets";
+import {
+  BaseLiteViewerStage,
+  type LiteViewerPluginInput,
+} from "./liteViewerPlugins";
+export * from "./liteViewerPlugins";
 
 export interface MeshGeometry {
   pos: Float32Array;
@@ -298,10 +303,54 @@ export interface ClothRenderScene {
   grainRad: number;
 }
 
-export interface ClothStageRenderer {
+export interface ClothStageRenderer extends BaseLiteViewerStage<ClothRenderScene> {}
+
+interface RawStageBackend<TScene> {
   type: "WebGL" | "Canvas2D";
-  render(scene: ClothRenderScene): void;
+  render(scene: TScene): void;
   dispose(): void;
+}
+
+class ClothLiteViewerStage extends BaseLiteViewerStage<ClothRenderScene> {
+  readonly type: "WebGL" | "Canvas2D";
+  private readonly backend: RawStageBackend<ClothRenderScene>;
+
+  constructor(backend: RawStageBackend<ClothRenderScene>, pluginInput?: LiteViewerPluginInput) {
+    super(pluginInput);
+    this.backend = backend;
+    this.type = backend.type;
+  }
+
+  render(scene: ClothRenderScene): void {
+    this.runBeforeRenderHooks(scene);
+    this.backend.render(scene);
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.backend.dispose();
+  }
+}
+
+class GarmentLiteViewerStage extends BaseLiteViewerStage<GarmentMeshRenderScene> {
+  readonly type: "WebGL" | "Canvas2D";
+  private readonly backend: RawStageBackend<GarmentMeshRenderScene>;
+
+  constructor(backend: RawStageBackend<GarmentMeshRenderScene>, pluginInput?: LiteViewerPluginInput) {
+    super(pluginInput);
+    this.backend = backend;
+    this.type = backend.type;
+  }
+
+  render(scene: GarmentMeshRenderScene): void {
+    this.runBeforeRenderHooks(scene);
+    this.backend.render(scene);
+  }
+
+  override dispose(): void {
+    super.dispose();
+    this.backend.dispose();
+  }
 }
 
 function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
@@ -334,7 +383,16 @@ function createProgram(gl: WebGLRenderingContext, vs: string, fs: string): WebGL
   return p;
 }
 
-export function createClothStageRenderer(canvas: HTMLCanvasElement, W: number, H: number): ClothStageRenderer {
+export function createClothStageRenderer(
+  canvas: HTMLCanvasElement,
+  W: number,
+  H: number,
+  pluginInput?: LiteViewerPluginInput,
+): ClothStageRenderer {
+  return new ClothLiteViewerStage(createClothStageBackend(canvas, W, H), pluginInput);
+}
+
+function createClothStageBackend(canvas: HTMLCanvasElement, W: number, H: number): RawStageBackend<ClothRenderScene> {
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: true });
   if (!gl) return createClothCanvas2DRenderer(canvas, W, H);
 
@@ -668,7 +726,7 @@ export function createClothStageRenderer(canvas: HTMLCanvasElement, W: number, H
   };
 }
 
-function createClothCanvas2DRenderer(canvas: HTMLCanvasElement, W: number, H: number): ClothStageRenderer {
+function createClothCanvas2DRenderer(canvas: HTMLCanvasElement, W: number, H: number): RawStageBackend<ClothRenderScene> {
   const ctx = canvas.getContext("2d");
   const lerp3 = (a: number[], b: number[], t: number) => [
     a[0] + (b[0] - a[0]) * t,
@@ -784,13 +842,16 @@ export interface GarmentMeshRenderScene {
   pomRibbon: Float32Array | null; // 3D polyline points (xyz...) for active POM measurement
 }
 
-export interface GarmentStageRenderer {
-  type: "WebGL" | "Canvas2D";
-  render(scene: GarmentMeshRenderScene): void;
-  dispose(): void;
+export interface GarmentStageRenderer extends BaseLiteViewerStage<GarmentMeshRenderScene> {}
+
+export function createGarmentStageRenderer(
+  canvas: HTMLCanvasElement,
+  pluginInput?: LiteViewerPluginInput,
+): GarmentStageRenderer {
+  return new GarmentLiteViewerStage(createGarmentStageBackend(canvas), pluginInput);
 }
 
-export function createGarmentStageRenderer(canvas: HTMLCanvasElement): GarmentStageRenderer {
+function createGarmentStageBackend(canvas: HTMLCanvasElement): RawStageBackend<GarmentMeshRenderScene> {
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: true });
   if (!gl) return createGarmentCanvas2DRenderer(canvas);
 
@@ -1021,7 +1082,7 @@ export function createGarmentStageRenderer(canvas: HTMLCanvasElement): GarmentSt
   };
 }
 
-function createGarmentCanvas2DRenderer(canvas: HTMLCanvasElement): GarmentStageRenderer {
+function createGarmentCanvas2DRenderer(canvas: HTMLCanvasElement): RawStageBackend<GarmentMeshRenderScene> {
   const ctx = canvas.getContext("2d");
   return {
     type: "Canvas2D",

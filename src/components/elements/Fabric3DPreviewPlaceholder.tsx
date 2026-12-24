@@ -9,13 +9,16 @@ import {
 import { useI18n } from "../../lib/i18n";
 import {
   createClothStageRenderer,
+  evaluateAtelierGateRedZoneReport,
   instantiateClothWasm,
   mat4LookAt,
   mat4Mul,
   mat4Perspective,
   projectPoint,
+  publishAtelierGateAxReport,
   type ClothStageRenderer,
   type ClothWasmExports,
+  type LiteViewerPluginInput,
 } from "../../lib/liteViewer3d";
 import {
   attachSafariGestureZoom,
@@ -96,12 +99,14 @@ export function Fabric3DPreviewPlaceholder({
   fabric,
   feel,
   fabricClass,
+  pluginConfig,
 }: {
   selected: boolean;
   volumeTier: VolumeTier;
   fabric?: FabricSelection | null;
   feel?: GarmentFeel;
   fabricClass?: FabricChoice | null;
+  pluginConfig?: LiteViewerPluginInput;
 }) {
   const { t, locale } = useI18n();
   const stageRef = useRef<HTMLElement>(null);
@@ -249,7 +254,7 @@ export function Fabric3DPreviewPlaceholder({
       try {
         const ex = await instantiateClothWasm();
         if (cancelled) return;
-        renderer = createClothStageRenderer(canvas, GRID_W, GRID_H);
+        renderer = createClothStageRenderer(canvas, GRID_W, GRID_H, pluginConfig);
 
         const mem = ex.memory;
         const offPos = ex.cloth_offset_pos();
@@ -265,14 +270,30 @@ export function Fabric3DPreviewPlaceholder({
         const tel = new Float32Array(mem.buffer, PTR_A + offTel, 9);
 
         const pushTelemetry = () => {
-          setTelemetry({
+          const next = {
             drapeRatio: tel[4] || 0.62,
             cantileverDeg: tel[5] || 0,
             ruchingPct: tel[6] || 84,
             warpStrain: tel[0] || 0,
             weftStrain: tel[1] || 0,
             checksum: computeChecksum(pos),
-          });
+          };
+          setTelemetry(next);
+          if (renderer && renderer.hasPlugin("ax-red-zone-report")) {
+            const fabricLabel =
+              typeof fabric?.name === "string"
+                ? fabric.name
+                : fabric?.name?.[locale] || fabric?.name?.["zh-CN"] || "fabric-swatch";
+            const axReport = evaluateAtelierGateRedZoneReport({
+              garmentId: fabricLabel,
+              engine: "atelier-gate-wasm",
+              warpStrainPct: next.warpStrain,
+              weftStrainPct: next.weftStrain,
+              enabledPlugins: [...renderer.getEnabledPlugins()],
+            });
+            renderer.setAxRedZoneReport(axReport);
+            publishAtelierGateAxReport("cloth", axReport);
+          }
         };
 
         const applyEnv = () => {
