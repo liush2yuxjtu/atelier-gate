@@ -695,13 +695,13 @@ export function BuilderTrayDock({
           {isEvaluating ? (
             <Shimmer>{t("tray.evaluating")}</Shimmer>
           ) : errorLine ? (
-            <span className="atelier-sm font-medium text-[var(--accent)]">
+            <span className="rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 shadow-xs backdrop-blur-md atelier-sm font-medium text-[var(--accent)]">
               {errorLine}
             </span>
           ) : (
             <>
               {statusLine ? (
-                <span className="atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
+                <span className="rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 shadow-xs backdrop-blur-md atelier-sm font-medium text-[var(--ink-muted)] tabular-nums">
                   {statusLine}
                 </span>
               ) : null}

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Runtime Playwright verification for Atelier Gate 100x unified 3-act workspace, live 3D WebGL Fit Map, dynamic craft costing, and zero-wait developer mock DX."""
+import base64
 import functools
 import http.server
+import io
 import json
 import os
 import re
 import sys
 import threading
 import time
+import zipfile
 from playwright.sync_api import sync_playwright
 
 TARGET = sys.argv[1] if len(sys.argv) > 1 else "https://atelier.inkwellnote.com"
@@ -19,6 +22,60 @@ def start_dist_server(dist_dir):
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
+
+        def do_POST(self):
+            if self.path != "/api/export-handoff-pack":
+                self.send_error(404, "Not found")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            body = json.loads(raw.decode("utf-8"))
+            garment = body.get("garment") or {}
+            buf = io.BytesIO()
+            img_count = 0
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                def add_image(name, ref):
+                    nonlocal img_count
+                    if not ref:
+                        return
+                    if isinstance(ref, str) and ref.startswith("data:") and "," in ref:
+                        b64 = ref.split(",", 1)[1]
+                        zf.writestr(f"images/{name}", base64.b64decode(b64))
+                        img_count += 1
+                    elif isinstance(ref, str) and ref.startswith("/"):
+                        rel = ref.lstrip("/")
+                        for candidate in (
+                            os.path.join(dist_dir, rel),
+                            os.path.join(dist_dir, "app", rel),
+                        ):
+                            if os.path.isfile(candidate):
+                                with open(candidate, "rb") as f:
+                                    zf.writestr(f"images/{name}", f.read())
+                                img_count += 1
+                                return
+
+                add_image("01_reference_front.jpg", body.get("frontImageDataUrl") or garment.get("frontImage"))
+                add_image("02_reference_back.jpg", body.get("backImageDataUrl") or garment.get("backImage"))
+                for idx, art in enumerate(garment.get("approvalGallery") or [], start=1):
+                    if art and art.get("imageUrl"):
+                        add_image(f"detail_{idx:02d}.jpg", art["imageUrl"])
+                zf.writestr("WORKER_BRIEF.md", f"# {garment.get('title', 'Garment')}\n")
+                zf.writestr("gallery.html", "<!doctype html><html><body>OK</body></html>")
+            zip_bytes = buf.getvalue()
+            payload = json.dumps({
+                "packId": f"{garment.get('id', 'garment')}-local",
+                "imageCount": img_count,
+                "zipBytes": len(zip_bytes),
+                "zipBase64": base64.b64encode(zip_bytes).decode("ascii"),
+                "zipUrl": "/api/handoff/local/download.zip",
+                "galleryUrl": "/api/handoff/local/gallery",
+                "galleryHtml": "<!doctype html><html><body>OK</body></html>",
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
 
     handler = functools.partial(QuietHandler, directory=dist_dir)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -115,9 +172,32 @@ def run():
         assert results["genApiCallsUnderMock"] == 0, (
             f"expected 0 remote image-gen calls under mock=1, got {results['genApiCallsUnderMock']}"
         )
+        # (a) Verify floating 3-act nav does NOT overlap Detail Visual Sign-Off card or its top LOD pill
+        nav_box_now = nav.bounding_box()
+        approval_box = approval_node.bounding_box()
+        approval_pill = approval_node.locator('[data-node-lod-pill="true"]').first
+        approval_pill_box = approval_pill.bounding_box() if approval_pill.count() > 0 else None
+        assert nav_box_now and approval_box, "nav or approval_node missing bounding box"
+        nav_bottom = nav_box_now["y"] + nav_box_now["height"]
+        assert approval_box["y"] >= nav_bottom - 1, (
+            f"3-act nav overlaps Detail Visual Sign-Off card: nav_bottom={nav_bottom}, card={approval_box}"
+        )
+        if approval_pill_box:
+            assert approval_pill_box["y"] >= nav_bottom - 1, (
+                f"3-act nav overlaps Detail Visual Sign-Off LOD pill: nav_bottom={nav_bottom}, pill={approval_pill_box}"
+            )
+        # (b) Verify the first two detail plate images inside Detail Visual Sign-Off have distinct src data
+        plate_imgs = approval_node.locator("img")
+        plate_count = plate_imgs.count()
+        assert plate_count >= 2, f"expected >=2 detail plate images, got {plate_count}"
+        src_0 = plate_imgs.nth(0).get_attribute("src") or ""
+        src_1 = plate_imgs.nth(1).get_attribute("src") or ""
+        assert src_0 and src_1 and src_0 != src_1, (
+            f"first two detail plate images in Detail Visual Sign-Off are empty or identical (len0={len(src_0)}, len1={len(src_1)})"
+        )
         page.screenshot(path=os.path.join(OUT_DIR, "01_instant_mock_detail_1280.png"))
         results["checks"].append(
-            f"PASS: Developer Mock DX generated detail plates locally in {elapsed_ms}ms with 0 remote gen calls"
+            f"PASS: Developer Mock DX generated {plate_count} distinct detail plates locally in {elapsed_ms}ms with 0 remote gen calls and zero nav/pill overlap"
         )
 
         # 4. 1-click Trigger 3D Red-Zone -> Verify REAL WebGL 3D Fit Map + Live Ease Auto-Relax turns red -> green!
@@ -178,8 +258,60 @@ def run():
         ).first
         seal_node.wait_for(state="visible", timeout=5000)
         page.wait_for_timeout(350)
+        # (a) Verify floating 3-act nav does NOT overlap Design Spec Image Set card or its top LOD pill
+        nav_box_seal = nav.bounding_box()
+        seal_box = seal_node.bounding_box()
+        seal_pill = seal_node.locator('[data-node-lod-pill="true"]').first
+        seal_pill_box = seal_pill.bounding_box() if seal_pill.count() > 0 else None
+        assert nav_box_seal and seal_box, "nav or seal_node missing bounding box"
+        nav_bottom_seal = nav_box_seal["y"] + nav_box_seal["height"]
+        assert seal_box["y"] >= nav_bottom_seal - 1, (
+            f"3-act nav overlaps Design Spec Image Set card: nav_bottom={nav_bottom_seal}, card={seal_box}"
+        )
+        if seal_pill_box:
+            assert seal_pill_box["y"] >= nav_bottom_seal - 1, (
+                f"3-act nav overlaps Design Spec Image Set LOD pill: nav_bottom={nav_bottom_seal}, pill={seal_pill_box}"
+            )
+        # (c) Verify Pattern Work Order turns GREEN READY_TO_DRAFT
+        work_order_el = seal_node.locator("[data-work-order-status]").first
+        work_order_el.wait_for(state="visible", timeout=5000)
+        wo_status = work_order_el.get_attribute("data-work-order-status")
+        wo_text = work_order_el.inner_text()
+        assert wo_status == "READY_TO_DRAFT", (
+            f"expected Pattern Work Order status READY_TO_DRAFT, got {wo_status} ({wo_text})"
+        )
+        assert ("Ready to draft" in wo_text or "可正式起版" in wo_text) and (
+            "Clarifying structure" not in wo_text and "澄清中" not in wo_text
+        ), f"unexpected Pattern Work Order copy: {wo_text}"
         page.screenshot(path=os.path.join(OUT_DIR, "05_ready_seal_1280.png"))
-        results["checks"].append("PASS: Developer Mock DX 1-click sealed 8/8 gates and spawned ReadySeal Handoff Pack")
+        # (d) Click top-right Export Pack button -> verify real non-empty .zip download with images + spec manifest
+        export_btn = page.locator("header").get_by_role(
+            "button", name=re.compile(r"(Export Pack|导出图包)")
+        ).first
+        export_btn.wait_for(state="visible", timeout=5000)
+        with page.expect_download(timeout=15000) as dl_info:
+            export_btn.click()
+        download = dl_info.value
+        zip_path = os.path.join(OUT_DIR, download.suggested_filename or "handoff-pack.zip")
+        download.save_as(zip_path)
+        assert os.path.isfile(zip_path) and os.path.getsize(zip_path) > 0, "downloaded zip is empty"
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            names = zf.namelist()
+            image_files = [
+                n for n in names
+                if n.startswith("images/")
+                and os.path.splitext(n)[1].lower() in (".jpg", ".jpeg", ".png", ".webp", ".svg")
+            ]
+            assert len(image_files) >= 2, f"expected >=2 valid image files in zip, got {names}"
+            for img_name in image_files:
+                assert zf.getinfo(img_name).file_size > 0, f"zero-byte image in zip: {img_name}"
+            has_manifest = any(
+                n.endswith("WORKER_BRIEF.md") or n.endswith("gallery.html") for n in names
+            )
+            assert has_manifest, f"expected spec manifest (WORKER_BRIEF.md / gallery.html) in zip, got {names}"
+        results["checks"].append(
+            f"PASS: Developer Mock DX 1-click sealed 8/8 gates (workOrder={wo_status}), zero nav/pill overlap, and Export Pack downloaded valid ZIP ({len(image_files)} images + manifest)"
+        )
 
         # 7. Hold Drafting Modal pause + resume
         page.locator('[data-hold-trigger="true"]').click()

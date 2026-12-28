@@ -63,6 +63,7 @@ interface CropSpec {
   sy: number;
   sw: number;
   sh: number;
+  source?: "front" | "back" | "flat";
   group: ApprovalGroup;
   specRole: SpecImageRole;
   labelKey: MessageKey;
@@ -70,16 +71,85 @@ interface CropSpec {
   optBKey: MessageKey;
 }
 
-const PRESET_CROPS: Partial<Record<ApprovalPresetId, CropSpec>> = {
+const PRESET_CROPS: Record<ApprovalPresetId, CropSpec> = {
+  // A: Missing view, different angle & de-occlusion
   missing_back: {
     sx: 0.04, sy: 0.02, sw: 0.92, sh: 0.94,
+    source: "back",
     group: "missing_view", specRole: "different_angle",
     labelKey: "dx.mockBackLabel",
     optAKey: "dx.mockBackOptA",
     optBKey: "dx.mockBackOptB",
   },
+  unoccluded_front: {
+    sx: 0.05, sy: 0.04, sw: 0.90, sh: 0.90,
+    source: "front",
+    group: "missing_view", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  front_straighten: {
+    sx: 0.09, sy: 0.03, sw: 0.82, sh: 0.94,
+    source: "front",
+    group: "missing_view", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  sketch_to_real: {
+    sx: 0.04, sy: 0.04, sw: 0.92, sh: 0.92,
+    source: "flat",
+    group: "missing_view", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  untucked_hem_angle: {
+    sx: 0.10, sy: 0.46, sw: 0.80, sh: 0.50,
+    source: "front",
+    group: "missing_view", specRole: "different_angle",
+    labelKey: "dx.mockHemLabel",
+    optAKey: "dx.mockHemOptA",
+    optBKey: "dx.mockHemOptB",
+  },
+  // B: Cross-edit composite preview
+  fabric_silhouette: {
+    sx: 0.02, sy: 0.06, sw: 0.96, sh: 0.86,
+    source: "front",
+    group: "composite_edit", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  sleeve_proportion: {
+    sx: 0.02, sy: 0.14, sw: 0.52, sh: 0.72,
+    source: "front",
+    group: "composite_edit", specRole: "different_angle",
+    labelKey: "dx.mockSleeveLabel",
+    optAKey: "dx.mockSleeveOptA",
+    optBKey: "dx.mockSleeveOptB",
+  },
+  length_slit: {
+    sx: 0.08, sy: 0.36, sw: 0.84, sh: 0.62,
+    source: "front",
+    group: "composite_edit", specRole: "different_angle",
+    labelKey: "dx.mockHemLabel",
+    optAKey: "dx.mockHemOptA",
+    optBKey: "dx.mockHemOptB",
+  },
+  neckline_strap_edit: {
+    sx: 0.16, sy: 0.06, sw: 0.68, sh: 0.44,
+    source: "front",
+    group: "composite_edit", specRole: "zoom_in",
+    labelKey: "dx.mockCollarLabel",
+    optAKey: "dx.mockCollarOptA",
+    optBKey: "dx.mockCollarOptB",
+  },
+  // C: High-craft key-part zoom-in macro approval
   collar_shoulder_zoom: {
     sx: 0.16, sy: 0.04, sw: 0.68, sh: 0.44,
+    source: "front",
     group: "part_macro", specRole: "zoom_in",
     labelKey: "dx.mockCollarLabel",
     optAKey: "dx.mockCollarOptA",
@@ -87,13 +157,23 @@ const PRESET_CROPS: Partial<Record<ApprovalPresetId, CropSpec>> = {
   },
   back_neck_hairup_zoom: {
     sx: 0.18, sy: 0.06, sw: 0.64, sh: 0.42,
+    source: "back",
     group: "part_macro", specRole: "zoom_in",
     labelKey: "dx.mockBackNeckLabel",
     optAKey: "dx.mockBackNeckOptA",
     optBKey: "dx.mockBackNeckOptB",
   },
   ruching_knot_macro: {
-    sx: 0.20, sy: 0.26, sw: 0.60, sh: 0.46,
+    sx: 0.22, sy: 0.28, sw: 0.56, sh: 0.44,
+    source: "front",
+    group: "part_macro", specRole: "zoom_in",
+    labelKey: "dx.mockRuchingLabel",
+    optAKey: "dx.mockRuchingOptA",
+    optBKey: "dx.mockRuchingOptB",
+  },
+  corset_boning_macro: {
+    sx: 0.18, sy: 0.18, sw: 0.64, sh: 0.48,
+    source: "front",
     group: "part_macro", specRole: "zoom_in",
     labelKey: "dx.mockRuchingLabel",
     optAKey: "dx.mockRuchingOptA",
@@ -101,34 +181,88 @@ const PRESET_CROPS: Partial<Record<ApprovalPresetId, CropSpec>> = {
   },
   lace_sheer_macro: {
     sx: 0.12, sy: 0.14, sw: 0.66, sh: 0.50,
+    source: "front",
     group: "part_macro", specRole: "zoom_in",
     labelKey: "dx.mockSheerLabel",
     optAKey: "dx.mockSheerOptA",
     optBKey: "dx.mockSheerOptB",
   },
-  untucked_hem_angle: {
-    sx: 0.10, sy: 0.46, sw: 0.80, sh: 0.50,
-    group: "missing_view", specRole: "different_angle",
-    labelKey: "dx.mockHemLabel",
-    optAKey: "dx.mockHemOptA",
-    optBKey: "dx.mockHemOptB",
+  front_closure_macro: {
+    sx: 0.22, sy: 0.14, sw: 0.56, sh: 0.54,
+    source: "front",
+    group: "part_macro", specRole: "zoom_in",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
   },
-  sleeve_proportion: {
-    sx: 0.02, sy: 0.14, sw: 0.52, sh: 0.72,
-    group: "composite_edit", specRole: "different_angle",
-    labelKey: "dx.mockSleeveLabel",
-    optAKey: "dx.mockSleeveOptA",
-    optBKey: "dx.mockSleeveOptB",
+  side_closure_macro: {
+    sx: 0.06, sy: 0.24, sw: 0.58, sh: 0.54,
+    source: "front",
+    group: "part_macro", specRole: "zoom_in",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  back_closure_macro: {
+    sx: 0.14, sy: 0.06, sw: 0.72, sh: 0.62,
+    source: "back",
+    group: "part_macro", specRole: "zoom_in",
+    labelKey: "dx.mockBackLabel",
+    optAKey: "dx.mockBackOptA",
+    optBKey: "dx.mockBackOptB",
+  },
+  // E: Final sign-off & 2D/3D handoff
+  final_signoff: {
+    sx: 0.06, sy: 0.02, sw: 0.88, sh: 0.96,
+    source: "front",
+    group: "final_handoff", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  style3d_target: {
+    sx: 0.02, sy: 0.02, sw: 0.96, sh: 0.96,
+    source: "flat",
+    group: "final_handoff", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  size_base_fit: {
+    sx: 0.10, sy: 0.10, sw: 0.80, sh: 0.80,
+    source: "front",
+    group: "final_handoff", specRole: "different_angle",
+    labelKey: "dx.mockDefaultLabel",
+    optAKey: "dx.mockDefaultOptA",
+    optBKey: "dx.mockDefaultOptB",
+  },
+  external_review_sheet: {
+    sx: 0.06, sy: 0.04, sw: 0.88, sh: 0.90,
+    source: "back",
+    group: "final_handoff", specRole: "different_angle",
+    labelKey: "dx.mockBackLabel",
+    optAKey: "dx.mockBackOptA",
+    optBKey: "dx.mockBackOptB",
   },
 };
 
-const DEFAULT_CROP: CropSpec = {
-  sx: 0.08, sy: 0.08, sw: 0.84, sh: 0.84,
-  group: "part_macro", specRole: "zoom_in",
-  labelKey: "dx.mockDefaultLabel",
-  optAKey: "dx.mockDefaultOptA",
-  optBKey: "dx.mockDefaultOptB",
-};
+function resolveCropSource(
+  crop: CropSpec,
+  presetId: ApprovalPresetId,
+  targetGarment: GarmentPackage,
+  sampleBackAsset?: string | null,
+): string | null {
+  if (presetId === "missing_back") {
+    return sampleBackAsset || targetGarment.backImage || targetGarment.frontImage;
+  }
+  if (crop.source === "back") {
+    return targetGarment.backImage || sampleBackAsset || targetGarment.frontImage;
+  }
+  if (crop.source === "flat") {
+    return targetGarment.technicalSvg || targetGarment.frontImage || targetGarment.backImage;
+  }
+  return targetGarment.frontImage || targetGarment.backImage;
+}
 
 function quickHash(input: string): string {
   let h = 2166136261;
@@ -165,12 +299,14 @@ async function renderCroppedMockDataUrl(
         el.onerror = reject;
         el.src = sourceUrl;
       });
+      const nw = img.naturalWidth || img.width || 720;
+      const nh = img.naturalHeight || img.height || 900;
       const shiftX = variant === "A" ? 0 : 0.035;
       const shiftY = variant === "A" ? 0 : 0.018;
-      const sx = Math.max(0, Math.min(0.6, crop.sx + shiftX)) * img.naturalWidth;
-      const sy = Math.max(0, Math.min(0.6, crop.sy + shiftY)) * img.naturalHeight;
-      const sw = Math.min(img.naturalWidth - sx, crop.sw * img.naturalWidth);
-      const sh = Math.min(img.naturalHeight - sy, crop.sh * img.naturalHeight);
+      const sx = Math.max(0, Math.min(0.6, crop.sx + shiftX)) * nw;
+      const sy = Math.max(0, Math.min(0.6, crop.sy + shiftY)) * nh;
+      const sw = Math.min(nw - sx, crop.sw * nw);
+      const sh = Math.min(nh - sy, crop.sh * nh);
       if (variant === "B") {
         ctx.filter = "contrast(1.03) brightness(1.02)";
       }
@@ -219,14 +355,9 @@ export async function generateInstantMockApprovalPlates({
   slotTitleEn?: string;
 }): Promise<ApprovalArtifact[]> {
   const started = performance.now();
-  const crop = PRESET_CROPS[presetId] ?? DEFAULT_CROP;
+  const crop = PRESET_CROPS[presetId];
 
-  const primarySrc =
-    presetId === "missing_back"
-      ? sampleBackAsset || targetGarment.backImage || targetGarment.frontImage
-      : presetId === "back_neck_hairup_zoom"
-        ? targetGarment.backImage || sampleBackAsset || targetGarment.frontImage
-        : targetGarment.frontImage || targetGarment.backImage;
+  const primarySrc = resolveCropSource(crop, presetId, targetGarment, sampleBackAsset);
 
   const caption =
     locale === "en"

@@ -63,6 +63,7 @@ import {
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
 } from "./lib/dxf";
+import { findCompanyFabric, toFabricSelection } from "./lib/fabricCatalog";
 import { getGarmentSpec } from "./lib/garmentSpec";
 import { useI18n, type MessageKey } from "./lib/i18n";
 import { enMessages } from "./lib/i18n/locales/en";
@@ -106,6 +107,7 @@ import type {
   FixedPresetKind,
   GarmentMeasurements,
   GarmentPackage,
+  GarmentSpecV2,
   GateKey,
   HandoffPackReceipt,
   OptionHintMap,
@@ -293,7 +295,7 @@ function centerCameraForNodes(
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
   const hasReadySeal = nodes.some((n) => n.kind === "ready_seal");
-  const topReserve = vw < 640 ? 104 : 116;
+  const topReserve = vw < 640 ? 132 : 148;
   const bottomReserve = vw < 768 ? 200 : hasReadySeal ? 142 : 128;
   const sideReserve = vw < 640 ? 16 : vw < 1024 ? 32 : 76;
   const availW = Math.max(240, vw - sideReserve * 2);
@@ -376,7 +378,7 @@ function focusCameraOnNode(
     nodes[nodes.length - 1];
   if (!target) return centerCameraForNodes(nodes, readingMode);
 
-  const topReserve = vw < 640 ? 72 : 84;
+  const topReserve = vw < 640 ? 132 : 148;
   const bottomReserve = vw < 768 ? 196 : 132;
   const sideReserve = vw < 640 ? 18 : vw < 1024 ? 36 : 76;
   const availW = Math.max(240, vw - sideReserve * 2);
@@ -2812,7 +2814,7 @@ export function App() {
               title={resolveThreadDisplayLabel(presetId)}
               value={presetId}
               onChange={(e) => handleSelectPreset(e.target.value)}
-              className="block min-w-0 max-w-[88px] cursor-pointer truncate rounded-full border-none bg-transparent px-1.5 py-1 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:max-w-[132px] sm:px-2 sm:py-1.5 lg:max-w-[152px] xl:max-w-[184px]"
+              className="block min-w-[92px] max-w-[116px] cursor-pointer truncate rounded-full border-none bg-transparent px-1.5 py-1 atelier-sm font-medium text-[var(--ink)] outline-none transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:min-w-[116px] sm:max-w-[144px] sm:px-2 sm:py-1.5 lg:max-w-[164px] xl:max-w-[184px]"
             >
               {allPresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
@@ -2837,10 +2839,10 @@ export function App() {
               onClick={() => dispatchChrome({ type: "TOGGLE_CATALOG" })}
               aria-label={t("header.cardsButton")}
               title={t("header.cardsButton")}
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:size-8 xl:w-auto xl:px-2.5 xl:py-1.5"
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:size-8 min-[1440px]:w-auto min-[1440px]:px-2.5 min-[1440px]:py-1.5"
             >
               <Menu className="size-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-              <span className="hidden whitespace-nowrap xl:inline">
+              <span className="hidden whitespace-nowrap min-[1440px]:inline">
                 {t("header.cardsButton")}
               </span>
             </button>
@@ -3106,7 +3108,7 @@ export function App() {
               showHints ? t("header.hintsOnAria") : t("header.hintsOffAria")
             }
             title={t("header.hintsTitle")}
-            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex xl:w-auto xl:px-2.5 xl:py-1.5"
+            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-transparent atelier-sm font-medium transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:inline-flex min-[1440px]:w-auto min-[1440px]:px-2.5 min-[1440px]:py-1.5"
             style={{
               color: showHints ? "var(--hint)" : "var(--ink-muted)",
               backgroundColor: showHints ? "var(--hint-soft)" : undefined,
@@ -3120,7 +3122,7 @@ export function App() {
               }}
               aria-hidden="true"
             />
-            <span className="hidden whitespace-nowrap xl:inline">
+            <span className="hidden whitespace-nowrap min-[1440px]:inline">
               {t("header.hintsToggle")}
             </span>
           </button>
@@ -3923,6 +3925,7 @@ export function App() {
                         persistMockImagesEnabled(true);
                         setDevDxMenuOpen(false);
                         setWorkspaceAct("clarify");
+                        const targetThreadId = threadStoreRef.current.activeThreadId;
                         const withBack: GarmentPackage = garment.backImage
                           ? garment
                           : {
@@ -3932,12 +3935,106 @@ export function App() {
                               viewsConfirmed: true,
                               backNote: t("project.backFilledNote"),
                             };
-                        if (!garment.backImage) {
-                          setGarment(withBack, withBack.id);
-                        }
+                        const baseSpec = getGarmentSpec(withBack);
+                        const modalSwatch = findCompanyFabric("modal-210");
+                        const verifiedFabric = modalSwatch
+                          ? {
+                              ...toFabricSelection(modalSwatch),
+                              physics: {
+                                ...modalSwatch.physics,
+                                warpStretchPct: 18,
+                                weftStretchPct: 24,
+                              },
+                              company: {
+                                ...modalSwatch.company,
+                                risk: [],
+                              },
+                            }
+                          : baseSpec.fabric;
+                        const completeTopology: GarmentSpecV2["topology"] = {
+                          collar: baseSpec.topology.collar ?? "bound_collar",
+                          sleeve:
+                            baseSpec.topology.sleeve ??
+                            (withBack.sleeveStyle === "sleeveless"
+                              ? "sleeveless_cutout"
+                              : "set_in"),
+                          dart: baseSpec.topology.dart ?? "no_dart",
+                          splicing:
+                            baseSpec.topology.splicing ??
+                            (withBack.surfaceSplicing === "solid_uniform"
+                              ? "single_fabric"
+                              : "spliced_panels"),
+                          edgeFinish:
+                            baseSpec.topology.edgeFinish ?? "single_fold",
+                        };
+                        const isSleeveless =
+                          withBack.sleeveStyle === "sleeveless" ||
+                          completeTopology.sleeve === "sleeveless_cutout";
+                        const basePom = baseSpec.measurements.pom;
+                        const sealedSpec: GarmentSpecV2 = {
+                          ...baseSpec,
+                          schemaVersion: 2,
+                          fabric: verifiedFabric,
+                          topology: completeTopology,
+                          measurements: {
+                            ...baseSpec.measurements,
+                            category: baseSpec.measurements.category ?? "tshirt",
+                            baseSize:
+                              baseSpec.measurements.baseSize ??
+                              withBack.sizeBase ??
+                              "M",
+                            source:
+                              baseSpec.measurements.source ??
+                              "designer_estimate",
+                            locked: true,
+                            pom: {
+                              ...basePom,
+                              chest:
+                                basePom.chest && basePom.chest >= 92
+                                  ? basePom.chest
+                                  : 94,
+                              waist:
+                                basePom.waist && basePom.waist > 0
+                                  ? basePom.waist
+                                  : 76,
+                              hip:
+                                basePom.hip && basePom.hip > 0
+                                  ? basePom.hip
+                                  : 98,
+                              shoulder:
+                                basePom.shoulder && basePom.shoulder > 0
+                                  ? basePom.shoulder
+                                  : 38,
+                              armhole:
+                                basePom.armhole && basePom.armhole > 0
+                                  ? basePom.armhole
+                                  : 21,
+                              neckCirc:
+                                basePom.neckCirc && basePom.neckCirc > 0
+                                  ? basePom.neckCirc
+                                  : 46,
+                              cuff: isSleeveless
+                                ? 0
+                                : basePom.cuff && basePom.cuff > 0
+                                  ? basePom.cuff
+                                  : 22,
+                              length:
+                                basePom.length && basePom.length > 0
+                                  ? basePom.length
+                                  : withBack.garmentLengthCm ?? 126,
+                            },
+                          },
+                        };
+                        const specReadyGarment: GarmentPackage = {
+                          ...withBack,
+                          fabric: withBack.fabric ?? "jersey",
+                          closure: withBack.closure ?? "pull_on",
+                          garmentSpec: sealedSpec,
+                        };
+                        setGarment(specReadyGarment, targetThreadId);
                         const [collarPlates, hemPlates] = await Promise.all([
                           generateInstantMockApprovalPlates({
-                            targetGarment: withBack,
+                            targetGarment: specReadyGarment,
                             presetId: "collar_shoulder_zoom",
                             sampleBackAsset: currentPreset.backAsset,
                             revisionNote: "",
@@ -3945,7 +4042,7 @@ export function App() {
                             locale,
                           }),
                           generateInstantMockApprovalPlates({
-                            targetGarment: withBack,
+                            targetGarment: specReadyGarment,
                             presetId: "untucked_hem_angle",
                             sampleBackAsset: currentPreset.backAsset,
                             revisionNote: "",
@@ -3963,7 +4060,8 @@ export function App() {
                           approvedAt,
                         }));
                         const sealedGarment: GarmentPackage = {
-                          ...withBack,
+                          ...specReadyGarment,
+                          draftHoldReason: null,
                           viewsConfirmed: true,
                           colorConfirmed: true,
                           fabricConfirmed: true,
@@ -3976,9 +4074,10 @@ export function App() {
                           approvalArtifact: approvedGallery[0] ?? null,
                           approvalGallery: approvedGallery,
                         };
-                        setGarment(sealedGarment, sealedGarment.id);
+                        setGarment(sealedGarment, targetThreadId);
+                        dispatchDetailBatch({ type: "RESET" }, targetThreadId);
                         syncCustomProject(sealedGarment);
-                        const started = dispatchEval({ type: "START" }, sealedGarment.id);
+                        const started = dispatchEval({ type: "START" }, targetThreadId);
                         if (started) {
                           dispatchEval(
                             {
@@ -4016,10 +4115,10 @@ export function App() {
                                 timestamp: approvedAt,
                               },
                             },
-                            sealedGarment.id,
+                            targetThreadId,
                           );
                         }
-                        spawnOrFocusElement("ready_seal", provider, true, sealedGarment.id);
+                        spawnOrFocusElement("ready_seal", provider, true, targetThreadId);
                         setStatusNotice({
                           key: "status.batchFinalized",
                           params: { count: approvedGallery.length },
