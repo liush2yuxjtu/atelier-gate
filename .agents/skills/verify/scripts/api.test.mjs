@@ -362,9 +362,13 @@ test("module 01 work order persists hold reason, provisional items, follow-ups, 
 });
 
 test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist receipt in bilingual handoffs", async () => {
-  const { evaluateTensileBranch, evaluateDrapeValidation } = await import(
-    "../../../../shared/clo3d-cloth-test.mjs"
-  );
+  const {
+    evaluateTensileBranch,
+    evaluateDrapeValidation,
+    evaluateL4CornerHeights,
+    resolveSameSloperType,
+    evaluateSameSloperTryOn,
+  } = await import("../../../../shared/clo3d-cloth-test.mjs");
   // F04 tensile branching
   assert.equal(evaluateTensileBranch(0).branch, "step_10mm");
   assert.equal(evaluateTensileBranch("0.005").branch, "step_10mm");
@@ -382,6 +386,59 @@ test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist rec
   assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.01, realFolds: 8, digitalFolds: 8 }).status, "fail");
   assert.equal(evaluateDrapeValidation({ cornerDiffCm: "", realFolds: 8, digitalFolds: 8 }).status, "review");
 
+  // Live 4-corner height + fold check
+  const l4Pass = evaluateL4CornerHeights({
+    digitalCornersCm: [11.1, 11.4, 10.6, 11.0],
+    realCornerCm: 11.0,
+    realFolds: 4,
+    digitalFolds: 4,
+  });
+  assert.equal(l4Pass.status, "pass");
+  assert.equal(l4Pass.maxCornerDiffCm, 0.4);
+  const l4FailHeight = evaluateL4CornerHeights({
+    digitalCornersCm: [22.4, 21.0, 20.9, 21.2],
+    realCornerCm: 11.0,
+    realFolds: 4,
+    digitalFolds: 4,
+  });
+  assert.equal(l4FailHeight.status, "fail");
+  assert.equal(l4FailHeight.heightOk, false);
+  const l4FailFold = evaluateL4CornerHeights({
+    digitalCornersCm: [11.1, 11.2, 10.9, 11.0],
+    realCornerCm: 11.0,
+    realFolds: 7,
+    digitalFolds: 8,
+  });
+  assert.equal(l4FailFold.status, "fail");
+  assert.equal(l4FailFold.foldsOk, false);
+
+  // Same-sloper try-on test: contrasting fabrics on identical knit tee sloper
+  const sloper = resolveSameSloperType("tshirt", "jersey", "knit_negative_ease");
+  assert.equal(sloper, "tshirt");
+  const modalOnTee = evaluateSameSloperTryOn({
+    sloperType: sloper,
+    fabric: {
+      elasticityTier: "high",
+      prototypeRoute: "knit_negative_ease",
+      physics: { weftStretchPct: 18, warpStretchPct: 8, gsm: 220 },
+    },
+    chestCm: 92.5,
+  });
+  const denimOnSameTee = evaluateSameSloperTryOn({
+    sloperType: sloper,
+    fabric: {
+      elasticityTier: "none",
+      prototypeRoute: "woven_darted",
+      physics: { weftStretchPct: 1, warpStretchPct: 1, gsm: 360 },
+      company: { physicsPresetId: "07_denim_heavy", drapeHint: "firm" },
+    },
+    chestCm: 92.5,
+  });
+  assert.equal(modalOnTee.status, "pass");
+  assert.equal(denimOnSameTee.status, "cant_wear");
+  assert.ok(denimOnSameTee.stressKpa > modalOnTee.stressKpa * 3);
+  assert.ok(modalOnTee.strainPct > denimOnSameTee.strainPct);
+
   const garmentWithClothTest = {
     ...CONFIRMED_GARMENT,
     garmentSpec: {
@@ -395,11 +452,27 @@ test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist rec
         clothTestReceipt: {
           forceAt1mmKgf: 0.005,
           tensileBranch: "step_10mm",
-          inspectedRigs: ["悬臂", "悬垂"],
+          inspectedRigs: ["悬臂", "悬垂", "tryon"],
           inspectedViews: ["strain", "fabric"],
           inspectedGrains: ["45°"],
           weftStretchPct: 15,
           warpStretchPct: 5,
+          l4Drape: {
+            cornerHeightsCm: [11.1, 11.05, 10.53, 10.5],
+            realCornerCm: 11.0,
+            maxCornerDiffCm: 0.5,
+            realFolds: 4,
+            digitalFolds: 4,
+            status: "pass",
+          },
+          sloperTryOn: {
+            sloperType: "tshirt",
+            strainPct: modalOnTee.strainPct,
+            stressKpa: modalOnTee.stressKpa,
+            tightPct: modalOnTee.tightPct,
+            cantWearPct: modalOnTee.cantWearPct,
+            status: modalOnTee.status,
+          },
           verifiedAt: "2026-12-28T09:50:00.000Z",
         },
       },

@@ -306,6 +306,24 @@ export interface CompanyFabricDetails {
   isHeavyShirting?: boolean;
 }
 
+export interface L4DrapeAudit {
+  cornerHeightsCm: [number, number, number, number];
+  realCornerCm: number | null;
+  maxCornerDiffCm: number | null;
+  realFolds: number | null;
+  digitalFolds: number;
+  status: "pass" | "fail" | "review";
+}
+
+export interface SloperTryOnAudit {
+  sloperType: "tshirt" | "shirt";
+  strainPct: number;
+  stressKpa: number;
+  tightPct: number;
+  cantWearPct: number;
+  status: "pass" | "tight" | "cant_wear";
+}
+
 export interface ClothTestReceipt {
   forceAt1mmKgf: number;
   tensileBranch: "step_10mm" | "step_1mm";
@@ -314,6 +332,8 @@ export interface ClothTestReceipt {
   inspectedGrains: string[];
   weftStretchPct: number;
   warpStretchPct: number;
+  l4Drape?: L4DrapeAudit;
+  sloperTryOn?: SloperTryOnAudit;
   verifiedAt: string;
 }
 

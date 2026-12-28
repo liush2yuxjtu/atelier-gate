@@ -1,16 +1,25 @@
 import { ArrowDown, Hand, Minus, Plus, RotateCcw, Sparkles, Wind } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
+  DRAPE_MAX_CORNER_DIFF_CM,
+  evaluateL4CornerHeights,
+  evaluateSameSloperTryOn,
+  resolveSameSloperType,
+} from "../../../shared/clo3d-cloth-test.mjs";
+import {
   resolveClothPhysics,
   resolveFabricOptical,
   STUDIO_DYE_SWATCHES,
   type StudioDyeId,
 } from "../../lib/fabricPhysicsPresets";
+import { getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
 import {
   createClothStageRenderer,
+  createGarmentStageRenderer,
   evaluateAtelierGateRedZoneReport,
   instantiateClothWasm,
+  loadLv3dMesh,
   mat4LookAt,
   mat4Mul,
   mat4Perspective,
@@ -18,7 +27,9 @@ import {
   publishAtelierGateAxReport,
   type ClothStageRenderer,
   type ClothWasmExports,
+  type GarmentStageRenderer,
   type LiteViewerPluginInput,
+  type MeshGeometry,
 } from "../../lib/liteViewer3d";
 import {
   attachSafariGestureZoom,
@@ -26,19 +37,38 @@ import {
   createWheelGestureSession,
   getNavInputMode,
 } from "../../lib/trackpadGestures";
-import type { FabricChoice, FabricSelection, GarmentFeel, VolumeTier } from "../../lib/types";
+import type {
+  FabricChoice,
+  FabricSelection,
+  GarmentFeel,
+  GarmentPackage,
+  SloperTryOnAudit,
+  VolumeTier,
+} from "../../lib/types";
 
 const GRID_W = 25;
 const GRID_H = 25;
 const PTR_A = 131072;
 const FIXED_DT = 1 / 60;
+const FLOOR_Y = -0.273;
+const CORNER_INDICES = [0, GRID_W - 1, GRID_H * GRID_W - 1, (GRID_H - 1) * GRID_W] as const;
+const CORNER_LABELS = ["C1", "C2", "C3", "C4"] as const;
+const TRYON_RIG_ID = 5;
 
 const RIGS = [
   { id: 0, key: "v2.preview.rig.drape" },
   { id: 1, key: "v2.preview.rig.hang" },
   { id: 4, key: "v2.preview.rig.ruching" },
   { id: 2, key: "v2.preview.rig.cantilever" },
+  { id: TRYON_RIG_ID, key: "v2.preview.rig.tryon" },
 ] as const;
+
+type TryOnAngle = "front" | "side" | "back";
+const TRYON_YAW: Record<TryOnAngle, number> = {
+  front: 0.18,
+  side: 1.38,
+  back: Math.PI - 0.16,
+};
 
 const SHADERS = [
   { id: 0, key: "v2.preview.view.fabric" },
@@ -58,7 +88,16 @@ interface TelemetrySnapshot {
   ruchingPct: number;
   warpStrain: number;
   weftStrain: number;
+  cornerHeightsCm: [number, number, number, number];
+  digitalFolds: number;
   checksum: string;
+}
+
+interface ProjectedCornerPin {
+  id: (typeof CORNER_LABELS)[number];
+  x: number;
+  y: number;
+  heightCm: number;
 }
 
 const INITIAL_TELEMETRY: TelemetrySnapshot = {
@@ -67,8 +106,119 @@ const INITIAL_TELEMETRY: TelemetrySnapshot = {
   ruchingPct: 84,
   warpStrain: 0.8,
   weftStrain: 0.5,
+  cornerHeightsCm: [12.0, 12.0, 12.0, 12.0],
+  digitalFolds: 4,
   checksum: "init",
 };
+
+function measureClothL4(pos: Float32Array): {
+  cornerHeightsCm: [number, number, number, number];
+  digitalFolds: number;
+} {
+  const cornerHeightsCm = CORNER_INDICES.map((k) =>
+    Math.round(Math.max(0, (pos[k * 3 + 1] - FLOOR_Y) * 100) * 100) / 100,
+  ) as [number, number, number, number];
+
+  // Sample constant rest-radius skirt ring (0.44) around cloth center to count top-down radial folds
+  const bins = 72;
+  const rads = new Float64Array(bins);
+  for (let b = 0; b < bins; b++) {
+    const th = (b / bins) * Math.PI * 2;
+    const u = 0.5 + 0.44 * Math.cos(th);
+    const v = 0.5 + 0.44 * Math.sin(th);
+    const gx = u * (GRID_W - 1);
+    const gy = v * (GRID_H - 1);
+    const ix = Math.min(GRID_W - 2, Math.max(0, Math.floor(gx)));
+    const iy = Math.min(GRID_H - 2, Math.max(0, Math.floor(gy)));
+    const fx = gx - ix;
+    const fy = gy - iy;
+    const k00 = iy * GRID_W + ix;
+    const k10 = k00 + 1;
+    const k01 = k00 + GRID_W;
+    const k11 = k01 + 1;
+    const x =
+      (1 - fx) * (1 - fy) * pos[k00 * 3] +
+      fx * (1 - fy) * pos[k10 * 3] +
+      (1 - fx) * fy * pos[k01 * 3] +
+      fx * fy * pos[k11 * 3];
+    const z =
+      (1 - fx) * (1 - fy) * pos[k00 * 3 + 2] +
+      fx * (1 - fy) * pos[k10 * 3 + 2] +
+      (1 - fx) * fy * pos[k01 * 3 + 2] +
+      fx * fy * pos[k11 * 3 + 2];
+    rads[b] = Math.hypot(x, z);
+  }
+  let peaks = 0;
+  for (let b = 0; b < bins; b++) {
+    const prev = rads[(b - 1 + bins) % bins];
+    const curr = rads[b];
+    const next = rads[(b + 1) % bins];
+    if (curr > prev && curr >= next) {
+      let lv = curr;
+      let rv = curr;
+      for (let d = 1; d <= 5; d++) {
+        lv = Math.min(lv, rads[(b - d + bins) % bins]);
+        rv = Math.min(rv, rads[(b + d) % bins]);
+      }
+      if (curr - Math.max(lv, rv) >= 0.0008) peaks++;
+    }
+  }
+  return { cornerHeightsCm, digitalFolds: Math.max(2, peaks) };
+}
+
+function smoothstepVal(edge0: number, edge1: number, x: number): number {
+  const u = clampVal((x - edge0) / (edge1 - edge0), 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+function morphSloperForTryOn(
+  base: MeshGeometry,
+  chestScale: number,
+  waistScale: number,
+  hipScale: number,
+  lengthDeltaM: number,
+  baseEaseNorm: number,
+  accentuateStress: boolean,
+): { pos: Float32Array; ease: Float32Array } {
+  const nv = base.pos.length / 3;
+  const pos = new Float32Array(base.pos.length);
+  const ease = new Float32Array(nv);
+  const cz = -0.022;
+  const yMin = base.boundsMin[1];
+  const yMax = base.boundsMax[1];
+  const ySpan = Math.max(0.15, yMax - yMin);
+
+  for (let i = 0; i < nv; i++) {
+    const o = i * 3;
+    const x = base.pos[o];
+    const y = base.pos[o + 1];
+    const z = base.pos[o + 2];
+    const torsoMask = 1.0 - smoothstepVal(0.18, 0.25, Math.abs(x));
+    const upperW = smoothstepVal(1.24, 1.44, y);
+    const lowerW = 1.0 - smoothstepVal(1.06, 1.26, y);
+    const midW = Math.max(0, 1.0 - upperW - lowerW);
+    const radialScale = 1.0 + ((upperW * chestScale + midW * waistScale + lowerW * hipScale) - 1.0) * torsoMask;
+    const hemMask = 1.0 - smoothstepVal(yMin, yMin + ySpan * 0.72, y);
+    const dy = -lengthDeltaM * hemMask * torsoMask;
+    const safeRadial = Math.max(1.008, radialScale);
+    const nx = base.norm[o];
+    const ny = base.norm[o + 1];
+    const nz = base.norm[o + 2];
+    const clearance = 0.0045;
+    pos[o] = x * safeRadial + nx * clearance;
+    pos[o + 1] = y + dy + ny * clearance * 0.35;
+    pos[o + 2] = cz + (z - cz) * safeRadial + nz * clearance;
+
+    // Emphasize bust/armhole stress zones cleanly when viewing stress/fit heatmap
+    const bustZone = Math.exp(-((y - 1.38) ** 2) / 0.015) * torsoMask;
+    const spread = baseEaseNorm < 0.15 ? 0.03 : 0.08;
+    const localEase = accentuateStress
+      ? clampVal(baseEaseNorm - bustZone * 0.14, 0.0, 0.96)
+      : clampVal(baseEaseNorm + (1 - bustZone) * spread, 0.0, 0.96);
+    ease[i] = localEase;
+  }
+  return { pos, ease };
+}
 
 function computeChecksum(pos: Float32Array): string {
   let sx = 0;
@@ -99,20 +249,29 @@ export function Fabric3DPreviewPlaceholder({
   fabric,
   feel,
   fabricClass,
+  garment,
+  l4Ref,
   pluginConfig,
   onTestInspect,
+  onL4Metrics,
+  onTryOnReport,
 }: {
   selected: boolean;
   volumeTier: VolumeTier;
   fabric?: FabricSelection | null;
   feel?: GarmentFeel;
   fabricClass?: FabricChoice | null;
+  garment?: GarmentPackage;
+  l4Ref?: { realCornerCm: string; realFolds: string };
   pluginConfig?: LiteViewerPluginInput;
   onTestInspect?: (event: { kind: "rig" | "view" | "grain"; value: string }) => void;
+  onL4Metrics?: (metrics: { cornerHeightsCm: [number, number, number, number]; digitalFolds: number }) => void;
+  onTryOnReport?: (report: SloperTryOnAudit) => void;
 }) {
   const { t, locale } = useI18n();
   const stageRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tryOnCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const [rig, setRig] = useState<number>(0);
   const [viewMode, setViewMode] = useState<number>(0);
@@ -123,6 +282,104 @@ export function Fabric3DPreviewPlaceholder({
   const [hand, setHand] = useState(false);
   const [ready, setReady] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(INITIAL_TELEMETRY);
+  const [cornerPins, setCornerPins] = useState<ProjectedCornerPin[]>([]);
+  const [tryOnAngle, setTryOnAngle] = useState<TryOnAngle>("front");
+  const [tryOnMeshes, setTryOnMeshes] = useState<{
+    avatar: MeshGeometry | null;
+    shirt: MeshGeometry | null;
+    tee: MeshGeometry | null;
+  }>({ avatar: null, shirt: null, tee: null });
+
+  const garmentSpec = useMemo(() => (garment ? getGarmentSpec(garment) : null), [garment]);
+  const garmentId = garment?.id ?? "default";
+  const explicitCategory = garmentSpec?.measurements.category;
+  const [lockedSloper, setLockedSloper] = useState<{ garmentId: string; sloper: "tshirt" | "shirt" }>(() => ({
+    garmentId,
+    sloper: resolveSameSloperType(
+      explicitCategory,
+      garment?.fabric ?? fabricClass,
+      garmentSpec?.fabric?.prototypeRoute ?? fabric?.prototypeRoute,
+    ),
+  }));
+
+  useEffect(() => {
+    // Lock sloper type to the garment (or explicit measurement category); swapping fabrics keeps the SAME sloper
+    if (explicitCategory === "tshirt" || explicitCategory === "shirt") {
+      setLockedSloper((prev) =>
+        prev.garmentId === garmentId && prev.sloper === explicitCategory
+          ? prev
+          : { garmentId, sloper: explicitCategory },
+      );
+      return;
+    }
+    setLockedSloper((prev) => {
+      if (prev.garmentId === garmentId) return prev;
+      return {
+        garmentId,
+        sloper: resolveSameSloperType(
+          undefined,
+          garment?.fabric ?? fabricClass,
+          garmentSpec?.fabric?.prototypeRoute ?? fabric?.prototypeRoute,
+        ),
+      };
+    });
+  }, [garmentId, explicitCategory, garment?.fabric, fabricClass, garmentSpec?.fabric?.prototypeRoute, fabric?.prototypeRoute]);
+
+  const sloperType = lockedSloper.sloper;
+  const tryOnEval = useMemo(
+    () =>
+      evaluateSameSloperTryOn({
+        sloperType,
+        fabric: fabric ?? garmentSpec?.fabric ?? null,
+        chestCm: garmentSpec?.measurements.pom.chest ?? null,
+        waistCm: garmentSpec?.measurements.pom.waist ?? null,
+        hipCm: garmentSpec?.measurements.pom.hip ?? null,
+      }),
+    [
+      sloperType,
+      fabric,
+      garmentSpec?.fabric,
+      garmentSpec?.measurements.pom.chest,
+      garmentSpec?.measurements.pom.waist,
+      garmentSpec?.measurements.pom.hip,
+    ],
+  );
+  const l4Eval = useMemo(
+    () =>
+      evaluateL4CornerHeights({
+        digitalCornersCm: telemetry.cornerHeightsCm,
+        realCornerCm: l4Ref?.realCornerCm ?? "",
+        realFolds: l4Ref?.realFolds ?? "",
+        digitalFolds: telemetry.digitalFolds,
+      }),
+    [telemetry.cornerHeightsCm, telemetry.digitalFolds, l4Ref?.realCornerCm, l4Ref?.realFolds],
+  );
+
+  useEffect(() => {
+    onL4Metrics?.({
+      cornerHeightsCm: telemetry.cornerHeightsCm,
+      digitalFolds: telemetry.digitalFolds,
+    });
+  }, [telemetry.cornerHeightsCm, telemetry.digitalFolds, onL4Metrics]);
+
+  useEffect(() => {
+    onTryOnReport?.({
+      sloperType: tryOnEval.sloperType,
+      strainPct: tryOnEval.strainPct,
+      stressKpa: tryOnEval.stressKpa,
+      tightPct: tryOnEval.tightPct,
+      cantWearPct: tryOnEval.cantWearPct,
+      status: tryOnEval.status,
+    });
+  }, [
+    tryOnEval.sloperType,
+    tryOnEval.strainPct,
+    tryOnEval.stressKpa,
+    tryOnEval.tightPct,
+    tryOnEval.cantWearPct,
+    tryOnEval.status,
+    onTryOnReport,
+  ]);
 
   const effectiveFeel: GarmentFeel = useMemo(
     () =>
@@ -272,12 +529,15 @@ export function Fabric3DPreviewPlaceholder({
         const tel = new Float32Array(mem.buffer, PTR_A + offTel, 9);
 
         const pushTelemetry = () => {
+          const l4 = measureClothL4(pos);
           const next = {
             drapeRatio: tel[4] || 0.62,
             cantileverDeg: tel[5] || 0,
             ruchingPct: tel[6] || 84,
             warpStrain: tel[0] || 0,
             weftStrain: tel[1] || 0,
+            cornerHeightsCm: l4.cornerHeightsCm,
+            digitalFolds: l4.digitalFolds,
             checksum: computeChecksum(pos),
           };
           setTelemetry(next);
@@ -370,6 +630,36 @@ export function Fabric3DPreviewPlaceholder({
             optical: s.optical,
             grainRad: GRAINS[s.grain]?.rad ?? 0,
           });
+
+          if (s.rig === 0) {
+            const nextPins: ProjectedCornerPin[] = [];
+            for (let idx = 0; idx < CORNER_INDICES.length; idx++) {
+              const k = CORNER_INDICES[idx];
+              const pr = projectPoint(mvp, pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2], cw, ch);
+              if (!pr) continue;
+              const hCm = Math.round(Math.max(0, (pos[k * 3 + 1] - FLOOR_Y) * 100) * 100) / 100;
+              nextPins.push({
+                id: CORNER_LABELS[idx],
+                x: clampVal(pr.sx, 48, Math.max(48, cw - 48)),
+                y: clampVal(pr.sy, 58, Math.max(58, ch - 84)),
+                heightCm: hCm,
+              });
+            }
+            setCornerPins((prev) => {
+              if (
+                prev.length === nextPins.length &&
+                prev.every(
+                  (p, i) =>
+                    Math.abs(p.x - nextPins[i].x) < 1.5 &&
+                    Math.abs(p.y - nextPins[i].y) < 1.5 &&
+                    Math.abs(p.heightCm - nextPins[i].heightCm) < 0.05,
+                )
+              ) {
+                return prev;
+              }
+              return nextPins;
+            });
+          }
         };
 
         const tick = (now: number) => {
@@ -398,7 +688,9 @@ export function Fabric3DPreviewPlaceholder({
             !s.gravity ||
             dragRef.current.mode !== null ||
             now < s.activeUntil;
-          if (keepRunning) {
+          if (!keepRunning) {
+            pushTelemetry();
+          } else {
             rafId = requestAnimationFrame(tick);
           }
         };
@@ -476,22 +768,233 @@ export function Fabric3DPreviewPlaceholder({
     };
   }, []);
 
+  const prevRigRef = useRef<number>(rig);
   // React to rig / physics / grain / dye / viewMode / wind / gravity updates
   useEffect(() => {
+    const wasTryOn = prevRigRef.current === TRYON_RIG_ID;
+    prevRigRef.current = rig;
+    if (rig === TRYON_RIG_ID) return;
     const sim = simRef.current;
     if (!sim) return;
     const needReinit =
-      sim.initializedRig !== rig || Math.abs(sim.initializedSize - physics.swatchSizeM) > 0.015;
+      wasTryOn ||
+      sim.initializedRig !== rig ||
+      Math.abs(sim.initializedSize - physics.swatchSizeM) > 0.015;
     if (sim.initializedRig !== rig) {
       stateRef.current.cam = defaultCameraForRig(rig);
     }
-    sim.applyPhysics(needReinit, 52);
+    sim.applyPhysics(needReinit, wasTryOn ? 96 : 52);
     if (!needReinit) {
       sim.ex.cloth_impulse_flick(PTR_A, 0.09, 0.18, 0.08);
       for (let i = 0; i < 6; i++) sim.ex.cloth_step(PTR_A, FIXED_DT);
     }
     sim.wake(3800);
   }, [rig, physics, grain]);
+
+  // Same-type sloper 3D try-on stage (reuses Mia avatar + locked shirt/tee sloper mesh)
+  const tryOnCamRef = useRef({
+    yaw: TRYON_YAW.front,
+    pitch: 0.08,
+    dist: 1.52,
+    targetY: 1.35,
+    panX: 0,
+    panY: 0,
+  });
+  const tryOnRendererRef = useRef<GarmentStageRenderer | null>(null);
+  const tryOnDragRef = useRef<{
+    pointerId: number | null;
+    mode: "orbit" | "pan" | null;
+    lastX: number;
+    lastY: number;
+  }>({ pointerId: null, mode: null, lastX: 0, lastY: 0 });
+
+  useEffect(() => {
+    if (rig !== TRYON_RIG_ID) return;
+    if (tryOnMeshes.avatar && tryOnMeshes.shirt && tryOnMeshes.tee) return;
+    let alive = true;
+    Promise.all([
+      loadLv3dMesh("mia_avatar_lite.bin"),
+      loadLv3dMesh("garment_shirt_lite.bin"),
+      loadLv3dMesh("garment_tee_lite.bin"),
+    ])
+      .then(([avatar, shirt, tee]) => {
+        if (alive) setTryOnMeshes({ avatar, shirt, tee });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [rig, tryOnMeshes.avatar, tryOnMeshes.shirt, tryOnMeshes.tee]);
+
+  const activeTryOnMesh = sloperType === "tshirt" ? tryOnMeshes.tee : tryOnMeshes.shirt;
+  const morphedTryOn = useMemo(() => {
+    if (!activeTryOnMesh) return null;
+    const pom = garmentSpec?.measurements.pom;
+    const isTee = sloperType === "tshirt";
+    const chestCm = pom?.chest ?? (isTee ? 92.5 : 100);
+    const waistCm = pom?.waist ?? (isTee ? 74.5 : 86);
+    const hipCm = pom?.hip ?? (isTee ? 98.5 : 103);
+    const lengthCm = pom?.length ?? (isTee ? 58 : 63);
+    const volBoost =
+      volumeTier === "full_flare" ? 0.07 : volumeTier === "balloon" ? 0.04 : volumeTier === "soft_a" ? 0.02 : 0;
+    const chestScale = clampVal(1.0 + (chestCm - 98) / 140, 0.88, 1.30);
+    const waistScale = clampVal(1.0 + (waistCm - 86) / 135 + volBoost * 0.5, 0.88, 1.32);
+    const hipScale = clampVal(1.0 + (hipCm - 102) / 145 + volBoost, 0.90, 1.38);
+    const lengthDeltaM = clampVal((lengthCm - (isTee ? 58 : 62)) * 0.0085, -0.09, 0.14);
+    return morphSloperForTryOn(
+      activeTryOnMesh,
+      chestScale,
+      waistScale,
+      hipScale,
+      lengthDeltaM,
+      tryOnEval.heatmapEaseNorm,
+      viewMode === 2,
+    );
+  }, [activeTryOnMesh, garmentSpec?.measurements.pom, sloperType, volumeTier, tryOnEval.heatmapEaseNorm, viewMode]);
+
+  const renderTryOnRef = useRef<() => void>(() => {});
+  renderTryOnRef.current = () => {
+    const canvas = tryOnCanvasRef.current;
+    const renderer = tryOnRendererRef.current;
+    if (!canvas || !renderer) return;
+    const rootTheme = document.documentElement.dataset.theme;
+    const isDark =
+      rootTheme === "dark" ||
+      (!rootTheme && typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+    const cw = Math.max(1, canvas.clientWidth);
+    const ch = Math.max(1, canvas.clientHeight);
+    const proj = mat4Perspective(0.62, cw / ch, 0.05, 16.0);
+    const { yaw, pitch, dist, targetY, panX, panY } = tryOnCamRef.current;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const baseTargetX = cw >= 740 ? 0.08 : 0.0;
+    const lookX = baseTargetX + panX;
+    const lookY = targetY + panY;
+    const eye: [number, number, number] = [
+      lookX + dist * cp * Math.sin(yaw),
+      lookY + dist * sp,
+      dist * cp * Math.cos(yaw),
+    ];
+    const mvp = mat4Mul(proj, mat4LookAt(eye, [lookX, lookY, -0.02], [0, 1, 0]));
+    renderer.render({
+      mvp,
+      camPos: eye,
+      dark: Boolean(isDark),
+      avatar: tryOnMeshes.avatar,
+      garmentPos: morphedTryOn?.pos ?? null,
+      garmentNorm: activeTryOnMesh?.norm ?? null,
+      garmentIdx: activeTryOnMesh?.idx ?? null,
+      garmentEase: morphedTryOn?.ease ?? null,
+      showGarment: true,
+      fitMapMode: viewMode !== 0,
+      optical,
+      pomRibbon: null,
+    });
+  };
+
+  useEffect(() => {
+    if (rig !== TRYON_RIG_ID) return;
+    const canvas = tryOnCanvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
+    const renderer = createGarmentStageRenderer(canvas, pluginConfig);
+    tryOnRendererRef.current = renderer;
+    renderTryOnRef.current();
+    const resizeObs =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => renderTryOnRef.current()) : null;
+    resizeObs?.observe(stage);
+    return () => {
+      resizeObs?.disconnect();
+      renderer.dispose();
+      tryOnRendererRef.current = null;
+    };
+  }, [rig, pluginConfig]);
+
+  useEffect(() => {
+    if (rig === TRYON_RIG_ID) {
+      renderTryOnRef.current();
+    }
+  }, [rig, tryOnMeshes, morphedTryOn, activeTryOnMesh, viewMode, optical, tryOnAngle]);
+
+  useEffect(() => {
+    if (rig !== TRYON_RIG_ID) return;
+    const canvas = tryOnCanvasRef.current;
+    if (!canvas) return;
+    const onTryOnWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const intent = classifyWheelIntent(event, getNavInputMode(), wheelSessionRef.current);
+      if (intent.kind === "absorb") return;
+      if (intent.kind === "zoom") {
+        tryOnCamRef.current.dist = clampVal(tryOnCamRef.current.dist / intent.factor, 0.82, 2.45);
+      } else {
+        const panScale = tryOnCamRef.current.dist * 0.00095;
+        tryOnCamRef.current.panX = clampVal(tryOnCamRef.current.panX + intent.dx * panScale, -0.34, 0.34);
+        tryOnCamRef.current.panY = clampVal(tryOnCamRef.current.panY - intent.dy * panScale, -0.34, 0.34);
+      }
+      renderTryOnRef.current();
+    };
+    canvas.addEventListener("wheel", onTryOnWheel, { passive: false });
+    const detachSafari = attachSafariGestureZoom(canvas, wheelSessionRef.current, (ratio) => {
+      tryOnCamRef.current.dist = clampVal(tryOnCamRef.current.dist / ratio, 0.82, 2.45);
+      renderTryOnRef.current();
+    });
+    return () => {
+      canvas.removeEventListener("wheel", onTryOnWheel);
+      detachSafari();
+    };
+  }, [rig]);
+
+  function onTryOnPointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2 && event.pointerType !== "touch") return;
+    event.stopPropagation();
+    const isPan = event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey);
+    tryOnDragRef.current = {
+      pointerId: event.pointerId,
+      mode: isPan ? "pan" : "orbit",
+      lastX: event.clientX,
+      lastY: event.clientY,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture error
+    }
+  }
+
+  function onTryOnPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    if (tryOnDragRef.current.pointerId !== event.pointerId || !tryOnDragRef.current.mode) return;
+    event.stopPropagation();
+    const dx = event.clientX - tryOnDragRef.current.lastX;
+    const dy = event.clientY - tryOnDragRef.current.lastY;
+    tryOnDragRef.current.lastX = event.clientX;
+    tryOnDragRef.current.lastY = event.clientY;
+    if (tryOnDragRef.current.mode === "pan") {
+      const panScale = tryOnCamRef.current.dist * 0.0012;
+      tryOnCamRef.current.panX = clampVal(tryOnCamRef.current.panX - dx * panScale, -0.34, 0.34);
+      tryOnCamRef.current.panY = clampVal(tryOnCamRef.current.panY + dy * panScale, -0.34, 0.34);
+    } else {
+      tryOnCamRef.current.yaw -= dx * 0.009;
+      tryOnCamRef.current.pitch = clampVal(tryOnCamRef.current.pitch + dy * 0.007, -0.35, 0.85);
+    }
+    renderTryOnRef.current();
+  }
+
+  function onTryOnPointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    if (tryOnDragRef.current.pointerId === event.pointerId) {
+      tryOnDragRef.current.pointerId = null;
+      tryOnDragRef.current.mode = null;
+    }
+  }
+
+  function selectTryOnAngle(angle: TryOnAngle) {
+    setTryOnAngle(angle);
+    tryOnCamRef.current.yaw = TRYON_YAW[angle];
+    tryOnCamRef.current.pitch = 0.08;
+    tryOnCamRef.current.panX = 0;
+    tryOnCamRef.current.panY = 0;
+    renderTryOnRef.current();
+  }
 
   useEffect(() => {
     const sim = simRef.current;
@@ -756,22 +1259,51 @@ export function Fabric3DPreviewPlaceholder({
   }
 
   function zoomStage(multiplier: number) {
+    if (rig === TRYON_RIG_ID) {
+      tryOnCamRef.current.dist = clampVal(tryOnCamRef.current.dist * multiplier, 0.82, 2.45);
+      renderTryOnRef.current();
+      return;
+    }
     stateRef.current.cam.dist = clampVal(stateRef.current.cam.dist * multiplier, 0.44, 1.65);
     simRef.current?.wake(1200);
   }
 
   function resetCameraView() {
+    if (rig === TRYON_RIG_ID) {
+      selectTryOnAngle("front");
+      tryOnCamRef.current.dist = 1.52;
+      renderTryOnRef.current();
+      return;
+    }
     stateRef.current.cam = defaultCameraForRig(stateRef.current.rig);
     simRef.current?.wake(1200);
   }
 
   const activeName = fabric ? fabric.name[locale] : t("v2.preview.defaultFabric");
   const primaryMetric =
-    rig === 2
-      ? { label: t("v2.preview.metric.cantilever"), value: `${telemetry.cantileverDeg.toFixed(0)}°` }
-      : rig === 4
-        ? { label: t("v2.preview.metric.ruching"), value: `${telemetry.ruchingPct.toFixed(0)}%` }
-        : { label: t("v2.preview.metric.drape"), value: telemetry.drapeRatio.toFixed(2) };
+    rig === TRYON_RIG_ID
+      ? { label: t("fit3d.bulbPressure"), value: `${tryOnEval.stressKpa} kPa` }
+      : rig === 2
+        ? { label: t("v2.preview.metric.cantilever"), value: `${telemetry.cantileverDeg.toFixed(0)}°` }
+        : rig === 4
+          ? { label: t("v2.preview.metric.ruching"), value: `${telemetry.ruchingPct.toFixed(0)}%` }
+          : { label: t("v2.preview.metric.drape"), value: telemetry.drapeRatio.toFixed(2) };
+  const realCornerNum =
+    l4Ref?.realCornerCm && Number.isFinite(Number(l4Ref.realCornerCm)) ? Number(l4Ref.realCornerCm) : null;
+  const realFoldsNum =
+    l4Ref?.realFolds && Number.isFinite(Number(l4Ref.realFolds)) ? Number(l4Ref.realFolds) : null;
+  const l4VerdictLabel =
+    l4Eval.status === "pass"
+      ? t("fabric.l4VerdictPass")
+      : l4Eval.status === "fail"
+        ? t("fabric.l4VerdictFail")
+        : t("fabric.l4VerdictReview");
+  const tryOnVerdictLabel =
+    tryOnEval.status === "pass"
+      ? t("fabric.tryonPass")
+      : tryOnEval.status === "tight"
+        ? t("fabric.tryonTight")
+        : t("fabric.tryonCantWear");
 
   return (
     <section
@@ -780,9 +1312,11 @@ export function Fabric3DPreviewPlaceholder({
       className="fabric-preview-stage lv-stage"
       data-selected={selected ? "true" : "false"}
       data-ready={ready ? "true" : "false"}
+      data-tryon-active={rig === TRYON_RIG_ID ? "true" : "false"}
     >
       <canvas
         ref={canvasRef}
+        hidden={rig === TRYON_RIG_ID}
         className="fabric-preview-figure lv-canvas"
         aria-label={t("v2.preview.canvasAria")}
         data-tug={hand}
@@ -800,6 +1334,104 @@ export function Fabric3DPreviewPlaceholder({
         onLostPointerCapture={onPointerUp}
       />
 
+      {rig === TRYON_RIG_ID ? (
+        <canvas
+          ref={tryOnCanvasRef}
+          className="fabric-preview-figure lv-canvas"
+          aria-label={t("v2.preview.rig.tryon")}
+          data-rig={TRYON_RIG_ID}
+          data-view={viewMode}
+          data-sloper-type={sloperType}
+          data-tryon-status={tryOnEval.status}
+          onContextMenu={(e) => e.preventDefault()}
+          onDoubleClick={resetCameraView}
+          onPointerDown={onTryOnPointerDown}
+          onPointerMove={onTryOnPointerMove}
+          onPointerUp={onTryOnPointerUp}
+          onPointerCancel={onTryOnPointerUp}
+          onLostPointerCapture={onTryOnPointerUp}
+        />
+      ) : null}
+
+      {/* Projected 3D Corner Height Pins (C1..C4) directly on the 50x50cm Drape Cloth */}
+      {rig === 0 && ready
+        ? cornerPins.map((pin) => {
+            const diff =
+              realCornerNum !== null ? Math.round(Math.abs(pin.heightCm - realCornerNum) * 100) / 100 : null;
+            const pinStatus =
+              diff === null ? undefined : diff <= DRAPE_MAX_CORNER_DIFF_CM + 1e-9 ? "pass" : "fail";
+            return (
+              <div
+                key={pin.id}
+                data-l4-corner={pin.id}
+                data-corner-cm={pin.heightCm.toFixed(2)}
+                data-status={pinStatus}
+                className="lv-corner-pin"
+                style={{ left: `${pin.x}px`, top: `${pin.y}px` }}
+              >
+                <span>{pin.id}</span>
+                <strong>{pin.heightCm.toFixed(1)} cm</strong>
+                {diff !== null ? <span>Δ{diff.toFixed(2)}</span> : null}
+              </div>
+            );
+          })
+        : null}
+
+      {/* Live L4 Official Redline HUD on Cloth Drape Stage */}
+      {rig === 0 && ready ? (
+        <div
+          data-l4-hud="true"
+          data-l4-status={l4Eval.status}
+          data-l4-folds={telemetry.digitalFolds}
+          className="lv-l4-hud"
+          aria-live="polite"
+        >
+          <span>
+            {l4Eval.maxCornerDiffCm !== null && realFoldsNum !== null
+              ? t("fabric.l4HudCompare", {
+                  diff: l4Eval.maxCornerDiffCm.toFixed(2),
+                  digital: telemetry.digitalFolds,
+                  real: realFoldsNum,
+                  rule: realFoldsNum < 8 ? t("fabric.l4RuleExact") : t("fabric.l4RulePlusMinusOne"),
+                })
+              : t("fabric.l4HudSpread", {
+                  spread: (l4Eval.spreadCm ?? 0).toFixed(2),
+                  folds: telemetry.digitalFolds,
+                })}
+          </span>
+          <span className="lv-l4-badge" data-status={l4Eval.status}>
+            {l4VerdictLabel}
+          </span>
+        </div>
+      ) : null}
+
+      {/* Live Same-Type Sloper Try-On Readout HUD */}
+      {rig === TRYON_RIG_ID ? (
+        <div
+          data-tryon-hud="true"
+          data-sloper-type={sloperType}
+          data-tryon-status={tryOnEval.status}
+          className="lv-l4-hud"
+          aria-live="polite"
+        >
+          <strong>
+            {sloperType === "tshirt" ? t("fabric.tryonSloperTee") : t("fabric.tryonSloperShirt")}
+          </strong>
+          <span>·</span>
+          <span>
+            {t("fabric.tryonMetrics", {
+              strain: tryOnEval.strainPct.toFixed(1),
+              stress: tryOnEval.stressKpa.toFixed(1),
+              tight: tryOnEval.tightPct.toFixed(1),
+              cantWear: tryOnEval.cantWearPct.toFixed(1),
+            })}
+          </span>
+          <span className="lv-l4-badge" data-status={tryOnEval.status}>
+            {tryOnVerdictLabel}
+          </span>
+        </div>
+      ) : null}
+
       {/* Top-Left Lite Viewer Floating Pill Bar: Rig · Shader View · Grain */}
       <div className="lv-hud-top" onPointerDown={(e) => e.stopPropagation()}>
         <div className="lv-pill-group" role="group" aria-label={t("v2.preview.rigLabel")}>
@@ -810,7 +1442,10 @@ export function Fabric3DPreviewPlaceholder({
               aria-pressed={rig === item.id}
               onClick={() => {
                 setRig(item.id);
-                onTestInspect?.({ kind: "rig", value: t(item.key) });
+                onTestInspect?.({
+                  kind: "rig",
+                  value: item.id === TRYON_RIG_ID ? "tryon" : t(item.key),
+                });
               }}
             >
               {t(item.key)}
@@ -833,21 +1468,23 @@ export function Fabric3DPreviewPlaceholder({
             </button>
           ))}
         </div>
-        <div className="lv-pill-group lv-pill-compact" role="group" aria-label={t("v2.preview.grainLabel")}>
-          {GRAINS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={grain === item.id}
-              onClick={() => {
-                setGrain(item.id);
-                onTestInspect?.({ kind: "grain", value: item.label });
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        {rig !== TRYON_RIG_ID ? (
+          <div className="lv-pill-group lv-pill-compact" role="group" aria-label={t("v2.preview.grainLabel")}>
+            {GRAINS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={grain === item.id}
+                onClick={() => {
+                  setGrain(item.id);
+                  onTestInspect?.({ kind: "grain", value: item.label });
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* Top-Right Quiet Material Telemetry Strip */}
@@ -869,28 +1506,55 @@ export function Fabric3DPreviewPlaceholder({
       {/* Bottom Floating Lite Viewer Control Capsule */}
       <div className="fabric-preview-caption" onPointerDown={(e) => e.stopPropagation()}>
         <div role="group" aria-label={t("v2.preview.controls")} className="fabric-preview-capsule">
-          <button type="button" aria-pressed={wind} onClick={() => setWind((v) => !v)}>
-            <Wind aria-hidden="true" />{t("v2.preview.wind")}
-          </button>
-          <button type="button" aria-pressed={gravity} onClick={() => setGravity((v) => !v)}>
-            <ArrowDown aria-hidden="true" />{t("v2.preview.gravity")}
-          </button>
-          <button type="button" aria-pressed={hand} onClick={() => setHand((v) => !v)}>
-            <Hand aria-hidden="true" />{t("v2.preview.tug")}
-          </button>
-          <span className="lv-cap-divider" aria-hidden="true" />
-          <button type="button" onClick={() => simRef.current?.flick()} title={t("v2.preview.flick")}>
-            <Sparkles aria-hidden="true" />{t("v2.preview.flick")}
-          </button>
-          <button type="button" onClick={() => zoomStage(1.16)} title={t("v2.preview.zoomOut")} aria-label={t("v2.preview.zoomOut")}>
-            <Minus aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => zoomStage(0.86)} title={t("v2.preview.zoomIn")} aria-label={t("v2.preview.zoomIn")}>
-            <Plus aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => simRef.current?.reset()} title={t("v2.preview.reset")} aria-label={t("v2.preview.reset")}>
-            <RotateCcw aria-hidden="true" />
-          </button>
+          {rig === TRYON_RIG_ID ? (
+            <>
+              {(["front", "side", "back"] as const).map((angle) => (
+                <button
+                  key={angle}
+                  type="button"
+                  aria-pressed={tryOnAngle === angle}
+                  onClick={() => selectTryOnAngle(angle)}
+                >
+                  {t(`v2.pom.angle.${angle}`)}
+                </button>
+              ))}
+              <span className="lv-cap-divider" aria-hidden="true" />
+              <button type="button" onClick={() => zoomStage(1.16)} title={t("v2.preview.zoomOut")} aria-label={t("v2.preview.zoomOut")}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => zoomStage(0.86)} title={t("v2.preview.zoomIn")} aria-label={t("v2.preview.zoomIn")}>
+                <Plus aria-hidden="true" />
+              </button>
+              <button type="button" onClick={resetCameraView} title={t("v2.preview.reset")} aria-label={t("v2.preview.reset")}>
+                <RotateCcw aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" aria-pressed={wind} onClick={() => setWind((v) => !v)}>
+                <Wind aria-hidden="true" />{t("v2.preview.wind")}
+              </button>
+              <button type="button" aria-pressed={gravity} onClick={() => setGravity((v) => !v)}>
+                <ArrowDown aria-hidden="true" />{t("v2.preview.gravity")}
+              </button>
+              <button type="button" aria-pressed={hand} onClick={() => setHand((v) => !v)}>
+                <Hand aria-hidden="true" />{t("v2.preview.tug")}
+              </button>
+              <span className="lv-cap-divider" aria-hidden="true" />
+              <button type="button" onClick={() => simRef.current?.flick()} title={t("v2.preview.flick")}>
+                <Sparkles aria-hidden="true" />{t("v2.preview.flick")}
+              </button>
+              <button type="button" onClick={() => zoomStage(1.16)} title={t("v2.preview.zoomOut")} aria-label={t("v2.preview.zoomOut")}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => zoomStage(0.86)} title={t("v2.preview.zoomIn")} aria-label={t("v2.preview.zoomIn")}>
+                <Plus aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => simRef.current?.reset()} title={t("v2.preview.reset")} aria-label={t("v2.preview.reset")}>
+                <RotateCcw aria-hidden="true" />
+              </button>
+            </>
+          )}
           <span className="lv-cap-divider lv-dye-wrap" aria-hidden="true" />
           <div className="lv-dye-dots lv-dye-wrap" role="group" aria-label={t("v2.preview.dyeLabel")}>
             {STUDIO_DYE_SWATCHES.map((sw) => (

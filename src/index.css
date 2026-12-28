@@ -1208,6 +1208,86 @@ body {
   flex: none;
 }
 
+.lv-corner-pin {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 3px 10px rgba(17, 18, 20, 0.12);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.lv-corner-pin[data-status="pass"] {
+  border-color: var(--pass);
+  color: var(--pass);
+}
+
+.lv-corner-pin[data-status="fail"] {
+  border-color: var(--danger, #dc2626);
+  color: var(--danger, #dc2626);
+}
+
+.lv-l4-hud {
+  position: absolute;
+  left: 10px;
+  bottom: 50px;
+  z-index: 4;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 14px rgba(17, 18, 20, 0.08);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.lv-l4-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.lv-l4-badge[data-status="pass"] {
+  background: var(--pass-soft);
+  color: var(--pass);
+}
+
+.lv-l4-badge[data-status="fail"],
+.lv-l4-badge[data-status="cant_wear"] {
+  background: color-mix(in srgb, var(--danger, #dc2626) 15%, transparent);
+  color: var(--danger, #dc2626);
+}
+
+.lv-l4-badge[data-status="review"],
+.lv-l4-badge[data-status="tight"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 .pattern-stage-actions {
   position: absolute;
   inset: auto 8px 8px;

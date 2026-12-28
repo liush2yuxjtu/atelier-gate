@@ -11,6 +11,7 @@ import {
 } from "../../../shared/garment-spec.mjs";
 import {
   defaultForceForFabric,
+  evaluateL4CornerHeights,
   evaluateTensileBranch,
 } from "../../../shared/clo3d-cloth-test.mjs";
 import { toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
@@ -18,7 +19,7 @@ import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
 import { isOutsideHintThreshold, resolveOptionHintVisual } from "../../lib/optionHints";
 import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
-import type { GarmentPackage, NodeHintProps, TopologyField } from "../../lib/types";
+import type { GarmentPackage, NodeHintProps, SloperTryOnAudit, TopologyField } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
 import { StockFabricPicker } from "./StockFabricPicker";
@@ -92,6 +93,21 @@ export function FabricSpecEditor({
   const [weftInput, setWeftInput] = useState("15");
   const [warpInput, setWarpInput] = useState("5");
   const [forceInput, setForceInput] = useState(() => defaultForceForFabric(fabric));
+  const [realCornerInput, setRealCornerInput] = useState(() =>
+    fabric?.clothTestReceipt?.l4Drape?.realCornerCm != null
+      ? String(fabric.clothTestReceipt.l4Drape.realCornerCm)
+      : "",
+  );
+  const [realFoldsInput, setRealFoldsInput] = useState(() =>
+    fabric?.clothTestReceipt?.l4Drape?.realFolds != null
+      ? String(fabric.clothTestReceipt.l4Drape.realFolds)
+      : "",
+  );
+  const [liveL4, setLiveL4] = useState<{
+    cornerHeightsCm: [number, number, number, number];
+    digitalFolds: number;
+  }>({ cornerHeightsCm: [12, 12, 12, 12], digitalFolds: 4 });
+  const [liveTryOn, setLiveTryOn] = useState<SloperTryOnAudit | null>(null);
   const [retestOpen, setRetestOpen] = useState(false);
   const [inspectedRigs, setInspectedRigs] = useState<string[]>([]);
   const [inspectedViews, setInspectedViews] = useState<string[]>([]);
@@ -110,6 +126,12 @@ export function FabricSpecEditor({
   }, [fabric?.skuId]);
 
   const branchEval = evaluateTensileBranch(forceInput);
+  const l4Eval = evaluateL4CornerHeights({
+    digitalCornersCm: liveL4.cornerHeightsCm,
+    realCornerCm: realCornerInput,
+    realFolds: realFoldsInput,
+    digitalFolds: liveL4.digitalFolds,
+  });
   const hasValidStretchNums =
     weftInput.trim() !== "" &&
     warpInput.trim() !== "" &&
@@ -208,7 +230,11 @@ export function FabricSpecEditor({
         fabric={fabric}
         feel={feel}
         fabricClass={garment.fabric}
+        garment={garment}
+        l4Ref={{ realCornerCm: realCornerInput, realFolds: realFoldsInput }}
         onTestInspect={handleTestInspect}
+        onL4Metrics={setLiveL4}
+        onTryOnReport={setLiveTryOn}
       />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
@@ -278,6 +304,18 @@ export function FabricSpecEditor({
                         {inspectedViews.includes("strain") ? "✓ " : ""}
                         {t("fabric.stretchCheckStrain")}
                       </span>
+                      <span
+                        data-check-done={inspectedRigs.includes("tryon") ? "true" : "false"}
+                        className="rounded-full border px-2 py-0.5 font-semibold"
+                        style={{
+                          borderColor: inspectedRigs.includes("tryon") ? "var(--pass)" : "var(--border)",
+                          backgroundColor: inspectedRigs.includes("tryon") ? "var(--pass-soft)" : "var(--surface)",
+                          color: inspectedRigs.includes("tryon") ? "var(--pass)" : "var(--ink-muted)",
+                        }}
+                      >
+                        {inspectedRigs.includes("tryon") ? "✓ " : ""}
+                        {t("fabric.stretchCheckTryOn")}
+                      </span>
                     </div>
                   </div>
                   <div className="text-[var(--ink)]">
@@ -333,6 +371,34 @@ export function FabricSpecEditor({
                         className="w-16 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
                       />
                     </label>
+                    <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
+                      <span>{t("fabric.l4RealCorner")}</span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        max={60}
+                        placeholder={liveL4.cornerHeightsCm[0].toFixed(1)}
+                        data-l4-real-corner="true"
+                        value={realCornerInput}
+                        onChange={(e) => setRealCornerInput(e.target.value)}
+                        className="w-[68px] rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
+                      <span>{t("fabric.l4RealFolds")}</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min={1}
+                        max={24}
+                        placeholder={String(liveL4.digitalFolds)}
+                        data-l4-real-folds="true"
+                        value={realFoldsInput}
+                        onChange={(e) => setRealFoldsInput(e.target.value)}
+                        className="w-14 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
+                      />
+                    </label>
                     <button
                       type="button"
                       disabled={!canApplyClothTest}
@@ -346,6 +412,14 @@ export function FabricSpecEditor({
                           branchEval.branch === "step_10mm"
                             ? t("fabric.stretchBranch10mm")
                             : t("fabric.stretchBranch1mm");
+                        const parsedCorner =
+                          realCornerInput.trim() !== "" && Number.isFinite(Number(realCornerInput))
+                            ? Number(realCornerInput)
+                            : null;
+                        const parsedFolds =
+                          realFoldsInput.trim() !== "" && Number.isFinite(Number(realFoldsInput))
+                            ? Number(realFoldsInput)
+                            : null;
                         const updatedFabric = {
                           ...fabric,
                           physics: {
@@ -364,6 +438,21 @@ export function FabricSpecEditor({
                             inspectedGrains: [...inspectedGrains],
                             weftStretchPct: weft,
                             warpStretchPct: warp,
+                            l4Drape:
+                              parsedCorner !== null || parsedFolds !== null
+                                ? {
+                                    cornerHeightsCm: liveL4.cornerHeightsCm,
+                                    realCornerCm: parsedCorner,
+                                    maxCornerDiffCm: l4Eval.maxCornerDiffCm,
+                                    realFolds: parsedFolds,
+                                    digitalFolds: liveL4.digitalFolds,
+                                    status: l4Eval.status as "pass" | "fail" | "review",
+                                  }
+                                : undefined,
+                            sloperTryOn:
+                              inspectedRigs.includes("tryon") && liveTryOn
+                                ? liveTryOn
+                                : undefined,
                             verifiedAt: new Date().toISOString(),
                           },
                         };
