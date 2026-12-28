@@ -1,194 +1,77 @@
-import { Check, PauseCircle, PlayCircle, RefreshCw, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { Check, Minus, PauseCircle, PlayCircle, Plus, Sparkles, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n, type MessageKey } from "../../lib/i18n";
-import type { FixedPresetKind, GarmentPackage, QualityTier } from "../../lib/types";
+import { evaluateAtelierGateRedZoneReport } from "../../lib/liteViewer3d";
+import type { FixedPresetKind, GarmentPackage, PomKey, QualityTier } from "../../lib/types";
+import { GarmentMeasureDrawing } from "../elements/GarmentMeasureDrawing";
 
 export type WorkspaceAct = "clarify" | "fit3d" | "craft";
 
 type FitRouteTarget = "pattern" | "sew" | "fabric" | "pass";
 
-interface CraftZoneDef {
-  id: string;
-  labelKey: MessageKey;
-  x: number;
-  y: number;
-  lx: number;
-  ly: number;
-  checkKey: MessageKey;
-  ops: Record<QualityTier, { descKey: MessageKey; price: number; smv: number }>;
-}
+const BASE_BUST_CM = 93.35;
+const BASE_WAIST_CM = 73.66;
+const BASE_HIP_CM = 100.33;
 
-const CRAFT_ZONES: CraftZoneDef[] = [
-  {
-    id: "collar",
-    labelKey: "craft.zoneCollar",
-    x: 160, y: 46, lx: 12, ly: 4,
-    checkKey: "craft.checkFuse",
-    ops: {
-      premium: { descKey: "craft.opCollar1", price: 4.8, smv: 145 },
-      standard: { descKey: "craft.opCollar2", price: 3.4, smv: 102 },
-      basic: { descKey: "craft.opCollar3", price: 2.5, smv: 75 },
-    },
-  },
-  {
-    id: "shoulder",
-    labelKey: "craft.zoneShoulder",
-    x: 102, y: 54, lx: -40, ly: 4,
-    checkKey: "craft.checkInside",
-    ops: {
-      premium: { descKey: "craft.opShoulder1", price: 2.4, smv: 72 },
-      standard: { descKey: "craft.opShoulder2", price: 1.5, smv: 46 },
-      basic: { descKey: "craft.opShoulder3", price: 0.9, smv: 28 },
-    },
-  },
-  {
-    id: "armhole",
-    labelKey: "craft.zoneArmhole",
-    x: 92, y: 98, lx: 11, ly: 4,
-    checkKey: "craft.checkFront",
-    ops: {
-      premium: { descKey: "craft.opArmhole1", price: 3.6, smv: 108 },
-      standard: { descKey: "craft.opArmhole2", price: 2.3, smv: 70 },
-      basic: { descKey: "craft.opArmhole3", price: 1.6, smv: 48 },
-    },
-  },
-  {
-    id: "placket",
-    labelKey: "craft.zonePlacket",
-    x: 160, y: 136, lx: 11, ly: 4,
-    checkKey: "craft.checkFuse",
-    ops: {
-      premium: { descKey: "craft.opPlacket1", price: 4.2, smv: 126 },
-      standard: { descKey: "craft.opPlacket2", price: 3.0, smv: 90 },
-      basic: { descKey: "craft.opPlacket3", price: 2.2, smv: 66 },
-    },
-  },
-  {
-    id: "dart",
-    labelKey: "craft.zoneDart",
-    x: 206, y: 164, lx: 10, ly: 4,
-    checkKey: "craft.checkInside",
-    ops: {
-      premium: { descKey: "craft.opDart1", price: 1.6, smv: 48 },
-      standard: { descKey: "craft.opDart2", price: 1.0, smv: 30 },
-      basic: { descKey: "craft.opDart3", price: 0.8, smv: 24 },
-    },
-  },
-  {
-    id: "cuff",
-    labelKey: "craft.zoneCuff",
-    x: 274, y: 194, lx: -10, ly: 20,
-    checkKey: "craft.checkFuse",
-    ops: {
-      premium: { descKey: "craft.opCuff1", price: 3.8, smv: 114 },
-      standard: { descKey: "craft.opCuff2", price: 2.6, smv: 78 },
-      basic: { descKey: "craft.opCuff3", price: 1.2, smv: 36 },
-    },
-  },
-  {
-    id: "side",
-    labelKey: "craft.zoneSide",
-    x: 86, y: 232, lx: -46, ly: 4,
-    checkKey: "craft.checkInside",
-    ops: {
-      premium: { descKey: "craft.opSide1", price: 2.8, smv: 84 },
-      standard: { descKey: "craft.opSide2", price: 1.7, smv: 52 },
-      basic: { descKey: "craft.opSide3", price: 1.2, smv: 36 },
-    },
-  },
-  {
-    id: "cb",
-    labelKey: "craft.zoneCb",
-    x: 232, y: 232, lx: 11, ly: 4,
-    checkKey: "craft.checkFront",
-    ops: {
-      premium: { descKey: "craft.opCb1", price: 3.5, smv: 105 },
-      standard: { descKey: "craft.opCb2", price: 2.2, smv: 66 },
-      basic: { descKey: "craft.opCb3", price: 1.1, smv: 33 },
-    },
-  },
-  {
-    id: "hem",
-    labelKey: "craft.zoneHem",
-    x: 160, y: 330, lx: 11, ly: 4,
-    checkKey: "craft.checkFront",
-    ops: {
-      premium: { descKey: "craft.opHem1", price: 1.8, smv: 54 },
-      standard: { descKey: "craft.opHem2", price: 1.1, smv: 33 },
-      basic: { descKey: "craft.opHem3", price: 0.75, smv: 22 },
-    },
-  },
-  {
-    id: "finish",
-    labelKey: "craft.zoneFinish",
-    x: 274, y: 322, lx: -34, ly: -12,
-    checkKey: "craft.checkFront",
-    ops: {
-      premium: { descKey: "craft.opFinish1", price: 2.8, smv: 84 },
-      standard: { descKey: "craft.opFinish2", price: 1.8, smv: 54 },
-      basic: { descKey: "craft.opFinish3", price: 1.2, smv: 36 },
-    },
-  },
-];
+interface CraftOpRow {
+  id: string;
+  zoneLabel: string;
+  desc: string;
+  checkLabel: string;
+  price: number;
+  smv: number;
+  svgX: number;
+  svgY: number;
+  svgLx: number;
+  svgLy: number;
+  conditional?: boolean;
+}
 
 export function Fit3DRepairStage({
   garment,
+  onAdjustPom,
   onJumpToClarifyCard,
 }: {
   garment: GarmentPackage;
+  onAdjustPom: (patch: Partial<Record<PomKey, number>>, label: string) => void;
   onJumpToClarifyCard: (preset: FixedPresetKind) => void;
 }) {
-  const { t, displayGarmentTitle } = useI18n();
-  const [angle, setAngle] = useState<"front" | "side" | "back" | "pattern">("front");
-  const [curtainPct, setCurtainPct] = useState(50);
+  const { t } = useI18n();
+  const [activePom, setActivePom] = useState<PomKey>("chest");
   const [route, setRoute] = useState<FitRouteTarget>("pattern");
-  const [doneFixes, setDoneFixes] = useState<Record<number, boolean>>({ 0: true });
-  const [recalcState, setRecalcState] = useState<"idle" | "running" | "done">("idle");
-  const curtainRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
+  const [doneFixes, setDoneFixes] = useState<Record<number, boolean>>({});
 
-  const beforeImg = useMemo(() => {
-    if (angle === "pattern") return garment.technicalSvg ?? "/samples/fit3d-mock/before-front.jpg";
-    return "/samples/fit3d-mock/before-front.jpg";
-  }, [angle, garment.technicalSvg]);
+  const spec = getGarmentSpec(garment);
+  const pom = spec.measurements.pom;
+  const chestCm = pom.chest ?? 98;
+  const waistCm = pom.waist ?? 86;
+  const hipCm = pom.hip ?? 102;
+  const lengthCm = pom.length ?? 62;
+  const armholeCm = pom.armhole ?? 20.5;
 
-  const afterImg = useMemo(() => {
-    if (angle === "side") return "/samples/fit3d-mock/after-side.jpg";
-    if (angle === "back") return "/samples/fit3d-mock/after-back.jpg";
-    if (angle === "pattern") return garment.technicalSvg ?? "/samples/fit3d-mock/after-front.jpg";
-    return "/samples/fit3d-mock/after-front.jpg";
-  }, [angle, garment.technicalSvg]);
+  const chestEase = Number((chestCm - BASE_BUST_CM).toFixed(1));
+  const waistEase = Number((waistCm - BASE_WAIST_CM).toFixed(1));
+  const hipEase = Number((hipCm - BASE_HIP_CM).toFixed(1));
 
-  const garmentFixes = useMemo(() => {
-    if (garment.scopeTarget === "dress_only" || garment.ruchingStyle === "side_gather") {
-      return [
-        [0, t("fit3d.fixDress1"), false],
-        [1, t("fit3d.fixDress2"), true],
-        [2, t("fit3d.fixDress3"), false],
-      ] as const;
-    }
-    if (garment.surfaceSplicing === "sheer_sleeves_opaque_body") {
-      return [
-        [0, t("fit3d.fixSheer1"), false],
-        [1, t("fit3d.fixSheer2"), true],
-        [2, t("fit3d.fixSheer3"), false],
-      ] as const;
-    }
-    return [
-      [0, t("fit3d.fix1"), false],
-      [1, t("fit3d.fix2"), true],
-      [2, t("fit3d.fix3"), false],
-    ] as const;
-  }, [garment.ruchingStyle, garment.scopeTarget, garment.surfaceSplicing, t]);
+  // Real live AX red-zone evaluation from liteViewer3d!
+  const axReport = useMemo(
+    () =>
+      evaluateAtelierGateRedZoneReport({
+        garmentId: garment.title || garment.id,
+        engine: "atelier-gate-lv3d",
+        easeDeltasCm: [
+          { key: "chest", label: t("v2.pom.chest"), deltaCm: chestEase },
+          { key: "waist", label: t("v2.pom.waist"), deltaCm: waistEase },
+          { key: "hip", label: t("v2.pom.hip"), deltaCm: hipEase },
+        ],
+        enabledPlugins: ["fit-maps", "ax-red-zone-report", "mia-garment-stage", "dimensions"],
+      }),
+    [chestEase, garment.id, garment.title, hipEase, t, waistEase],
+  );
 
-  const updateCurtain = (clientX: number) => {
-    const el = curtainRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const next = Math.max(8, Math.min(92, ((clientX - rect.left) / rect.width) * 100));
-    setCurtainPct(next);
-  };
+  const hasRed = axReport.red_zone_count > 0;
+  const hasWarn = axReport.warning_count > 0;
 
   const routeLabel: Record<FitRouteTarget, string> = {
     pattern: t("fit3d.routePattern"),
@@ -197,150 +80,107 @@ export function Fit3DRepairStage({
     pass: t("fit3d.routePass"),
   };
 
-  const hasTightZone = route !== "pass" && !doneFixes[1];
+  const garmentFixes = useMemo(() => {
+    if (garment.scopeTarget === "dress_only" || garment.ruchingStyle === "side_gather") {
+      return [
+        [0, t("fit3d.fixDress1"), false, "neckCirc" as PomKey],
+        [1, t("fit3d.fixDress2"), true, "waist" as PomKey],
+        [2, t("fit3d.fixDress3"), false, "hip" as PomKey],
+      ] as const;
+    }
+    if (garment.surfaceSplicing === "sheer_sleeves_opaque_body") {
+      return [
+        [0, t("fit3d.fixSheer1"), false, "chest" as PomKey],
+        [1, t("fit3d.fixSheer2"), true, "waist" as PomKey],
+        [2, t("fit3d.fixSheer3"), false, "armhole" as PomKey],
+      ] as const;
+    }
+    return [
+      [0, t("fit3d.fix1"), false, "neckCirc" as PomKey],
+      [1, t("fit3d.fix2"), true, "armhole" as PomKey],
+      [2, t("fit3d.fix3"), false, "cuff" as PomKey],
+    ] as const;
+  }, [garment.ruchingStyle, garment.scopeTarget, garment.surfaceSplicing, t]);
+
+  const easeRows: Array<{
+    key: PomKey;
+    label: string;
+    value: number;
+    ease?: number;
+    step: number;
+    min: number;
+    max: number;
+  }> = [
+    { key: "chest", label: t("v2.pom.chest"), value: chestCm, ease: chestEase, step: 2, min: 76, max: 136 },
+    { key: "waist", label: t("v2.pom.waist"), value: waistCm, ease: waistEase, step: 2, min: 60, max: 120 },
+    { key: "armhole", label: t("v2.pom.armhole"), value: armholeCm, step: 0.5, min: 17, max: 28 },
+    { key: "length", label: t("v2.pom.length"), value: lengthCm, step: 2, min: 42, max: 135 },
+  ];
 
   return (
     <div
       data-unified-stage="fit3d"
-      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.45fr_360px]"
+      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.45fr_380px]"
       style={{ boxShadow: "var(--shadow-float)" }}
     >
-      {/* Left: Offline-First Drape Curtain Stage */}
+      {/* Left: REAL Interactive 3D WebGL Mia Garment + Live Fit Map Stage */}
       <div
-        ref={curtainRef}
-        onPointerDown={(e) => {
-          draggingRef.current = true;
-          updateCurtain(e.clientX);
+        className="relative flex min-h-[280px] flex-1 flex-col overflow-hidden"
+        style={{
+          background:
+            "radial-gradient(ellipse at 50% 38%, var(--preview-light), var(--preview-edge) 76%)",
         }}
-        onPointerMove={(e) => {
-          if (draggingRef.current) updateCurtain(e.clientX);
-        }}
-        onPointerUp={() => {
-          draggingRef.current = false;
-        }}
-        onPointerLeave={() => {
-          draggingRef.current = false;
-        }}
-        className="relative flex min-h-[260px] flex-1 cursor-ew-resize items-center justify-center overflow-hidden bg-gradient-to-b from-[var(--preview-light)] to-[var(--preview-edge)] select-none"
       >
-        <span className="pointer-events-none absolute top-3 left-3 z-10 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 px-3 py-1 text-[12px] font-semibold text-[var(--ink)] backdrop-blur-md">
-          {t("fit3d.before")}
+        <span className="pointer-events-none absolute right-3 bottom-10 z-20 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 text-[11.5px] font-semibold text-[var(--pass)] backdrop-blur-md sm:top-3 sm:bottom-auto">
+          {t("fit3d.liveEngine")} · {t("fit3d.offlineBadge")}
         </span>
-        <span className="pointer-events-none absolute top-3 right-3 z-10 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 px-3 py-1 text-[12px] font-semibold text-[var(--pass)] backdrop-blur-md">
-          {t("fit3d.after")} · {t("fit3d.offlineBadge")}
-        </span>
-
-        {beforeImg && afterImg ? (
-          <>
-            <img
-              src={beforeImg}
-              alt={displayGarmentTitle(garment)}
-              draggable={false}
-              className="pointer-events-none h-full w-full object-contain px-4 pt-12 pb-16"
-            />
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
-              style={{ clipPath: `inset(0 0 0 ${curtainPct.toFixed(1)}%)` }}
-            >
-              <img
-                src={afterImg}
-                alt=""
-                draggable={false}
-                className="h-full w-full object-contain px-4 pt-12 pb-16"
-              />
-            </div>
-          </>
-        ) : null}
-
-        <div
-          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-white/95 shadow-md"
-          style={{ left: `${curtainPct.toFixed(1)}%` }}
-        >
-          <div className="absolute top-1/2 left-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[12px] font-bold text-[#111214] shadow-lg">
-            ⇆
-          </div>
-        </div>
-
-        {/* Single Floating Frosted Glass Capsule */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 p-1 backdrop-blur-md"
-          style={{ boxShadow: "var(--shadow-float)" }}
-        >
-          {(["front", "side", "back", "pattern"] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setAngle(item)}
-              className="cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors"
-              style={{
-                backgroundColor: angle === item ? "var(--ink)" : "transparent",
-                color: angle === item ? "var(--selected-ink)" : "var(--ink-muted)",
-              }}
-            >
-              {item === "front"
-                ? t("fit3d.angleFront")
-                : item === "side"
-                  ? t("fit3d.angleSide")
-                  : item === "back"
-                    ? t("fit3d.angleBack")
-                    : t("fit3d.anglePattern")}
-            </button>
-          ))}
-          <span className="mx-0.5 h-4 w-px bg-[var(--border)]" />
-          <button
-            type="button"
-            onClick={() => {
-              setRecalcState("running");
-              window.setTimeout(() => setRecalcState("done"), 750);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-          >
-            <RefreshCw
-              className={`size-3.5 ${recalcState === "running" ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>
-              {recalcState === "running"
-                ? t("fit3d.recalcing")
-                : recalcState === "done"
-                  ? t("fit3d.recalcDone")
-                  : t("fit3d.recalc")}
-            </span>
-          </button>
+        <div className="relative h-full w-full flex-1">
+          <GarmentMeasureDrawing
+            active={activePom}
+            garment={garment}
+            initialDisplayMode="fitmap"
+          />
         </div>
       </div>
 
-      {/* Right: 4 Fit Bulbs + 4-Way Attribution + Top-Down Repair Checklist */}
+      {/* Right: Live 4 Fit Bulbs + Real Ease Steppers + 4-Way Attribution + Garment-Aware Repair List */}
       <aside className="flex flex-col gap-3 overflow-y-auto border-t border-[var(--border)] bg-[var(--surface)] p-4 lg:border-t-0 lg:border-l">
         <div className="flex items-center justify-between gap-2">
           <h2 className="atelier-body m-0 font-bold text-[var(--ink)]">
             {t("fit3d.title")}
           </h2>
           <span
+            data-fit3d-verdict={axReport.verdict}
             className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold"
             style={{
-              backgroundColor:
-                route === "pass" ? "var(--pass-soft)" : "var(--warn-soft)",
-              color: route === "pass" ? "var(--pass)" : "var(--warn)",
+              backgroundColor: hasRed
+                ? "var(--accent-soft)"
+                : hasWarn
+                  ? "var(--warn-soft)"
+                  : "var(--pass-soft)",
+              color: hasRed
+                ? "var(--accent)"
+                : hasWarn
+                  ? "var(--warn)"
+                  : "var(--pass)",
             }}
           >
-            {route === "pass"
-              ? t("fit3d.statusPass")
-              : hasTightZone
-                ? t("fit3d.statusTight")
-                : t("fit3d.statusAssigned", { target: routeLabel[route] })}
+            {hasRed
+              ? t("fit3d.verdictRed", { count: axReport.red_zone_count })
+              : hasWarn
+                ? t("fit3d.verdictWarn", { count: axReport.warning_count })
+                : t("fit3d.verdictPass")}
           </span>
         </div>
 
-        {/* 4 Fit Bulbs */}
+        {/* Live 4 Fit Bulbs (Driven by real ease & red-zone math!) */}
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              ["fit", t("fit3d.bulbFit"), "pass"],
-              ["strain", t("fit3d.bulbStrain"), hasTightZone ? "warn" : "pass"],
-              ["pressure", t("fit3d.bulbPressure"), "pass"],
-              ["poke", t("fit3d.bulbPoke"), "pass"],
+              ["fit", t("fit3d.bulbFit"), hasRed ? "red" : hasWarn ? "warn" : "pass"],
+              ["strain", t("fit3d.bulbStrain"), chestEase < 1 ? "red" : chestEase < 4 ? "warn" : "pass"],
+              ["pressure", t("fit3d.bulbPressure"), waistEase < 0 ? "red" : waistEase < 3 ? "warn" : "pass"],
+              ["poke", t("fit3d.bulbPoke"), chestEase < -2 ? "red" : "pass"],
             ] as const
           ).map(([key, label, tone]) => (
             <div
@@ -352,21 +192,123 @@ export function Fit3DRepairStage({
                 className="size-2.5 rounded-full"
                 style={{
                   backgroundColor:
-                    tone === "pass" ? "var(--pass)" : "var(--warn)",
+                    tone === "red"
+                      ? "var(--accent)"
+                      : tone === "warn"
+                        ? "var(--warn)"
+                        : "var(--pass)",
                 }}
               />
             </div>
           ))}
         </div>
 
+        {/* Live 3D Ease Steppers — Deforms WebGL 3D mesh & heatmap in real time! */}
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-canvas)] p-2.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+              {t("fit3d.easeControls")}
+            </span>
+            {(hasRed || hasWarn) ? (
+              <button
+                type="button"
+                data-fit3d-auto-relax="true"
+                onClick={() => {
+                  onAdjustPom(
+                    {
+                      chest: Math.max(chestCm, 98),
+                      waist: Math.max(waistCm, 82),
+                      hip: Math.max(hipCm, 105),
+                    },
+                    t("fit3d.applySafeEase"),
+                  );
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-bold text-white"
+              >
+                <Sparkles className="size-3" aria-hidden="true" />
+                <span>{t("fit3d.applySafeEase")}</span>
+              </button>
+            ) : null}
+          </div>
+          {easeRows.map((row) => {
+            const focused = activePom === row.key;
+            return (
+              <div
+                key={row.key}
+                onClick={() => setActivePom(row.key)}
+                className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 transition-colors"
+                style={{
+                  borderColor: focused ? "var(--ink)" : "transparent",
+                  backgroundColor: focused ? "var(--surface)" : "transparent",
+                }}
+              >
+                <div className="min-w-0">
+                  <span className="text-[12.5px] font-semibold text-[var(--ink)]">
+                    {row.label}
+                  </span>
+                  {row.ease !== undefined ? (
+                    <span
+                      className="ml-1.5 text-[11px] font-semibold tabular-nums"
+                      style={{
+                        color:
+                          row.ease < 1
+                            ? "var(--accent)"
+                            : row.ease < 4
+                              ? "var(--warn)"
+                              : "var(--pass)",
+                      }}
+                    >
+                      {t("fit3d.easeDelta", {
+                        val: `${row.ease >= 0 ? "+" : ""}${row.ease}`,
+                      })}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`${row.label} -${row.step}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActivePom(row.key);
+                      const next = Math.max(row.min, Number((row.value - row.step).toFixed(1)));
+                      onAdjustPom({ [row.key]: next }, `${row.label} ${next} cm`);
+                    }}
+                    className="flex size-6 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
+                  >
+                    <Minus className="size-3" />
+                  </button>
+                  <span className="w-12 text-center text-[12.5px] font-bold tabular-nums text-[var(--ink)]">
+                    {row.value}
+                  </span>
+                  <button
+                    type="button"
+                    data-ease-inc={row.key}
+                    aria-label={`${row.label} +${row.step}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActivePom(row.key);
+                      const next = Math.min(row.max, Number((row.value + row.step).toFixed(1)));
+                      onAdjustPom({ [row.key]: next }, `${row.label} ${next} cm`);
+                    }}
+                    className="flex size-6 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
+                  >
+                    <Plus className="size-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
         {/* 4-Way Attribution */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           {(["pattern", "sew", "fabric", "pass"] as const).map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setRoute(item)}
-              className="cursor-pointer rounded-xl border px-3 py-2 text-[13px] font-semibold transition-colors"
+              className="cursor-pointer rounded-xl border px-3 py-1.5 text-[12.5px] font-semibold transition-colors"
               style={{
                 borderColor: route === item ? "transparent" : "var(--border)",
                 backgroundColor:
@@ -379,18 +321,19 @@ export function Fit3DRepairStage({
           ))}
         </div>
 
-        {/* Top-Down Repair Order (Garment-Aware: Big Structure -> Small Detail) */}
-        <div className="flex flex-col gap-2">
-          {garmentFixes.map(([idx, label, isRef]) => {
+        {/* Garment-Aware Top-Down Repair Order */}
+        <div className="flex flex-col gap-1.5">
+          {garmentFixes.map(([idx, label, isRef, pomFocus]) => {
             const done = Boolean(doneFixes[idx]);
             return (
               <button
                 key={idx}
                 type="button"
-                onClick={() =>
-                  setDoneFixes((prev) => ({ ...prev, [idx]: !prev[idx] }))
-                }
-                className="flex cursor-pointer items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-left text-[13px] text-[var(--ink)]"
+                onClick={() => {
+                  setActivePom(pomFocus);
+                  setDoneFixes((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                }}
+                className="flex cursor-pointer items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1.5 text-left text-[12px] text-[var(--ink)]"
                 style={{ opacity: done ? 0.58 : 1 }}
               >
                 <span
@@ -406,7 +349,7 @@ export function Fit3DRepairStage({
                 <span className={done ? "line-through" : ""}>
                   {label}
                   {isRef ? (
-                    <span className="ml-1.5 inline-block rounded bg-[var(--hint-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--hint)]">
+                    <span className="ml-1.5 inline-block rounded bg-[var(--hint-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--hint)]">
                       {t("fit3d.refBadge")}
                     </span>
                   ) : null}
@@ -432,6 +375,162 @@ export function Fit3DRepairStage({
   );
 }
 
+function buildDynamicCraftOps(
+  garment: GarmentPackage,
+  tier: QualityTier,
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+): CraftOpRow[] {
+  const spec = getGarmentSpec(garment);
+  const mult = tier === "premium" ? 1.45 : tier === "basic" ? 0.68 : 1.0;
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+
+  const base: CraftOpRow[] = [
+    {
+      id: "collar",
+      zoneLabel: t("craft.zoneCollar"),
+      desc: t(tier === "premium" ? "craft.opCollar1" : tier === "basic" ? "craft.opCollar3" : "craft.opCollar2"),
+      checkLabel: t("craft.checkFuse"),
+      price: tier === "premium" ? 4.8 : tier === "basic" ? 2.5 : 3.4,
+      smv: tier === "premium" ? 145 : tier === "basic" ? 75 : 102,
+      svgX: 160, svgY: 46, svgLx: 12, svgLy: 4,
+    },
+    {
+      id: "shoulder",
+      zoneLabel: t("craft.zoneShoulder"),
+      desc: t(tier === "premium" ? "craft.opShoulder1" : tier === "basic" ? "craft.opShoulder3" : "craft.opShoulder2"),
+      checkLabel: t("craft.checkInside"),
+      price: tier === "premium" ? 2.4 : tier === "basic" ? 0.9 : 1.5,
+      smv: tier === "premium" ? 72 : tier === "basic" ? 28 : 46,
+      svgX: 102, svgY: 54, svgLx: -40, svgLy: 4,
+    },
+    {
+      id: "armhole",
+      zoneLabel: t("craft.zoneArmhole"),
+      desc: t(tier === "premium" ? "craft.opArmhole1" : tier === "basic" ? "craft.opArmhole3" : "craft.opArmhole2"),
+      checkLabel: t("craft.checkFront"),
+      price: tier === "premium" ? 3.6 : tier === "basic" ? 1.6 : 2.3,
+      smv: tier === "premium" ? 108 : tier === "basic" ? 48 : 70,
+      svgX: 92, svgY: 98, svgLx: 11, svgLy: 4,
+    },
+    {
+      id: "placket",
+      zoneLabel: t("craft.zonePlacket"),
+      desc: t(tier === "premium" ? "craft.opPlacket1" : tier === "basic" ? "craft.opPlacket3" : "craft.opPlacket2"),
+      checkLabel: t("craft.checkFuse"),
+      price: tier === "premium" ? 4.2 : tier === "basic" ? 2.2 : 3.0,
+      smv: tier === "premium" ? 126 : tier === "basic" ? 66 : 90,
+      svgX: 160, svgY: 136, svgLx: 11, svgLy: 4,
+    },
+    {
+      id: "dart",
+      zoneLabel: t("craft.zoneDart"),
+      desc: t(tier === "premium" ? "craft.opDart1" : tier === "basic" ? "craft.opDart3" : "craft.opDart2"),
+      checkLabel: t("craft.checkInside"),
+      price: tier === "premium" ? 1.6 : tier === "basic" ? 0.8 : 1.0,
+      smv: tier === "premium" ? 48 : tier === "basic" ? 24 : 30,
+      svgX: 206, svgY: 164, svgLx: 10, svgLy: 4,
+    },
+    {
+      id: "cuff",
+      zoneLabel: t("craft.zoneCuff"),
+      desc: t(tier === "premium" ? "craft.opCuff1" : tier === "basic" ? "craft.opCuff3" : "craft.opCuff2"),
+      checkLabel: t("craft.checkFuse"),
+      price: tier === "premium" ? 3.8 : tier === "basic" ? 1.2 : 2.6,
+      smv: tier === "premium" ? 114 : tier === "basic" ? 36 : 78,
+      svgX: 274, svgY: 194, svgLx: -10, svgLy: 20,
+    },
+    {
+      id: "side",
+      zoneLabel: t("craft.zoneSide"),
+      desc: t(tier === "premium" ? "craft.opSide1" : tier === "basic" ? "craft.opSide3" : "craft.opSide2"),
+      checkLabel: t("craft.checkInside"),
+      price: tier === "premium" ? 2.8 : tier === "basic" ? 1.2 : 1.7,
+      smv: tier === "premium" ? 84 : tier === "basic" ? 36 : 52,
+      svgX: 86, svgY: 232, svgLx: -46, svgLy: 4,
+    },
+    {
+      id: "cb",
+      zoneLabel: t("craft.zoneCb"),
+      desc: t(tier === "premium" ? "craft.opCb1" : tier === "basic" ? "craft.opCb3" : "craft.opCb2"),
+      checkLabel: t("craft.checkFront"),
+      price: tier === "premium" ? 3.5 : tier === "basic" ? 1.1 : 2.2,
+      smv: tier === "premium" ? 105 : tier === "basic" ? 33 : 66,
+      svgX: 232, svgY: 232, svgLx: 11, svgLy: 4,
+    },
+    {
+      id: "hem",
+      zoneLabel: t("craft.zoneHem"),
+      desc: t(tier === "premium" ? "craft.opHem1" : tier === "basic" ? "craft.opHem3" : "craft.opHem2"),
+      checkLabel: t("craft.checkFront"),
+      price: tier === "premium" ? 1.8 : tier === "basic" ? 0.75 : 1.1,
+      smv: tier === "premium" ? 54 : tier === "basic" ? 22 : 33,
+      svgX: 160, svgY: 330, svgLx: 11, svgLy: 4,
+    },
+    {
+      id: "finish",
+      zoneLabel: t("craft.zoneFinish"),
+      desc: t(tier === "premium" ? "craft.opFinish1" : tier === "basic" ? "craft.opFinish3" : "craft.opFinish2"),
+      checkLabel: t("craft.checkFront"),
+      price: tier === "premium" ? 2.8 : tier === "basic" ? 1.2 : 1.8,
+      smv: tier === "premium" ? 84 : tier === "basic" ? 36 : 54,
+      svgX: 274, svgY: 322, svgLx: -34, svgLy: -12,
+    },
+  ];
+
+  // Dynamic garment-specific operations derived from real active garment specs
+  if (garment.surfaceSplicing === "sheer_sleeves_opaque_body" || spec.topology.splicing === "spliced_panels") {
+    base.push({
+      id: "splice",
+      zoneLabel: t("card.surface_splicing"),
+      desc: t("craft.opSplice"),
+      checkLabel: t("craft.checkInside"),
+      price: round2(2.4 * mult),
+      smv: Math.round(72 * mult),
+      svgX: 118, svgY: 84, svgLx: 10, svgLy: -6,
+      conditional: true,
+    });
+  }
+  if (garment.ruchingStyle !== "smooth") {
+    base.push({
+      id: "ruching",
+      zoneLabel: t("card.ruching_pleats"),
+      desc: t("craft.opRuching"),
+      checkLabel: t("craft.checkFront"),
+      price: round2(2.2 * mult),
+      smv: Math.round(68 * mult),
+      svgX: 186, svgY: 220, svgLx: 10, svgLy: 4,
+      conditional: true,
+    });
+  }
+  if (garment.lining !== "unlined_sheer") {
+    base.push({
+      id: "lining",
+      zoneLabel: t("v2.lining"),
+      desc: t("craft.opLining"),
+      checkLabel: t("craft.checkInside"),
+      price: round2(3.6 * mult),
+      smv: Math.round(110 * mult),
+      svgX: 132, svgY: 274, svgLx: 10, svgLy: 4,
+      conditional: true,
+    });
+  }
+  const interliningCount = Object.values(spec.feel.interlining).filter(Boolean).length;
+  if (interliningCount > 0) {
+    base.push({
+      id: "interlining",
+      zoneLabel: t("v2.interlining"),
+      desc: t("craft.opFuse", { count: interliningCount }),
+      checkLabel: t("craft.checkFuse"),
+      price: round2(0.85 * interliningCount * mult),
+      smv: Math.round(28 * interliningCount * mult),
+      svgX: 160, svgY: 74, svgLx: 11, svgLy: 4,
+      conditional: true,
+    });
+  }
+
+  return base;
+}
+
 export function CraftCostingStage({
   garment,
   onSelectQualityTier,
@@ -444,20 +543,37 @@ export function CraftCostingStage({
   const activeTier: QualityTier = spec.feel.qualityTier ?? "standard";
   const [activeZoneId, setActiveZoneId] = useState<string>("collar");
 
-  const draftTotal = useMemo(
-    () =>
-      CRAFT_ZONES.reduce((acc, zone) => acc + zone.ops[activeTier].price, 0),
-    [activeTier],
+  const ops = useMemo(
+    () => buildDynamicCraftOps(garment, activeTier, t),
+    [activeTier, garment, t],
   );
+  const draftTotal = useMemo(
+    () => ops.reduce((acc, row) => acc + row.price, 0),
+    [ops],
+  );
+  const totalSmv = useMemo(
+    () => ops.reduce((acc, row) => acc + row.smv, 0),
+    [ops],
+  );
+
+  const catLabel =
+    garment.scopeTarget === "dress_only"
+      ? t("craft.catDress")
+      : spec.measurements.category === "shirt"
+        ? t("craft.catShirt")
+        : t("craft.catTop");
 
   return (
     <div
       data-unified-stage="craft"
-      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.2fr_400px]"
+      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.2fr_420px]"
       style={{ boxShadow: "var(--shadow-float)" }}
     >
-      {/* Left: Interactive 10-Zone Garment Technical Schematic */}
+      {/* Left: Interactive Garment Technical Schematic (Dress vs Top/Shirt silhouette!) */}
       <div className="relative flex min-h-[220px] flex-none items-center justify-center bg-[var(--bg-canvas)] px-4 pt-3 pb-14 lg:flex-1">
+        <span className="pointer-events-none absolute top-3 left-3 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 text-[12px] font-semibold text-[var(--ink)]">
+          {catLabel} · {t("craft.smvTotal", { sec: totalSmv })}
+        </span>
         <svg
           viewBox="0 0 320 380"
           fill="none"
@@ -466,7 +582,11 @@ export function CraftCostingStage({
           aria-label={t("craft.title")}
         >
           <path
-            d="M116 42 L160 56 L204 42 L254 68 L296 202 L262 214 L236 130 L232 332 Q160 344 88 332 L84 130 L58 214 L24 202 L66 68 Z"
+            d={
+              garment.scopeTarget === "dress_only"
+                ? "M116 42 L160 56 L204 42 L254 68 L296 202 L262 214 L236 130 L256 350 Q160 364 64 350 L84 130 L58 214 L24 202 L66 68 Z"
+                : "M116 42 L160 56 L204 42 L254 68 L296 202 L262 214 L236 130 L232 332 Q160 344 88 332 L84 130 L58 214 L24 202 L66 68 Z"
+            }
             stroke="currentColor"
             strokeOpacity="0.72"
             strokeWidth="2"
@@ -492,29 +612,35 @@ export function CraftCostingStage({
             strokeWidth="1.5"
             strokeDasharray="4 3"
           />
-          {CRAFT_ZONES.map((zone) => {
-            const active = zone.id === activeZoneId;
+          {ops.map((row) => {
+            const active = row.id === activeZoneId;
             return (
               <g
-                key={zone.id}
-                transform={`translate(${zone.x},${zone.y})`}
-                onClick={() => setActiveZoneId(zone.id)}
+                key={row.id}
+                transform={`translate(${row.svgX},${row.svgY})`}
+                onClick={() => setActiveZoneId(row.id)}
                 className="cursor-pointer"
               >
                 <circle
                   r={active ? 7.5 : 6}
-                  fill={active ? "var(--accent)" : "var(--figure-line)"}
+                  fill={
+                    active
+                      ? "var(--accent)"
+                      : row.conditional
+                        ? "var(--hint)"
+                        : "var(--figure-line)"
+                  }
                   stroke="#ffffff"
                   strokeWidth="2"
                 />
                 <text
-                  x={zone.lx}
-                  y={zone.ly}
+                  x={row.svgLx}
+                  y={row.svgLy}
                   fill="currentColor"
                   fontSize="11"
                   fontWeight={active ? "700" : "500"}
                 >
-                  {t(zone.labelKey)}
+                  {row.zoneLabel}
                 </text>
               </g>
             );
@@ -553,7 +679,7 @@ export function CraftCostingStage({
         </div>
       </div>
 
-      {/* Right: Read-Only 3-Tier Menu with Draft Placeholder vs Coster Verified Separation */}
+      {/* Right: Dynamic Operations Breakdown + Draft vs Verified Separation */}
       <aside className="flex flex-col gap-3 overflow-y-auto border-t border-[var(--border)] bg-[var(--surface)] p-4 lg:border-t-0 lg:border-l">
         <div className="flex items-center justify-between gap-2">
           <h2 className="atelier-body m-0 font-bold text-[var(--ink)]">
@@ -563,6 +689,12 @@ export function CraftCostingStage({
             {t("craft.readOnlyBadge")}
           </span>
         </div>
+
+        {spec.feel.specialCraftAlert ? (
+          <div className="rounded-xl border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--warn)]">
+            {t("craft.specialBanner")}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--surface-subtle)] p-3">
           <div>
@@ -584,14 +716,13 @@ export function CraftCostingStage({
         </div>
 
         <div className="flex flex-col gap-1.5 overflow-y-auto">
-          {CRAFT_ZONES.map((zone) => {
-            const op = zone.ops[activeTier];
-            const active = zone.id === activeZoneId;
+          {ops.map((row) => {
+            const active = row.id === activeZoneId;
             return (
               <button
-                key={zone.id}
+                key={row.id}
                 type="button"
-                onClick={() => setActiveZoneId(zone.id)}
+                onClick={() => setActiveZoneId(row.id)}
                 className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors"
                 style={{
                   borderColor: active ? "var(--ink)" : "var(--border)",
@@ -601,15 +732,18 @@ export function CraftCostingStage({
                 }}
               >
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[var(--ink)]">
-                    {t(zone.labelKey)}
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink)]">
+                    <span>{row.zoneLabel}</span>
+                    {row.conditional ? (
+                      <span className="size-1.5 rounded-full bg-[var(--hint)]" />
+                    ) : null}
                   </div>
                   <div className="truncate text-[11.5px] text-[var(--ink-muted)]">
-                    {t(op.descKey)} · {t(zone.checkKey)}
+                    {row.desc} · {row.smv}s · {row.checkLabel}
                   </div>
                 </div>
                 <span className="shrink-0 text-[13px] font-bold tabular-nums text-[var(--ink)]">
-                  ¥{op.price.toFixed(2)}
+                  ¥{row.price.toFixed(2)}
                 </span>
               </button>
             );

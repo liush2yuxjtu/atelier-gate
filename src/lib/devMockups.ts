@@ -143,7 +143,6 @@ async function renderCroppedMockDataUrl(
   sourceUrl: string | null,
   crop: CropSpec,
   variant: "A" | "B",
-  caption: string,
 ): Promise<string> {
   if (typeof document === "undefined") {
     return sourceUrl || "/samples/fit3d-mock/after-front.jpg";
@@ -166,14 +165,14 @@ async function renderCroppedMockDataUrl(
         el.onerror = reject;
         el.src = sourceUrl;
       });
-      const shiftX = variant === "A" ? 0 : 0.04;
-      const shiftY = variant === "A" ? 0 : 0.02;
+      const shiftX = variant === "A" ? 0 : 0.035;
+      const shiftY = variant === "A" ? 0 : 0.018;
       const sx = Math.max(0, Math.min(0.6, crop.sx + shiftX)) * img.naturalWidth;
       const sy = Math.max(0, Math.min(0.6, crop.sy + shiftY)) * img.naturalHeight;
       const sw = Math.min(img.naturalWidth - sx, crop.sw * img.naturalWidth);
       const sh = Math.min(img.naturalHeight - sy, crop.sh * img.naturalHeight);
       if (variant === "B") {
-        ctx.filter = "contrast(1.04) brightness(1.03)";
+        ctx.filter = "contrast(1.03) brightness(1.02)";
       }
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       ctx.filter = "none";
@@ -182,16 +181,23 @@ async function renderCroppedMockDataUrl(
     }
   }
 
-  ctx.fillStyle = "rgba(17, 18, 20, 0.78)";
-  ctx.beginPath();
-  ctx.roundRect(22, 22, 240, 38, 19);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "600 18px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
-  ctx.fillText(`MOCK ${variant} · ${caption.slice(0, 10)}`, 38, 47);
-
-  return canvas.toDataURL("image/jpeg", 0.86);
+  return canvas.toDataURL("image/jpeg", 0.88);
 }
+
+const STUDIO_CANDIDATE_FALLBACKS: Partial<Record<ApprovalPresetId, readonly [string, string]>> = {
+  collar_shoulder_zoom: [
+    "/samples/clo-myz0571/candidates/collar-a.jpg",
+    "/samples/clo-myz0571/candidates/collar-b.jpg",
+  ],
+  back_neck_hairup_zoom: [
+    "/samples/clo-myz0571/candidates/backneck-a.jpg",
+    "/samples/clo-myz0571/candidates/backneck-b.jpg",
+  ],
+  untucked_hem_angle: [
+    "/samples/clo-myz0571/candidates/hem-a.jpg",
+    "/samples/clo-myz0571/candidates/hem-b.jpg",
+  ],
+};
 
 export async function generateInstantMockApprovalPlates({
   targetGarment,
@@ -230,13 +236,18 @@ export async function generateInstantMockApprovalPlates({
   const variants: Array<"A" | "B"> = candidateCount === 2 ? ["A", "B"] : ["A"];
   const now = Date.now();
   const out: ApprovalArtifact[] = [];
+  const studioPair =
+    targetGarment.id === "clo-myz0571" ? STUDIO_CANDIDATE_FALLBACKS[presetId] : undefined;
 
   for (const variant of variants) {
     const useDirectBack =
       presetId === "missing_back" && variant === "A" && Boolean(sampleBackAsset);
-    const imageUrl = useDirectBack
-      ? sampleBackAsset!
-      : await renderCroppedMockDataUrl(primarySrc, crop, variant, caption);
+    const studioSrc = studioPair ? studioPair[variant === "A" ? 0 : 1] : null;
+    const imageUrl = studioSrc
+      ? studioSrc
+      : useDirectBack
+        ? sampleBackAsset!
+        : await renderCroppedMockDataUrl(primarySrc, crop, variant);
     const optKey = variant === "A" ? crop.optAKey : crop.optBKey;
 
     out.push({

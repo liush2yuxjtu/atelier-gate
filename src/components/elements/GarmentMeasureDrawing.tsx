@@ -251,16 +251,18 @@ export function GarmentMeasureDrawing({
   active,
   garment,
   pluginConfig,
+  initialDisplayMode = "textured",
 }: {
   active: PomKey | null;
   garment?: GarmentPackage;
   pluginConfig?: LiteViewerPluginInput;
+  initialDisplayMode?: MeasureViewMode;
 }) {
   const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [displayMode, setDisplayMode] = useState<MeasureViewMode>("textured");
+  const [displayMode, setDisplayMode] = useState<MeasureViewMode>(initialDisplayMode);
   const [camPreset, setCamPreset] = useState<CameraPreset>("front");
   const [meshes, setMeshes] = useState<{
     avatar: MeshGeometry | null;

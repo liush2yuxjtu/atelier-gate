@@ -666,6 +666,34 @@ export function App() {
     },
     [dispatchThread],
   );
+  useEffect(() => {
+    if (!devDxAvailable) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key !== "M" && event.key !== "m") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setMockImagesEnabled((prev) => {
+        const next = !prev;
+        persistMockImagesEnabled(next);
+        setStatusNotice({
+          key: next ? "dx.mockActivated" : "dx.mockDisabled",
+        });
+        return next;
+      });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [devDxAvailable, setStatusNotice]);
   const setOptionHints = useCallback(
     (hints: OptionHintMap, threadId?: string) => {
       dispatchThread({ type: "SET_OPTION_HINTS", threadId, hints });
@@ -3888,9 +3916,143 @@ export function App() {
                     </button>
                     <button
                       type="button"
+                      data-dev-quick-try="ready_seal"
+                      onClick={async () => {
+                        setMockImagesEnabled(true);
+                        mockImagesRef.current = true;
+                        persistMockImagesEnabled(true);
+                        setDevDxMenuOpen(false);
+                        setWorkspaceAct("clarify");
+                        const withBack: GarmentPackage = garment.backImage
+                          ? garment
+                          : {
+                              ...garment,
+                              backImage: currentPreset.backAsset,
+                              backImageSource: "ai_generated",
+                              viewsConfirmed: true,
+                              backNote: t("project.backFilledNote"),
+                            };
+                        if (!garment.backImage) {
+                          setGarment(withBack, withBack.id);
+                        }
+                        const [collarPlates, hemPlates] = await Promise.all([
+                          generateInstantMockApprovalPlates({
+                            targetGarment: withBack,
+                            presetId: "collar_shoulder_zoom",
+                            sampleBackAsset: currentPreset.backAsset,
+                            revisionNote: "",
+                            candidateCount: 1,
+                            locale,
+                          }),
+                          generateInstantMockApprovalPlates({
+                            targetGarment: withBack,
+                            presetId: "untucked_hem_angle",
+                            sampleBackAsset: currentPreset.backAsset,
+                            revisionNote: "",
+                            candidateCount: 1,
+                            locale,
+                          }),
+                        ]);
+                        const approvedAt = Date.now();
+                        const approvedGallery: ApprovalArtifact[] = [
+                          ...collarPlates,
+                          ...hemPlates,
+                        ].map((plate) => ({
+                          ...plate,
+                          status: "approved",
+                          approvedAt,
+                        }));
+                        const sealedGarment: GarmentPackage = {
+                          ...withBack,
+                          viewsConfirmed: true,
+                          colorConfirmed: true,
+                          fabricConfirmed: true,
+                          trimConfirmed: true,
+                          sleeveConfirmed: true,
+                          silhouetteConfirmed: true,
+                          closureConfirmed: true,
+                          patternConfirmed: true,
+                          humanApproved: true,
+                          approvalArtifact: approvedGallery[0] ?? null,
+                          approvalGallery: approvedGallery,
+                        };
+                        setGarment(sealedGarment, sealedGarment.id);
+                        syncCustomProject(sealedGarment);
+                        const started = dispatchEval({ type: "START" }, sealedGarment.id);
+                        if (started) {
+                          dispatchEval(
+                            {
+                              type: "SUCCEED",
+                              seq: started.requestSeq,
+                              hadMessage: false,
+                              response: {
+                                provider,
+                                model: "instant-local-mockup",
+                                label: "Developer Quick-Try Seal",
+                                latencyMs: 18,
+                                usage: null,
+                                overallReady: 0.96,
+                                clarityScore: 0.96,
+                                nextElement: "ready_seal",
+                                nextElementConfidence: 0.96,
+                                nextElementProbs: { ready_seal: 0.96 },
+                                routedPreset: null,
+                                routedConfidence: 0.96,
+                                uncertainSplit: false,
+                                topCandidates: [],
+                                intentPatch: {},
+                                intentMeta: null,
+                                gates: {
+                                  views: 0.96,
+                                  color: 0.95,
+                                  fabric: 0.96,
+                                  trim: 0.94,
+                                  sleeve: 0.95,
+                                  silhouette: 0.96,
+                                  closure: 0.95,
+                                  pattern: 0.96,
+                                },
+                                optionHints: {},
+                                timestamp: approvedAt,
+                              },
+                            },
+                            sealedGarment.id,
+                          );
+                        }
+                        spawnOrFocusElement("ready_seal", provider, true, sealedGarment.id);
+                        setStatusNotice({
+                          key: "status.batchFinalized",
+                          params: { count: approvedGallery.length },
+                        });
+                      }}
+                      className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
+                    >
+                      {t("dx.tryReadySeal")}
+                    </button>
+                    <button
+                      type="button"
                       data-dev-quick-try="fit3d"
                       onClick={() => {
                         setDevDxMenuOpen(false);
+                        const spec = getGarmentSpec(garment);
+                        const tightSpec = {
+                          ...spec,
+                          measurements: {
+                            ...spec.measurements,
+                            locked: false,
+                            pom: {
+                              ...spec.measurements.pom,
+                              chest: 86,
+                              waist: 68,
+                            },
+                          },
+                        };
+                        const tightGarment: GarmentPackage = {
+                          ...garment,
+                          garmentSpec: tightSpec,
+                        };
+                        setGarment(tightGarment, garment.id);
+                        syncCustomProject(tightGarment);
                         setWorkspaceAct("fit3d");
                       }}
                       className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
@@ -3920,6 +4082,29 @@ export function App() {
       {workspaceAct === "fit3d" ? (
         <Fit3DRepairStage
           garment={garment}
+          onAdjustPom={(pomPatch, label) => {
+            const spec = getGarmentSpec(garment);
+            const nextMeasurements = {
+              ...spec.measurements,
+              locked: false,
+              pom: {
+                ...spec.measurements.pom,
+                ...pomPatch,
+              },
+            };
+            handleConfirmPatch(
+              {
+                garmentSpec: {
+                  ...spec,
+                  measurements: nextMeasurements,
+                },
+                patternConfirmed: false,
+              },
+              label,
+              "dxf_frame",
+              true,
+            );
+          }}
           onJumpToClarifyCard={(preset) => {
             setWorkspaceAct("clarify");
             spawnOrFocusElement(preset, provider, true);
