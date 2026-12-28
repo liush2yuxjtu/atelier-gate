@@ -4079,6 +4079,13 @@ export function App() {
         </nav>
       ) : null}
 
+      {workspaceAct !== "clarify" ? (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[34] bg-[var(--bg-canvas)]/96 backdrop-blur-sm"
+        />
+      ) : null}
+
       {workspaceAct === "fit3d" ? (
         <Fit3DRepairStage
           garment={garment}

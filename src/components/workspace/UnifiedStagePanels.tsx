@@ -131,7 +131,7 @@ export function Fit3DRepairStage({
             "radial-gradient(ellipse at 50% 38%, var(--preview-light), var(--preview-edge) 76%)",
         }}
       >
-        <span className="pointer-events-none absolute right-3 bottom-10 z-20 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 text-[11.5px] font-semibold text-[var(--pass)] backdrop-blur-md sm:top-3 sm:bottom-auto">
+        <span className="pointer-events-none absolute top-3 right-3 z-20 hidden rounded-full border border-[var(--border)] bg-[var(--surface)]/92 px-3 py-1 text-[11.5px] font-semibold text-[var(--pass)] backdrop-blur-md sm:inline-flex">
           {t("fit3d.liveEngine")} · {t("fit3d.offlineBadge")}
         </span>
         <div className="relative h-full w-full flex-1">
