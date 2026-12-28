@@ -383,13 +383,21 @@ export function SourcePinboardNode({
             </div>
           )}
 
-          {/* Interactive Tailor Landmark Pins (Front & Back) */}
+          {/* Interactive Tailor Landmark Pins (Front & Back) — Rework-Cost Graded (T3-1) */}
           {stageView !== "flat" &&
             garment.pins
               .filter((p) => p.side === stageView)
               .map((pin) => {
                 const pinPassed = gates[pin.gate] >= 0.72;
                 const pinLabel = displayPinLabel(garment.id, pin);
+                const isWholeGarmentRework =
+                  pin.gate === "silhouette" ||
+                  pin.gate === "fabric" ||
+                  pin.gate === "sleeve" ||
+                  pin.gate === "pattern";
+                const reworkLabel = isWholeGarmentRework
+                  ? t("pinboard.reworkWhole")
+                  : t("pinboard.reworkLocal");
                 return (
                   <motion.button
                     key={pin.id}
@@ -409,6 +417,10 @@ export function SourcePinboardNode({
                       className="flex size-6 items-center justify-center rounded-full border-2 border-white shadow-md"
                       style={{
                         backgroundColor: pinPassed ? "var(--pass)" : "var(--accent)",
+                        boxShadow:
+                          !pinPassed && isWholeGarmentRework
+                            ? "0 0 0 5px rgba(217, 56, 30, 0.24), 0 3px 10px rgba(0,0,0,0.28)"
+                            : undefined,
                       }}
                     >
                       {pinPassed ? (
@@ -417,12 +429,58 @@ export function SourcePinboardNode({
                         <span className="size-1.5 rounded-full bg-white" />
                       )}
                     </span>
-                    <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink)]/90 px-2.5 py-0.5 atelier-sm text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                      {pinLabel}
+                    <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)]/92 px-2.5 py-0.5 atelier-sm text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                      <span>{pinLabel}</span>
+                      {!pinPassed ? (
+                        <span
+                          className="rounded-full px-1.5 text-[11px] font-bold"
+                          style={{
+                            backgroundColor: isWholeGarmentRework
+                              ? "var(--accent)"
+                              : "var(--warn)",
+                          }}
+                        >
+                          {reworkLabel}
+                        </span>
+                      ) : null}
                     </span>
                   </motion.button>
                 );
               })}
+
+          {/* Back-View 3-State Provenance Badge (T3-2) */}
+          {stageView === "back" ? (
+            <span
+              data-back-provenance={
+                !garment.backImage
+                  ? "missing"
+                  : garment.backImageSource === "ai_generated"
+                    ? "ai_generated"
+                    : "real_photo"
+              }
+              className="pointer-events-none absolute top-14 left-3 z-10 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold backdrop-blur-md"
+              style={{
+                borderColor:
+                  !garment.backImage || garment.backImageSource === "ai_generated"
+                    ? "var(--warn)"
+                    : "var(--border)",
+                backgroundColor:
+                  !garment.backImage || garment.backImageSource === "ai_generated"
+                    ? "var(--warn-soft)"
+                    : "var(--surface)",
+                color:
+                  !garment.backImage || garment.backImageSource === "ai_generated"
+                    ? "var(--warn)"
+                    : "var(--ink)",
+              }}
+            >
+              {!garment.backImage
+                ? t("pinboard.backProvMissing")
+                : garment.backImageSource === "ai_generated"
+                  ? t("pinboard.backProvAi")
+                  : t("pinboard.backProvReal")}
+            </span>
+          ) : null}
 
           {/* Crisp Floating Back View Inset */}
           <label
@@ -440,12 +498,28 @@ export function SourcePinboardNode({
               }}
             />
             {garment.backImage ? (
-              <img
-                src={garment.backImage}
-                alt={t("pinboard.backInsetAlt")}
-                className="h-full w-full object-cover object-top"
-                draggable={false}
-              />
+              <>
+                <img
+                  src={garment.backImage}
+                  alt={t("pinboard.backInsetAlt")}
+                  className="h-full w-full object-cover object-top"
+                  draggable={false}
+                />
+                <span
+                  className="pointer-events-none absolute bottom-1 left-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                  style={{
+                    backgroundColor:
+                      garment.backImageSource === "ai_generated"
+                        ? "var(--warn)"
+                        : "rgba(17, 18, 20, 0.78)",
+                    color: "#ffffff",
+                  }}
+                >
+                  {garment.backImageSource === "ai_generated"
+                    ? t("pinboard.backShortAi")
+                    : t("pinboard.backShortReal")}
+                </span>
+              </>
             ) : (
               <div className="flex flex-col items-center gap-1 px-2 text-center text-[var(--accent)]">
                 <ImagePlus className="size-5" aria-hidden="true" />

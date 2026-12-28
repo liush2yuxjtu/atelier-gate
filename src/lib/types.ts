@@ -418,6 +418,9 @@ export interface GarmentPackage {
   approvalArtifact?: ApprovalArtifact | null;
   approvalGallery?: ApprovalArtifact[];
   specBlindSpots?: SpecBlindSpot[];
+  // Back-view provenance & drafting hold ticket
+  backImageSource?: "real_photo" | "ai_generated" | "missing";
+  draftHoldReason?: string | null;
 }
 
 export interface HandoffPackFileEntry {

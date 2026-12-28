@@ -85,6 +85,14 @@ export function FabricSpecEditor({
   const [showFolded, setShowFolded] = useState(false);
   const [activeOption, setActiveOption] = useState<string | null>(null);
   const [editingOrder, setEditingOrder] = useState<TopologyField[] | null>(null);
+  const [weftInput, setWeftInput] = useState("15");
+  const [warpInput, setWarpInput] = useState("5");
+  const needsStretchGate = Boolean(
+    fabric &&
+      (fabric.physics.weftStretchPct === null ||
+        fabric.physics.warpStretchPct === null ||
+        (fabric.company?.risk?.length ?? 0) > 0),
+  );
   const hintFor = (field: TopologyField) => optionHints?.[`topology_${field}`];
   const hasTopologyHints = showHints && TOPOLOGY_FIELDS.some((field) => hintFor(field));
   const priority = (field: TopologyField) => {
@@ -180,7 +188,74 @@ export function FabricSpecEditor({
             }
           }}>
           {section === "stock" ? (
-            <StockFabricPicker selected={fabric} choose={chooseFabric} />
+            <>
+              {needsStretchGate && fabric ? (
+                <div
+                  data-stretch-gate="true"
+                  className="mb-2.5 flex flex-col gap-2 rounded-xl border border-[var(--warn)] bg-[var(--warn-soft)] p-2.5 text-[12px]"
+                >
+                  <div className="font-bold text-[var(--warn)]">
+                    {t("fabric.stretchGateTitle")}
+                  </div>
+                  <div className="text-[var(--ink)]">
+                    {t("fabric.stretchGateBody")}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
+                      <span>{t("fabric.stretchWeft")}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={weftInput}
+                        onChange={(e) => setWeftInput(e.target.value)}
+                        className="w-16 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
+                      <span>{t("fabric.stretchWarp")}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={warpInput}
+                        onChange={(e) => setWarpInput(e.target.value)}
+                        className="w-16 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const weft = Math.max(0, Math.min(120, Number(weftInput) || 0));
+                        const warp = Math.max(0, Math.min(120, Number(warpInput) || 0));
+                        const updatedFabric = {
+                          ...fabric,
+                          physics: {
+                            ...fabric.physics,
+                            weftStretchPct: weft,
+                            warpStretchPct: warp,
+                          },
+                          company: fabric.company
+                            ? { ...fabric.company, risk: [] }
+                            : fabric.company,
+                        };
+                        onChange(
+                          {
+                            garmentSpec: { ...spec, fabric: updatedFabric },
+                            stretchLevel: Math.max(weft, warp),
+                          },
+                          t("fabric.stretchSaved", { weft, warp }),
+                        );
+                      }}
+                      className="cursor-pointer rounded-full bg-[var(--ink)] px-3 py-1 text-[12px] font-semibold text-white"
+                    >
+                      {t("fabric.stretchApply")}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <StockFabricPicker selected={fabric} choose={chooseFabric} />
+            </>
           ) : section === "topology" ? (
             <>
               {hasTopologyHints ? (

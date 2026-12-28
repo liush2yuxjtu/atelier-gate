@@ -40,6 +40,13 @@ import {
   ViewPairNode,
 } from "./components/elements/VisualGateNodes";
 import {
+  CraftCostingStage,
+  DraftHoldModal,
+  Fit3DRepairStage,
+  applyQualityTierToSpec,
+  type WorkspaceAct,
+} from "./components/workspace/UnifiedStagePanels";
+import {
   buildDetailBatchPlan,
   computeGarmentDetailSignature,
   getClosureMacroPreset,
@@ -451,6 +458,8 @@ export function App() {
   const [threadPopoverOpen, setThreadPopoverOpen] = useState<boolean>(false);
   const [readingMode, setReadingMode] = useState<ReadingMode>(readInitialReadingMode);
   const [readerOpen, setReaderOpen] = useState<boolean>(false);
+  const [workspaceAct, setWorkspaceAct] = useState<WorkspaceAct>("clarify");
+  const [holdModalOpen, setHoldModalOpen] = useState<boolean>(false);
   const readingModeRef = useRef<ReadingMode>(readingMode);
   readingModeRef.current = readingMode;
   const provider: ProviderId = "luna-decisions";
@@ -1598,6 +1607,7 @@ export function App() {
           : {
               ...garment,
               backImage: url,
+              backImageSource: "real_photo",
               viewsConfirmed: Boolean(garment.frontImage),
               backNote: file.name,
             };
@@ -2132,6 +2142,7 @@ export function App() {
       const updated: GarmentPackage = {
         ...garment,
         backImage: art.imageUrl,
+        backImageSource: "ai_generated",
         viewsConfirmed: true,
         backNote: hadBackImage
           ? t("project.backRegenNote")
@@ -3573,6 +3584,101 @@ export function App() {
         }}
         onUploadPhoto={handleUploadPhoto}
         onUploadDxf={(file) => void handleUploadDxf(file)}
+      />
+
+      {/* T1=1A Unified 3-Act Workspace Switcher + T3-4 Hold Trigger */}
+      {!readerOpen ? (
+        <nav
+          data-workspace-act-nav="true"
+          aria-label={t("act.navAria")}
+          className="fixed top-[56px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 backdrop-blur-md sm:top-[64px]"
+          style={{ boxShadow: "var(--shadow-float)" }}
+        >
+          {(
+            [
+              ["clarify", t("act.clarify")],
+              ["fit3d", t("act.fit3d")],
+              ["craft", t("act.craft")],
+            ] as const
+          ).map(([actId, label]) => (
+            <button
+              key={actId}
+              type="button"
+              data-workspace-act={actId}
+              aria-pressed={workspaceAct === actId}
+              onClick={() => setWorkspaceAct(actId)}
+              className="cursor-pointer whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-semibold transition-colors"
+              style={{
+                backgroundColor:
+                  workspaceAct === actId ? "var(--ink)" : "transparent",
+                color:
+                  workspaceAct === actId
+                    ? "var(--selected-ink)"
+                    : "var(--ink-muted)",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--border)]" />
+          <button
+            type="button"
+            data-hold-trigger="true"
+            onClick={() => setHoldModalOpen(true)}
+            className="cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors"
+            style={{
+              backgroundColor: garment.draftHoldReason
+                ? "var(--warn-soft)"
+                : "transparent",
+              color: garment.draftHoldReason
+                ? "var(--warn)"
+                : "var(--ink-muted)",
+            }}
+          >
+            {garment.draftHoldReason ? t("act.heldBadge") : t("act.hold")}
+          </button>
+        </nav>
+      ) : null}
+
+      {workspaceAct === "fit3d" ? (
+        <Fit3DRepairStage
+          garment={garment}
+          onJumpToClarifyCard={(preset) => {
+            setWorkspaceAct("clarify");
+            spawnOrFocusElement(preset, provider, true);
+          }}
+        />
+      ) : null}
+
+      {workspaceAct === "craft" ? (
+        <CraftCostingStage
+          garment={garment}
+          onSelectQualityTier={(tier) => {
+            handleConfirmPatch(
+              applyQualityTierToSpec(garment, tier),
+              t(`v2.qualityTier.${tier}`),
+              "fabric_drape",
+            );
+          }}
+        />
+      ) : null}
+
+      <DraftHoldModal
+        open={holdModalOpen}
+        currentReason={garment.draftHoldReason ?? null}
+        onClose={() => setHoldModalOpen(false)}
+        onConfirmHold={(reason) => {
+          const updated: GarmentPackage = { ...garment, draftHoldReason: reason };
+          setGarment(updated);
+          syncCustomProject(updated);
+          setStatusNotice({ key: "status.draftHeld", params: { reason } });
+        }}
+        onReleaseHold={() => {
+          const updated: GarmentPackage = { ...garment, draftHoldReason: null };
+          setGarment(updated);
+          syncCustomProject(updated);
+          setStatusNotice({ key: "status.draftResumed" });
+        }}
       />
 
       {/* Full-Canvas File Drop Curtain */}
