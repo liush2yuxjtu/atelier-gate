@@ -53,6 +53,12 @@ import {
   hasFinalizedDetailSet,
 } from "./lib/detailBatchPlan";
 import {
+  generateInstantMockApprovalPlates,
+  isDevDxSurface,
+  persistMockImagesEnabled,
+  readInitialMockImagesEnabled,
+} from "./lib/devMockups";
+import {
   parseDxfText,
   renderDxfToPngDataUrl,
   sampleDominantGarmentColor,
@@ -287,7 +293,7 @@ function centerCameraForNodes(
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
   const hasReadySeal = nodes.some((n) => n.kind === "ready_seal");
-  const topReserve = vw < 640 ? 68 : 78;
+  const topReserve = vw < 640 ? 104 : 116;
   const bottomReserve = vw < 768 ? 200 : hasReadySeal ? 142 : 128;
   const sideReserve = vw < 640 ? 16 : vw < 1024 ? 32 : 76;
   const availW = Math.max(240, vw - sideReserve * 2);
@@ -460,6 +466,11 @@ export function App() {
   const [readerOpen, setReaderOpen] = useState<boolean>(false);
   const [workspaceAct, setWorkspaceAct] = useState<WorkspaceAct>("clarify");
   const [holdModalOpen, setHoldModalOpen] = useState<boolean>(false);
+  const devDxAvailable = useMemo(isDevDxSurface, []);
+  const [mockImagesEnabled, setMockImagesEnabled] = useState<boolean>(readInitialMockImagesEnabled);
+  const [devDxMenuOpen, setDevDxMenuOpen] = useState<boolean>(false);
+  const mockImagesRef = useRef<boolean>(mockImagesEnabled);
+  mockImagesRef.current = mockImagesEnabled;
   const readingModeRef = useRef<ReadingMode>(readingMode);
   readingModeRef.current = readingMode;
   const uploadedBlobUrlsRef = useRef<Set<string>>(new Set());
@@ -909,6 +920,20 @@ export function App() {
       slotTitle?: string;
       slotTitleEn?: string;
     }): Promise<ApprovalArtifact[]> => {
+      if (mockImagesRef.current) {
+        const matchedPreset =
+          SAMPLE_PRESETS.find((p) => p.id === targetGarment.id) ?? null;
+        return generateInstantMockApprovalPlates({
+          targetGarment,
+          presetId: targetPreset,
+          sampleBackAsset: matchedPreset?.backAsset ?? null,
+          revisionNote,
+          candidateCount,
+          locale,
+          slotTitle,
+          slotTitleEn,
+        });
+      }
       const response = await fetch("/api/generate-approval-image", {
         method: "POST",
         headers: {
@@ -3755,6 +3780,140 @@ export function App() {
           >
             {garment.draftHoldReason ? t("act.heldBadge") : t("act.hold")}
           </button>
+          {devDxAvailable ? (
+            <div className="relative">
+              <button
+                type="button"
+                data-dev-dx-trigger="true"
+                onClick={() => setDevDxMenuOpen((open) => !open)}
+                className="cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors"
+                style={{
+                  backgroundColor: mockImagesEnabled
+                    ? "var(--hint-soft)"
+                    : "transparent",
+                  color: mockImagesEnabled ? "var(--hint)" : "var(--ink-muted)",
+                }}
+              >
+                ⚡ {t("dx.pill")}
+              </button>
+              {devDxMenuOpen ? (
+                <div
+                  data-dev-dx-menu="true"
+                  className="absolute top-[calc(100%+8px)] right-0 z-50 flex w-[276px] flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/98 p-3 backdrop-blur-md"
+                  style={{ boxShadow: "var(--shadow-node-active)" }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[var(--ink)]">
+                      {t("dx.title")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDevDxMenuOpen(false)}
+                      className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                  <p className="m-0 text-[11.5px] text-[var(--ink-muted)]">
+                    {t("dx.subtitle")}
+                  </p>
+                  <button
+                    type="button"
+                    data-dev-mock-toggle="true"
+                    aria-pressed={mockImagesEnabled}
+                    onClick={() => {
+                      const next = !mockImagesEnabled;
+                      setMockImagesEnabled(next);
+                      persistMockImagesEnabled(next);
+                      setStatusNotice({
+                        key: next ? "dx.mockActivated" : "dx.mockDisabled",
+                      });
+                    }}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors"
+                    style={{
+                      borderColor: mockImagesEnabled
+                        ? "var(--hint)"
+                        : "var(--border)",
+                      backgroundColor: mockImagesEnabled
+                        ? "var(--hint-soft)"
+                        : "var(--bg-canvas)",
+                      color: "var(--ink)",
+                    }}
+                  >
+                    <span>{t("dx.mockImagesLabel")}</span>
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                      style={{
+                        backgroundColor: mockImagesEnabled
+                          ? "var(--hint)"
+                          : "var(--surface-subtle)",
+                        color: mockImagesEnabled
+                          ? "#ffffff"
+                          : "var(--ink-muted)",
+                      }}
+                    >
+                      {mockImagesEnabled ? t("dx.mockOn") : t("dx.mockOff")}
+                    </span>
+                  </button>
+                  <div className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-2">
+                    <button
+                      type="button"
+                      data-dev-quick-try="detail"
+                      onClick={() => {
+                        setMockImagesEnabled(true);
+                        mockImagesRef.current = true;
+                        persistMockImagesEnabled(true);
+                        setDevDxMenuOpen(false);
+                        setWorkspaceAct("clarify");
+                        const withBack: GarmentPackage = garment.backImage
+                          ? garment
+                          : {
+                              ...garment,
+                              backImage: currentPreset.backAsset,
+                              backImageSource: "ai_generated",
+                              viewsConfirmed: true,
+                              backNote: t("project.backFilledNote"),
+                            };
+                        if (!garment.backImage) {
+                          setGarment(withBack);
+                          syncCustomProject(withBack);
+                        }
+                        void runBatchDetailGeneration(withBack, {
+                          autoTriggered: false,
+                        });
+                      }}
+                      className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
+                    >
+                      {t("dx.tryDetailFlow")}
+                    </button>
+                    <button
+                      type="button"
+                      data-dev-quick-try="fit3d"
+                      onClick={() => {
+                        setDevDxMenuOpen(false);
+                        setWorkspaceAct("fit3d");
+                      }}
+                      className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
+                    >
+                      {t("dx.try3dCurtain")}
+                    </button>
+                    <button
+                      type="button"
+                      data-dev-quick-try="stretch"
+                      onClick={() => {
+                        setDevDxMenuOpen(false);
+                        setWorkspaceAct("clarify");
+                        spawnOrFocusElement("fabric_drape", provider, true);
+                      }}
+                      className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
+                    >
+                      {t("dx.tryStretchGate")}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </nav>
       ) : null}
 

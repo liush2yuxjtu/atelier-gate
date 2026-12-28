@@ -140,7 +140,7 @@ export function Fit3DRepairStage({
   onJumpToClarifyCard: (preset: FixedPresetKind) => void;
 }) {
   const { t, displayGarmentTitle } = useI18n();
-  const [angle, setAngle] = useState<"front" | "back" | "pattern">("front");
+  const [angle, setAngle] = useState<"front" | "side" | "back" | "pattern">("front");
   const [curtainPct, setCurtainPct] = useState(50);
   const [route, setRoute] = useState<FitRouteTarget>("pattern");
   const [doneFixes, setDoneFixes] = useState<Record<number, boolean>>({ 0: true });
@@ -148,11 +148,39 @@ export function Fit3DRepairStage({
   const curtainRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
-  const stageImg = useMemo(() => {
-    if (angle === "back") return garment.backImage ?? garment.frontImage;
-    if (angle === "pattern") return garment.technicalSvg ?? garment.frontImage;
-    return garment.frontImage ?? garment.backImage;
-  }, [angle, garment.backImage, garment.frontImage, garment.technicalSvg]);
+  const beforeImg = useMemo(() => {
+    if (angle === "pattern") return garment.technicalSvg ?? "/samples/fit3d-mock/before-front.jpg";
+    return "/samples/fit3d-mock/before-front.jpg";
+  }, [angle, garment.technicalSvg]);
+
+  const afterImg = useMemo(() => {
+    if (angle === "side") return "/samples/fit3d-mock/after-side.jpg";
+    if (angle === "back") return "/samples/fit3d-mock/after-back.jpg";
+    if (angle === "pattern") return garment.technicalSvg ?? "/samples/fit3d-mock/after-front.jpg";
+    return "/samples/fit3d-mock/after-front.jpg";
+  }, [angle, garment.technicalSvg]);
+
+  const garmentFixes = useMemo(() => {
+    if (garment.scopeTarget === "dress_only" || garment.ruchingStyle === "side_gather") {
+      return [
+        [0, t("fit3d.fixDress1"), false],
+        [1, t("fit3d.fixDress2"), true],
+        [2, t("fit3d.fixDress3"), false],
+      ] as const;
+    }
+    if (garment.surfaceSplicing === "sheer_sleeves_opaque_body") {
+      return [
+        [0, t("fit3d.fixSheer1"), false],
+        [1, t("fit3d.fixSheer2"), true],
+        [2, t("fit3d.fixSheer3"), false],
+      ] as const;
+    }
+    return [
+      [0, t("fit3d.fix1"), false],
+      [1, t("fit3d.fix2"), true],
+      [2, t("fit3d.fix3"), false],
+    ] as const;
+  }, [garment.ruchingStyle, garment.scopeTarget, garment.surfaceSplicing, t]);
 
   const updateCurtain = (clientX: number) => {
     const el = curtainRef.current;
@@ -202,20 +230,20 @@ export function Fit3DRepairStage({
           {t("fit3d.after")} · {t("fit3d.offlineBadge")}
         </span>
 
-        {stageImg ? (
+        {beforeImg && afterImg ? (
           <>
             <img
-              src={stageImg}
+              src={beforeImg}
               alt={displayGarmentTitle(garment)}
               draggable={false}
-              className="pointer-events-none h-full w-full object-contain px-4 pt-12 pb-16 opacity-90 saturate-75"
+              className="pointer-events-none h-full w-full object-contain px-4 pt-12 pb-16"
             />
             <div
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               style={{ clipPath: `inset(0 0 0 ${curtainPct.toFixed(1)}%)` }}
             >
               <img
-                src={stageImg}
+                src={afterImg}
                 alt=""
                 draggable={false}
                 className="h-full w-full object-contain px-4 pt-12 pb-16"
@@ -239,7 +267,7 @@ export function Fit3DRepairStage({
           className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/90 p-1 backdrop-blur-md"
           style={{ boxShadow: "var(--shadow-float)" }}
         >
-          {(["front", "back", "pattern"] as const).map((item) => (
+          {(["front", "side", "back", "pattern"] as const).map((item) => (
             <button
               key={item}
               type="button"
@@ -252,9 +280,11 @@ export function Fit3DRepairStage({
             >
               {item === "front"
                 ? t("fit3d.angleFront")
-                : item === "back"
-                  ? t("fit3d.angleBack")
-                  : t("fit3d.anglePattern")}
+                : item === "side"
+                  ? t("fit3d.angleSide")
+                  : item === "back"
+                    ? t("fit3d.angleBack")
+                    : t("fit3d.anglePattern")}
             </button>
           ))}
           <span className="mx-0.5 h-4 w-px bg-[var(--border)]" />
@@ -349,15 +379,9 @@ export function Fit3DRepairStage({
           ))}
         </div>
 
-        {/* Top-Down Repair Order (Big Structure -> Small Detail) */}
+        {/* Top-Down Repair Order (Garment-Aware: Big Structure -> Small Detail) */}
         <div className="flex flex-col gap-2">
-          {(
-            [
-              [0, t("fit3d.fix1"), false],
-              [1, t("fit3d.fix2"), true],
-              [2, t("fit3d.fix3"), false],
-            ] as const
-          ).map(([idx, label, isRef]) => {
+          {garmentFixes.map(([idx, label, isRef]) => {
             const done = Boolean(doneFixes[idx]);
             return (
               <button
