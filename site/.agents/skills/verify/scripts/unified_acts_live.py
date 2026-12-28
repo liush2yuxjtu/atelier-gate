@@ -106,7 +106,10 @@ def run():
         page.locator('[data-dev-dx-trigger="true"]').click()
         page.locator('[data-dev-quick-try="detail"]').click()
         # Wait for Visual Sign-Off card with candidate images to appear
-        page.locator('[data-node-kind="image_approval"]').wait_for(state="visible", timeout=5000)
+        approval_node = page.locator('[data-canvas-node="true"]').filter(
+            has_text=re.compile(r"(Detail Visual Sign-Off|细节视觉定稿|Visual Sign-Off|视觉签核)")
+        ).first
+        approval_node.wait_for(state="visible", timeout=5000)
         page.wait_for_timeout(450)
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         assert results["genApiCallsUnderMock"] == 0, (
@@ -170,7 +173,10 @@ def run():
         # 6. 1-click Seal 8/8 gates & jump to Handoff Pack
         page.locator('[data-dev-dx-trigger="true"]').click()
         page.locator('[data-dev-quick-try="ready_seal"]').click()
-        page.locator('[data-node-kind="ready_seal"]').wait_for(state="visible", timeout=5000)
+        seal_node = page.locator('[data-canvas-node="true"]').filter(
+            has_text=re.compile(r"(Design Spec Image Set|打版规格图集|Handoff Pack|交付图包)")
+        ).first
+        seal_node.wait_for(state="visible", timeout=5000)
         page.wait_for_timeout(350)
         page.screenshot(path=os.path.join(OUT_DIR, "05_ready_seal_1280.png"))
         results["checks"].append("PASS: Developer Mock DX 1-click sealed 8/8 gates and spawned ReadySeal Handoff Pack")
