@@ -463,7 +463,25 @@ export function App() {
   const readingModeRef = useRef<ReadingMode>(readingMode);
   readingModeRef.current = readingMode;
   const uploadedBlobUrlsRef = useRef<Set<string>>(new Set());
+  const imageGenAvailableRef = useRef<boolean>(true);
   const provider: ProviderId = "luna-decisions";
+
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/health", { headers: getTelemetryHeaders() })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && data.codexImageGenConfigured === false) {
+          imageGenAvailableRef.current = false;
+        }
+      })
+      .catch(() => {
+        // Keep optimistic default when /api/health is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const urls = uploadedBlobUrlsRef.current;
@@ -1275,7 +1293,11 @@ export function App() {
                 return;
               }
             }
-            if (effectiveGarment.frontImage && effectiveGarment.backImage) {
+            if (
+              imageGenAvailableRef.current &&
+              effectiveGarment.frontImage &&
+              effectiveGarment.backImage
+            ) {
               void runBatchDetailGeneration(effectiveGarment, {
                 autoTriggered: true,
               });
@@ -3120,6 +3142,7 @@ export function App() {
                 return;
               }
               if (
+                imageGenAvailableRef.current &&
                 !detailSetFinalized &&
                 garment.frontImage &&
                 garment.backImage
