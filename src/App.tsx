@@ -3524,7 +3524,8 @@ export function App() {
         }}
       />
 
-      {/* Nike Builder Tray + Gumloop Ask AI + Guided Tour Popover */}
+      {/* Nike Builder Tray + Gumloop Ask AI + Guided Tour Popover (Clarify act only) */}
+      {workspaceAct === "clarify" ? (
       <BuilderTrayDock
         activePreset={activePreset}
         presetOrder={PRESET_ORDER}
@@ -3565,6 +3566,7 @@ export function App() {
           spawnOrFocusElement(preset, provider, true);
         }}
       />
+      ) : null}
 
       {/* Click-to-Expand Multimodal Luna Decisions Review Panel */}
       <LunaReviewPanel
@@ -3591,7 +3593,7 @@ export function App() {
         <nav
           data-workspace-act-nav="true"
           aria-label={t("act.navAria")}
-          className="fixed top-[56px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1 backdrop-blur-md sm:top-[64px]"
+          className="fixed top-[60px] left-3 z-[36] inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 p-1 backdrop-blur-md sm:top-[76px] sm:left-1/2 sm:-translate-x-1/2"
           style={{ boxShadow: "var(--shadow-float)" }}
         >
           {(

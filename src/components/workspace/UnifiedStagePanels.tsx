@@ -174,7 +174,7 @@ export function Fit3DRepairStage({
   return (
     <div
       data-unified-stage="fit3d"
-      className="fixed inset-x-3 top-[104px] bottom-3 z-20 mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[112px] sm:bottom-5 lg:grid lg:grid-cols-[1.45fr_360px]"
+      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.45fr_360px]"
       style={{ boxShadow: "var(--shadow-float)" }}
     >
       {/* Left: Offline-First Drape Curtain Stage */}
@@ -429,16 +429,16 @@ export function CraftCostingStage({
   return (
     <div
       data-unified-stage="craft"
-      className="fixed inset-x-3 top-[104px] bottom-3 z-20 mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[112px] sm:bottom-5 lg:grid lg:grid-cols-[1.2fr_400px]"
+      className="fixed inset-x-3 top-[106px] bottom-3 z-[35] mx-auto flex max-w-[1280px] flex-col overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface)] sm:inset-x-5 sm:top-[122px] sm:bottom-5 lg:grid lg:grid-cols-[1.2fr_400px]"
       style={{ boxShadow: "var(--shadow-float)" }}
     >
       {/* Left: Interactive 10-Zone Garment Technical Schematic */}
-      <div className="relative flex min-h-[260px] flex-1 items-center justify-center bg-[var(--bg-canvas)] p-4 pb-16">
+      <div className="relative flex min-h-[220px] flex-none items-center justify-center bg-[var(--bg-canvas)] px-4 pt-3 pb-14 lg:flex-1">
         <svg
           viewBox="0 0 320 380"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          className="max-h-[420px] w-full max-w-[360px] text-[var(--ink)]"
+          className="h-[190px] w-full max-w-[360px] text-[var(--ink)] lg:h-auto lg:max-h-[420px]"
           aria-label={t("craft.title")}
         >
           <path

@@ -48,6 +48,7 @@ Run both Chromium commands on Boat from a checkout with the candidate `dist/`. T
 ```bash
 node site/.agents/skills/verify/scripts/site_app_live.mjs
 python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-gate-candidate
+python3 site/.agents/skills/verify/scripts/unified_acts_live.py https://atelier.inkwellnote.com /tmp/atelier-gate-unified
 ```
 
 Read the stock index as JSON over HTTP. Check the unique selectable cards and the 15 material presets. Query the reader by color card, SPU, name and fiber. Confirm the elastic filter, risk labels, the selected block and the empty result for a service charge. Exercise wind, gravity and hand tug in the built-in illustration.
