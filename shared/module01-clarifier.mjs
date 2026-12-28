@@ -4,6 +4,7 @@ import {
   hasLockedV2Measurements,
   hasReadyV2Fabric,
 } from "./garment-spec.mjs";
+import { formatClothTestReceiptLine } from "./clo3d-cloth-test.mjs";
 
 const GATE_PASS_THRESHOLD = 0.72;
 
@@ -1024,6 +1025,11 @@ export function buildPatternWorkOrder(
     ),
   };
 
+  const clothTestReceipt = spec?.fabric?.clothTestReceipt ?? null;
+  const clothTestSummary = clothTestReceipt
+    ? formatClothTestReceiptLine(clothTestReceipt, locale)
+    : null;
+
   return {
     status,
     statusLabel: statusLabels[status],
@@ -1038,6 +1044,8 @@ export function buildPatternWorkOrder(
     provisionalItems,
     followUpQuestions,
     measurementMethods,
+    clothTestReceipt,
+    clothTestSummary,
   };
 }
 

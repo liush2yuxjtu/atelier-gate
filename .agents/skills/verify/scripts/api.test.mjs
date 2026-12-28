@@ -360,3 +360,100 @@ test("module 01 work order persists hold reason, provisional items, follow-ups, 
   assert.match(zhBrief, /关联追问/);
   assert.match(zhBrief, /核心部位量法口径/);
 });
+
+test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist receipt in bilingual handoffs", async () => {
+  const { evaluateTensileBranch, evaluateDrapeValidation } = await import(
+    "../../../../shared/clo3d-cloth-test.mjs"
+  );
+  // F04 tensile branching
+  assert.equal(evaluateTensileBranch(0).branch, "step_10mm");
+  assert.equal(evaluateTensileBranch("0.005").branch, "step_10mm");
+  assert.equal(evaluateTensileBranch(0.01).status, "review");
+  assert.equal(evaluateTensileBranch(0.01).branch, "boundary_0_01");
+  assert.equal(evaluateTensileBranch(0.02).branch, "step_1mm");
+  assert.equal(evaluateTensileBranch("").status, "review");
+  assert.equal(evaluateTensileBranch(-0.1).status, "review");
+
+  // F05 50x50cm drape validation boundary table
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.0, realFolds: 7, digitalFolds: 7 }).status, "pass");
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.0, realFolds: 7, digitalFolds: 8 }).status, "fail");
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.0, realFolds: 8, digitalFolds: 7 }).status, "pass");
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.0, realFolds: 8, digitalFolds: 10 }).status, "fail");
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: 1.01, realFolds: 8, digitalFolds: 8 }).status, "fail");
+  assert.equal(evaluateDrapeValidation({ cornerDiffCm: "", realFolds: 8, digitalFolds: 8 }).status, "review");
+
+  const garmentWithClothTest = {
+    ...CONFIRMED_GARMENT,
+    garmentSpec: {
+      fabric: {
+        skuId: "S00009829",
+        availability: "in_stock",
+        name: { "zh-CN": "8093-C加厚莫代尔1*罗纹", en: "8093-C Modal Rib Knit" },
+        elasticityTier: "high",
+        prototypeRoute: "knit_negative_ease",
+        physics: { warpStretchPct: 5, weftStretchPct: 15, gsm: 260, bending: null },
+        clothTestReceipt: {
+          forceAt1mmKgf: 0.005,
+          tensileBranch: "step_10mm",
+          inspectedRigs: ["悬臂", "悬垂"],
+          inspectedViews: ["strain", "fabric"],
+          inspectedGrains: ["45°"],
+          weftStretchPct: 15,
+          warpStretchPct: 5,
+          verifiedAt: "2026-12-28T09:50:00.000Z",
+        },
+      },
+      topology: {
+        collar: "separate_collar",
+        sleeve: "set_in",
+        dart: "bust_waist_dart",
+        splicing: "spliced_panels",
+        edgeFinish: "facing_rib",
+      },
+      measurements: {
+        category: "shirt",
+        baseSize: "M",
+        source: "designer_initial",
+        locked: true,
+        pom: { chest: 92, waist: 74, hip: 96, shoulder: 38, armhole: 22, neckCirc: 38, cuff: 20, length: 56 },
+      },
+    },
+  };
+
+  const zhDraft = await call(exportHandoff, {
+    body: { garment: garmentWithClothTest, evaluation: { gates: PASSING_GATES }, mode: "draft", locale: "zh-CN" },
+  });
+  assert.equal(zhDraft.code, 200);
+  const zhFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", zhDraft.body.packId, "handoff.zip")));
+  const zhBrief = zhFiles.get("WORKER_BRIEF.md").toString("utf8");
+  assert.match(zhBrief, /测布与弹力核验/);
+  assert.match(zhBrief, /1 mm 测力 0\.005 kgf → 10 mm 步长（高弹分流）/);
+  assert.match(zhBrief, /应变图/);
+
+  const enDraft = await call(exportHandoff, {
+    body: {
+      garment: {
+        ...garmentWithClothTest,
+        garmentSpec: {
+          ...garmentWithClothTest.garmentSpec,
+          fabric: {
+            ...garmentWithClothTest.garmentSpec.fabric,
+            clothTestReceipt: {
+              ...garmentWithClothTest.garmentSpec.fabric.clothTestReceipt,
+              inspectedRigs: ["Stiffness", "Drape"],
+            },
+          },
+        },
+      },
+      evaluation: { gates: PASSING_GATES },
+      mode: "draft",
+      locale: "en",
+    },
+  });
+  assert.equal(enDraft.code, 200);
+  const enFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", enDraft.body.packId, "handoff.zip")));
+  const enBrief = enFiles.get("WORKER_BRIEF.md").toString("utf8");
+  assert.match(enBrief, /Cloth & Stretch Audit/);
+  assert.match(enBrief, /1 mm force 0\.005 kgf → 10 mm step \(high-stretch branch\)/);
+  assert.doesNotMatch(enBrief, /[\u4e00-\u9fff]/, "EN cloth test audit must stay free of CJK");
+});

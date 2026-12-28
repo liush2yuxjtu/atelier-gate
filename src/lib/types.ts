@@ -306,6 +306,17 @@ export interface CompanyFabricDetails {
   isHeavyShirting?: boolean;
 }
 
+export interface ClothTestReceipt {
+  forceAt1mmKgf: number;
+  tensileBranch: "step_10mm" | "step_1mm";
+  inspectedRigs: string[];
+  inspectedViews: string[];
+  inspectedGrains: string[];
+  weftStretchPct: number;
+  warpStretchPct: number;
+  verifiedAt: string;
+}
+
 export interface FabricSelection {
   skuId: string;
   availability: "in_stock" | "sample";
@@ -314,6 +325,7 @@ export interface FabricSelection {
   prototypeRoute: PrototypeRoute;
   physics: FabricPhysics;
   company?: CompanyFabricDetails;
+  clothTestReceipt?: ClothTestReceipt;
 }
 
 export interface GarmentFeel {

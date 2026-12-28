@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CUFF_ELASTIC_TIERS,
   hasCompleteTopology,
@@ -9,6 +9,10 @@ import {
   TOPSTITCH_OPTIONS,
   VOLUME_TIERS,
 } from "../../../shared/garment-spec.mjs";
+import {
+  defaultForceForFabric,
+  evaluateTensileBranch,
+} from "../../../shared/clo3d-cloth-test.mjs";
 import { toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
 import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
@@ -87,12 +91,49 @@ export function FabricSpecEditor({
   const [editingOrder, setEditingOrder] = useState<TopologyField[] | null>(null);
   const [weftInput, setWeftInput] = useState("15");
   const [warpInput, setWarpInput] = useState("5");
+  const [forceInput, setForceInput] = useState(() => defaultForceForFabric(fabric));
+  const [retestOpen, setRetestOpen] = useState(false);
+  const [inspectedRigs, setInspectedRigs] = useState<string[]>([]);
+  const [inspectedViews, setInspectedViews] = useState<string[]>([]);
+  const [inspectedGrains, setInspectedGrains] = useState<string[]>([]);
+
+  useEffect(() => {
+    setForceInput(
+      fabric?.clothTestReceipt
+        ? String(fabric.clothTestReceipt.forceAt1mmKgf)
+        : defaultForceForFabric(fabric),
+    );
+    setRetestOpen(false);
+    setInspectedRigs([]);
+    setInspectedViews([]);
+    setInspectedGrains([]);
+  }, [fabric?.skuId]);
+
+  const branchEval = evaluateTensileBranch(forceInput);
+  const hasValidStretchNums =
+    weftInput.trim() !== "" &&
+    warpInput.trim() !== "" &&
+    Number.isFinite(Number(weftInput)) &&
+    Number.isFinite(Number(warpInput)) &&
+    Number(weftInput) >= 0 &&
+    Number(warpInput) >= 0;
+  const canApplyClothTest = branchEval.status === "ok" && hasValidStretchNums;
   const needsStretchGate = Boolean(
     fabric &&
-      (fabric.physics.weftStretchPct === null ||
+      (retestOpen ||
+        fabric.physics.weftStretchPct === null ||
         fabric.physics.warpStretchPct === null ||
         (fabric.company?.risk?.length ?? 0) > 0),
   );
+  const handleTestInspect = (event: { kind: "rig" | "view" | "grain"; value: string }) => {
+    if (event.kind === "rig") {
+      setInspectedRigs((prev) => (prev.includes(event.value) ? prev : [...prev, event.value]));
+    } else if (event.kind === "view") {
+      setInspectedViews((prev) => (prev.includes(event.value) ? prev : [...prev, event.value]));
+    } else {
+      setInspectedGrains((prev) => (prev.includes(event.value) ? prev : [...prev, event.value]));
+    }
+  };
   const hintFor = (field: TopologyField) => optionHints?.[`topology_${field}`];
   const hasTopologyHints = showHints && TOPOLOGY_FIELDS.some((field) => hintFor(field));
   const priority = (field: TopologyField) => {
@@ -167,6 +208,7 @@ export function FabricSpecEditor({
         fabric={fabric}
         feel={feel}
         fabricClass={garment.fabric}
+        onTestInspect={handleTestInspect}
       />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
@@ -192,15 +234,83 @@ export function FabricSpecEditor({
               {needsStretchGate && fabric ? (
                 <div
                   data-stretch-gate="true"
+                  data-cloth-test-branch={branchEval.branch ?? branchEval.status}
                   className="mb-2.5 flex flex-col gap-2 rounded-xl border border-[var(--warn)] bg-[var(--warn-soft)] p-2.5 text-[12px]"
                 >
-                  <div className="font-bold text-[var(--warn)]">
-                    {t("fabric.stretchGateTitle")}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-bold text-[var(--warn)]">
+                      {t("fabric.stretchGateTitle")}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                      <span
+                        data-check-done={inspectedRigs.length > 0 ? "true" : "false"}
+                        className="rounded-full border px-2 py-0.5 font-semibold"
+                        style={{
+                          borderColor: inspectedRigs.length > 0 ? "var(--pass)" : "var(--border)",
+                          backgroundColor: inspectedRigs.length > 0 ? "var(--pass-soft)" : "var(--surface)",
+                          color: inspectedRigs.length > 0 ? "var(--pass)" : "var(--ink-muted)",
+                        }}
+                      >
+                        {inspectedRigs.length > 0 ? "✓ " : ""}
+                        {t("fabric.stretchCheckDrape")}
+                      </span>
+                      <span
+                        data-check-done={inspectedGrains.includes("45°") ? "true" : "false"}
+                        className="rounded-full border px-2 py-0.5 font-semibold"
+                        style={{
+                          borderColor: inspectedGrains.includes("45°") ? "var(--pass)" : "var(--border)",
+                          backgroundColor: inspectedGrains.includes("45°") ? "var(--pass-soft)" : "var(--surface)",
+                          color: inspectedGrains.includes("45°") ? "var(--pass)" : "var(--ink-muted)",
+                        }}
+                      >
+                        {inspectedGrains.includes("45°") ? "✓ " : ""}
+                        {t("fabric.stretchCheckBias")}
+                      </span>
+                      <span
+                        data-check-done={inspectedViews.includes("strain") ? "true" : "false"}
+                        className="rounded-full border px-2 py-0.5 font-semibold"
+                        style={{
+                          borderColor: inspectedViews.includes("strain") ? "var(--pass)" : "var(--border)",
+                          backgroundColor: inspectedViews.includes("strain") ? "var(--pass-soft)" : "var(--surface)",
+                          color: inspectedViews.includes("strain") ? "var(--pass)" : "var(--ink-muted)",
+                        }}
+                      >
+                        {inspectedViews.includes("strain") ? "✓ " : ""}
+                        {t("fabric.stretchCheckStrain")}
+                      </span>
+                    </div>
                   </div>
                   <div className="text-[var(--ink)]">
                     {t("fabric.stretchGateBody")}
                   </div>
+                  <div
+                    data-tensile-verdict={branchEval.branch ?? "review"}
+                    className="rounded-lg border px-2 py-1 text-[11.5px] font-semibold"
+                    style={{
+                      borderColor: branchEval.status === "ok" ? "var(--pass)" : "var(--warn)",
+                      backgroundColor: branchEval.status === "ok" ? "var(--pass-soft)" : "var(--surface)",
+                      color: branchEval.status === "ok" ? "var(--pass)" : "var(--warn)",
+                    }}
+                  >
+                    {branchEval.branch === "step_10mm"
+                      ? t("fabric.stretchBranch10mm")
+                      : branchEval.branch === "step_1mm"
+                        ? t("fabric.stretchBranch1mm")
+                        : t("fabric.stretchBranchReview")}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
+                      <span>{t("fabric.stretchForce")}</span>
+                      <input
+                        type="number"
+                        step="0.005"
+                        min={0}
+                        max={10}
+                        value={forceInput}
+                        onChange={(e) => setForceInput(e.target.value)}
+                        className="w-[74px] rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-[16px] font-semibold text-[var(--ink)] sm:text-[13px]"
+                      />
+                    </label>
                     <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink)]">
                       <span>{t("fabric.stretchWeft")}</span>
                       <input
@@ -225,9 +335,17 @@ export function FabricSpecEditor({
                     </label>
                     <button
                       type="button"
+                      disabled={!canApplyClothTest}
                       onClick={() => {
+                        if (!canApplyClothTest || (branchEval.branch !== "step_10mm" && branchEval.branch !== "step_1mm")) {
+                          return;
+                        }
                         const weft = Math.max(0, Math.min(120, Number(weftInput) || 0));
                         const warp = Math.max(0, Math.min(120, Number(warpInput) || 0));
+                        const branchText =
+                          branchEval.branch === "step_10mm"
+                            ? t("fabric.stretchBranch10mm")
+                            : t("fabric.stretchBranch1mm");
                         const updatedFabric = {
                           ...fabric,
                           physics: {
@@ -238,20 +356,55 @@ export function FabricSpecEditor({
                           company: fabric.company
                             ? { ...fabric.company, risk: [] }
                             : fabric.company,
+                          clothTestReceipt: {
+                            forceAt1mmKgf: branchEval.forceKgf ?? 0,
+                            tensileBranch: (branchEval.branch === "step_1mm" ? "step_1mm" : "step_10mm") as "step_10mm" | "step_1mm",
+                            inspectedRigs: [...inspectedRigs],
+                            inspectedViews: [...inspectedViews],
+                            inspectedGrains: [...inspectedGrains],
+                            weftStretchPct: weft,
+                            warpStretchPct: warp,
+                            verifiedAt: new Date().toISOString(),
+                          },
                         };
+                        setRetestOpen(false);
                         onChange(
                           {
                             garmentSpec: { ...spec, fabric: updatedFabric },
                             stretchLevel: Math.max(weft, warp),
                           },
-                          t("fabric.stretchSaved", { weft, warp }),
+                          t("fabric.stretchSaved", { branch: branchText, weft, warp }),
                         );
                       }}
-                      className="cursor-pointer rounded-full bg-[var(--ink)] px-3 py-1 text-[12px] font-semibold text-white"
+                      className="cursor-pointer rounded-full bg-[var(--ink)] px-3 py-1 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {t("fabric.stretchApply")}
                     </button>
                   </div>
+                </div>
+              ) : fabric?.clothTestReceipt ? (
+                <div
+                  data-cloth-test-verified="true"
+                  className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--pass)] bg-[var(--pass-soft)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--pass)]"
+                >
+                  <span className="truncate">
+                    ✓{" "}
+                    {t("fabric.stretchVerified", {
+                      branch:
+                        fabric.clothTestReceipt.tensileBranch === "step_10mm"
+                          ? "10 mm"
+                          : "1 mm",
+                      weft: fabric.clothTestReceipt.weftStretchPct,
+                      warp: fabric.clothTestReceipt.warpStretchPct,
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRetestOpen(true)}
+                    className="shrink-0 cursor-pointer underline"
+                  >
+                    {t("fabric.stretchRetest")}
+                  </button>
                 </div>
               ) : null}
               <StockFabricPicker selected={fabric} choose={chooseFabric} />

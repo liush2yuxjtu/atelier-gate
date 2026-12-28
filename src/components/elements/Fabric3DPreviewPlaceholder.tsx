@@ -100,6 +100,7 @@ export function Fabric3DPreviewPlaceholder({
   feel,
   fabricClass,
   pluginConfig,
+  onTestInspect,
 }: {
   selected: boolean;
   volumeTier: VolumeTier;
@@ -107,6 +108,7 @@ export function Fabric3DPreviewPlaceholder({
   feel?: GarmentFeel;
   fabricClass?: FabricChoice | null;
   pluginConfig?: LiteViewerPluginInput;
+  onTestInspect?: (event: { kind: "rig" | "view" | "grain"; value: string }) => void;
 }) {
   const { t, locale } = useI18n();
   const stageRef = useRef<HTMLElement>(null);
@@ -806,7 +808,10 @@ export function Fabric3DPreviewPlaceholder({
               key={item.id}
               type="button"
               aria-pressed={rig === item.id}
-              onClick={() => setRig(item.id)}
+              onClick={() => {
+                setRig(item.id);
+                onTestInspect?.({ kind: "rig", value: t(item.key) });
+              }}
             >
               {t(item.key)}
             </button>
@@ -818,7 +823,11 @@ export function Fabric3DPreviewPlaceholder({
               key={item.id}
               type="button"
               aria-pressed={viewMode === item.id}
-              onClick={() => setViewMode(item.id)}
+              onClick={() => {
+                setViewMode(item.id);
+                const viewTag = item.id === 1 ? "strain" : item.id === 2 ? "folds" : "fabric";
+                onTestInspect?.({ kind: "view", value: viewTag });
+              }}
             >
               {t(item.key)}
             </button>
@@ -830,7 +839,10 @@ export function Fabric3DPreviewPlaceholder({
               key={item.id}
               type="button"
               aria-pressed={grain === item.id}
-              onClick={() => setGrain(item.id)}
+              onClick={() => {
+                setGrain(item.id);
+                onTestInspect?.({ kind: "grain", value: item.label });
+              }}
             >
               {item.label}
             </button>

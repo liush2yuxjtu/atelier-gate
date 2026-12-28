@@ -821,6 +821,9 @@ export function buildWorkerBriefMarkdown({
       "",
       `- **工单状态**：${workOrder.statusLabel}`,
       `- **冲突与条件检查**：${workOrder.contradictionCount === 0 ? "0 处阻断冲突" : `${workOrder.contradictionCount} 处冲突待解`} · ${workOrder.triggerCount} 项条件提醒`,
+      ...(workOrder.clothTestSummary
+        ? [`- **测布与弹力核验**：${workOrder.clothTestSummary}`]
+        : []),
     ];
     if (workOrder.heldZones.length > 0) {
       workOrderLines.push(
@@ -899,6 +902,9 @@ export function buildWorkerBriefMarkdown({
     "",
     `- **Work Order Status**: ${workOrder.statusLabel}`,
     `- **Conflict & Trigger Audit**: ${workOrder.contradictionCount === 0 ? "0 blocking conflicts" : `${workOrder.contradictionCount} blocking conflict(s)`} · ${workOrder.triggerCount} conditional notice(s)`,
+    ...(workOrder.clothTestSummary
+      ? [`- **Cloth & Stretch Audit**: ${workOrder.clothTestSummary}`]
+      : []),
   ];
   if (workOrder.heldZones.length > 0) {
     workOrderLinesEn.push(
