@@ -4,6 +4,7 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUp,
   Check,
@@ -14,8 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { getGarmentClarification } from "../../lib/module01";
 import type {
   EvaluationResponse,
   GarmentPackage,
@@ -65,12 +67,29 @@ export function LunaReviewPanel({
   onUploadPhoto,
   onUploadDxf,
 }: LunaReviewPanelProps) {
-  const { t, displayGarmentTitle } = useI18n();
+  const { locale, t, displayGarmentTitle } = useI18n();
   const [tab, setTab] = useState<"front" | "back" | "dxf">(
     garment.dxfPreview && !garment.frontImage ? "dxf" : "front",
   );
   const [note, setNote] = useState("");
   const garmentTitle = displayGarmentTitle(garment);
+
+  useEffect(() => {
+    setTab(garment.dxfPreview && !garment.frontImage ? "dxf" : "front");
+  }, [garment.id, garment.dxfPreview, garment.frontImage]);
+
+  const clarification = useMemo(
+    () => getGarmentClarification(garment, gates, locale),
+    [garment, gates, locale],
+  );
+  const gateLabelByKey = useMemo(
+    () =>
+      Object.fromEntries(REVIEW_GATES.map((item) => [item.key, item.labelKey])) as Record<
+        GateKey,
+        MessageKey
+      >,
+    [],
+  );
 
   const passedCount = REVIEW_GATES.filter((g) => gates[g.key] >= 0.72).length;
   const preview = garment.dxfPreview;
@@ -319,25 +338,48 @@ export function LunaReviewPanel({
                     </span>
                     {isEvaluating ? (
                       <Shimmer>{t("reviewPanel.evaluating")}</Shimmer>
-                    ) : null}
+                    ) : (
+                      <span className="text-[12px] font-medium text-[var(--ink-muted)]">
+                        {t("m01.reworkSorted")}
+                      </span>
+                    )}
                   </div>
 
+                  {clarification.contradictions.length > 0 ? (
+                    <div className="flex flex-col gap-1 rounded-xl border border-[var(--warn)]/45 bg-[var(--warn-soft)] px-3 py-2 text-[12px]">
+                      {clarification.contradictions.slice(0, 3).map((issue) => (
+                        <div key={issue.id} className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                          <AlertTriangle
+                            className="size-3.5 shrink-0"
+                            style={{
+                              color: issue.kind === "conflict" ? "var(--accent)" : "var(--warn)",
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{issue.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-col gap-1.5">
-                    {REVIEW_GATES.map((g) => {
-                      const prob = gates[g.key] ?? 0;
-                      const passed = prob >= 0.72;
+                    {clarification.reworkQueue.map((g) => {
+                      const prob = g.score;
+                      const passed = g.passed;
                       return (
                         <div
                           key={g.key}
                           className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/75 px-3 py-2"
                         >
-                          <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
                               className="flex size-4 shrink-0 items-center justify-center rounded-full text-white"
                               style={{
-                                backgroundColor: passed
-                                  ? "var(--pass)"
-                                  : "var(--accent)",
+                                backgroundColor: g.hasConflict
+                                  ? "var(--warn)"
+                                  : passed
+                                    ? "var(--pass)"
+                                    : "var(--accent)",
                               }}
                             >
                               {passed ? (
@@ -347,7 +389,10 @@ export function LunaReviewPanel({
                               )}
                             </span>
                             <span className="truncate atelier-sm font-semibold text-[var(--ink)]">
-                              {t(g.labelKey)}
+                              {t(gateLabelByKey[g.key])}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
+                              {t(`m01.tier.${g.tier}` as MessageKey)}
                             </span>
                             <span
                               className="atelier-sm font-semibold tabular-nums"
@@ -361,10 +406,7 @@ export function LunaReviewPanel({
 
                           <button
                             type="button"
-                            onClick={() => {
-                              onJumpToGate(g.key);
-                              onClose();
-                            }}
+                            onClick={() => onJumpToGate(g.key)}
                             className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 atelier-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
                           >
                             <span>

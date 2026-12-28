@@ -462,7 +462,22 @@ export function App() {
   const [holdModalOpen, setHoldModalOpen] = useState<boolean>(false);
   const readingModeRef = useRef<ReadingMode>(readingMode);
   readingModeRef.current = readingMode;
+  const uploadedBlobUrlsRef = useRef<Set<string>>(new Set());
   const provider: ProviderId = "luna-decisions";
+
+  useEffect(() => {
+    const urls = uploadedBlobUrlsRef.current;
+    return () => {
+      for (const u of urls) {
+        try {
+          URL.revokeObjectURL(u);
+        } catch {
+          // Ignore revoke errors during teardown
+        }
+      }
+      urls.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -704,7 +719,7 @@ export function App() {
         dispatchThread({
           type: "SET_CAMERA",
           threadId: current.threadId,
-          updater: centerCameraForNodes(current.nodes),
+          updater: centerCameraForNodes(current.nodes, readingModeRef.current),
         });
       }, 160);
     };
@@ -1100,6 +1115,7 @@ export function App() {
       triggerLabel?: string,
       forceRefreshHints = false,
       specSignal?: AbortSignal,
+      keepFocus = false,
     ) => {
       const targetThreadId = requestedGarment.id;
       const pendingCheck = specRechecks.get(targetThreadId);
@@ -1163,6 +1179,7 @@ export function App() {
             dxfImageDataUrl: dxfImageDataUrl || undefined,
             message: message || "",
             includeOptionHints: shouldRequestHints,
+            locale,
           }),
         });
 
@@ -1201,6 +1218,18 @@ export function App() {
         }
 
         if (specSignal) return;
+        if (keepFocus) {
+          if (triggerLabel) {
+            setStatusNotice(
+              {
+                key: "status.withTrigger",
+                params: { trigger: triggerLabel },
+              },
+              targetThreadId,
+            );
+          }
+          return;
+        }
 
         const { routingOutcome, targetElement: targetKind } =
           resolveEvaluationTarget(data, hadMessage);
@@ -1303,6 +1332,7 @@ export function App() {
     [
       dispatchDetailBatch,
       dispatchEval,
+      locale,
       runBatchDetailGeneration,
       setIsEvaluatingHints,
       setOptionHints,
@@ -1541,7 +1571,12 @@ export function App() {
   }, [customProjects.length, t]);
 
   const handleConfirmPatch = useCallback(
-    (patch: Partial<GarmentPackage>, triggerLabel: string, card: FixedPresetKind) => {
+    (
+      patch: Partial<GarmentPackage>,
+      triggerLabel: string,
+      card: FixedPresetKind,
+      keepFocus = false,
+    ) => {
       const current = threadStoreRef.current.threads[garment.id]?.garment;
       if (!current) return;
       const updated = setGarment({ ...current, ...patch }, garment.id);
@@ -1563,14 +1598,14 @@ export function App() {
             specRechecks.delete(garment.id);
             return;
           }
-          void runEvaluation(updated, provider, undefined, triggerLabel, false, controller.signal).finally(() => {
+          void runEvaluation(updated, provider, undefined, triggerLabel, false, controller.signal, keepFocus).finally(() => {
             if (specRechecks.get(garment.id)?.controller === controller) specRechecks.delete(garment.id);
           });
         }, 280);
         specRechecks.set(garment.id, { timer, controller });
         return;
       }
-      void runEvaluation(updated, provider, undefined, triggerLabel);
+      void runEvaluation(updated, provider, undefined, triggerLabel, false, undefined, keepFocus);
     },
     [garment.id, provider, runEvaluation, setGarment, specRechecks, syncCustomProject],
   );
@@ -1592,6 +1627,7 @@ export function App() {
   const handleUploadPhoto = useCallback(
     (side: "front" | "back", file: File) => {
       const url = URL.createObjectURL(file);
+      uploadedBlobUrlsRef.current.add(url);
       const stem = file.name.replace(/\.[^.]+$/, "");
       const updated: GarmentPackage =
         side === "front"
@@ -1738,9 +1774,11 @@ export function App() {
         let idx = 0;
         if (!nextGarment.frontImage || imageFiles.length >= 2) {
           const frontFile = imageFiles[idx++];
+          const frontUrl = URL.createObjectURL(frontFile);
+          uploadedBlobUrlsRef.current.add(frontUrl);
           nextGarment = {
             ...nextGarment,
-            frontImage: URL.createObjectURL(frontFile),
+            frontImage: frontUrl,
             viewsConfirmed: false,
             title: frontFile.name.replace(/\.[^.]+$/, ""),
           };
@@ -1749,9 +1787,12 @@ export function App() {
         }
         if (idx < imageFiles.length) {
           const backFile = imageFiles[idx++];
+          const backUrl = URL.createObjectURL(backFile);
+          uploadedBlobUrlsRef.current.add(backUrl);
           nextGarment = {
             ...nextGarment,
-            backImage: URL.createObjectURL(backFile),
+            backImage: backUrl,
+            backImageSource: "real_photo",
             viewsConfirmed: Boolean(nextGarment.frontImage),
             backNote: backFile.name,
           };
@@ -2465,6 +2506,7 @@ export function App() {
             new Blob([receipt.galleryHtml], { type: "text/html; charset=utf-8" }),
           );
           window.open(blobUrl, "_blank", "noopener,noreferrer");
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
         } else {
           window.open(receipt.galleryUrl, "_blank", "noopener,noreferrer");
         }
@@ -3274,6 +3316,57 @@ export function App() {
                     if (pin.preset) {
                       spawnOrFocusElement(pin.preset, provider, true);
                     }
+                  }}
+                  onRemovePin={(pinId) => {
+                    const updated: GarmentPackage = {
+                      ...garment,
+                      pins: garment.pins.filter((p) => p.id !== pinId),
+                    };
+                    setGarment(updated);
+                    syncCustomProject(updated);
+                  }}
+                  onApplyDoubtOption={(doubt, option) => {
+                    const nextProvisional = { ...(garment.provisionalDecisions ?? {}) };
+                    delete nextProvisional[doubt.id];
+                    handleConfirmPatch(
+                      {
+                        ...option.patch,
+                        doubtResolutions: {
+                          ...(garment.doubtResolutions ?? {}),
+                          [doubt.id]: {
+                            optionId: option.id,
+                            optionTitle: option.title,
+                            decidedAt: Date.now(),
+                          },
+                        },
+                        provisionalDecisions: nextProvisional,
+                      },
+                      t("status.doubtApplied", { option: option.title }),
+                      doubt.card,
+                      true,
+                    );
+                  }}
+                  onMarkDoubtProvisional={(doubt, option) => {
+                    const updated: GarmentPackage = {
+                      ...garment,
+                      provisionalDecisions: {
+                        ...(garment.provisionalDecisions ?? {}),
+                        [doubt.id]: {
+                          optionId: option.id,
+                          optionTitle: option.title,
+                          zone: doubt.title,
+                          verifyInSample: option.provisionalVerify,
+                          card: doubt.card,
+                          markedAt: Date.now(),
+                        },
+                      },
+                    };
+                    setGarment(updated);
+                    syncCustomProject(updated);
+                    setStatusNotice({
+                      key: "status.doubtProvisional",
+                      params: { option: option.title },
+                    });
                   }}
                   onUploadPhoto={handleUploadPhoto}
                   onUploadDxf={(file) => void handleUploadDxf(file)}

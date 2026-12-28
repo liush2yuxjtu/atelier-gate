@@ -263,3 +263,100 @@ test("concurrent final archives remain distinct and contain only approved candid
     assert.doesNotMatch(paths.get("gallery.html").toString(), /Candidate Preview|Pending plate|Rejected plate|href="data:image\/svg/);
   }
 });
+
+test("module 01 clarifier detects cross-field conflicts, prioritizes by rework cost, and emits 3-axis doubts", async () => {
+  const conflictingGarment = {
+    ...CONFIRMED_GARMENT,
+    fabric: "poplin",
+    closure: "pull_on",
+    closureConfirmed: false,
+    strapStyle: "strapless_grip",
+    corsetBoning: "none",
+    sleeveStyle: "sleeveless",
+    cuffFinish: "button_cuff",
+    hemOcclusion: "tucked_estimate",
+    silhouetteConfirmed: false,
+    colorConfirmed: false,
+    trimConfirmed: false,
+  };
+  const evaluated = await call(evaluate, { body: { garment: conflictingGarment, locale: "zh-CN" } });
+  assert.equal(evaluated.code, 200);
+  const { clarification } = evaluated.body;
+  assert.ok(clarification, "evaluate response must include clarification");
+  assert.equal(clarification.status, "HOLD_KEY_ZONES");
+  const ids = new Set(clarification.contradictions.map((item) => item.id));
+  assert.ok(ids.has("woven_pull_on_conflict"));
+  assert.ok(ids.has("strapless_support_conflict"));
+  assert.ok(ids.has("sleeveless_cuff_conflict"));
+  assert.ok(ids.has("tucked_hem_trigger"));
+  const queueKeys = clarification.reworkQueue.map((item) => item.key);
+  assert.ok(queueKeys.indexOf("closure") < queueKeys.indexOf("color"), "P1 closure conflict must outrank P4 color");
+  assert.ok(queueKeys.indexOf("silhouette") < queueKeys.indexOf("trim"), "P1 silhouette must outrank P3 trim");
+  assert.ok(clarification.visualDoubts.length >= 2);
+  for (const doubt of clarification.visualDoubts) {
+    assert.ok(doubt.options.length >= 2 && doubt.options.length <= 4);
+    for (const option of doubt.options) {
+      assert.ok(option.impact.appearance && option.impact.pattern && option.impact.seam);
+    }
+  }
+});
+
+test("module 01 work order persists hold reason, provisional items, follow-ups, and measurement methods in bilingual handoffs", async () => {
+  const garmentWithWorkOrder = {
+    ...CONFIRMED_GARMENT,
+    title: "Silk Bias Top",
+    humanApproved: true,
+    draftHoldReason: "Waiting for physical back sample verification",
+    doubtResolutions: {
+      doubt_collar_join: {
+        optionId: "separate_collar",
+        optionTitle: "Separate collar piece + facing",
+        decidedAt: 1_735_000_000_000,
+      },
+    },
+    provisionalDecisions: {
+      doubt_hem_length: {
+        optionId: "hem_hip_level",
+        optionTitle: "Hip-skimming clean straight hem",
+        zone: "Occluded hem length",
+        verifyInSample: "Verify hem does not ride up when arms lift",
+        card: "hem_occlusion",
+        markedAt: 1_735_000_000_000,
+      },
+    },
+  };
+
+  const draftEn = await call(exportHandoff, {
+    body: { garment: garmentWithWorkOrder, evaluation: { gates: PASSING_GATES }, mode: "draft", locale: "en" },
+  });
+  assert.equal(draftEn.code, 200);
+  assert.equal(draftEn.body.workOrder.status, "HOLD_KEY_ZONES");
+  assert.equal(draftEn.body.workOrder.heldZones.length, 1);
+  assert.equal(draftEn.body.workOrder.provisionalItems.length, 1);
+  assert.equal(draftEn.body.workOrder.followUpQuestions.length, 1);
+  assert.equal(draftEn.body.workOrder.measurementMethods.length, 8);
+  const enFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", draftEn.body.packId, "handoff.zip")));
+  const enBrief = enFiles.get("WORKER_BRIEF.md").toString("utf8");
+  assert.match(enBrief, /## 4\. Pattern Work Order & Clarification/);
+  assert.match(enBrief, /Waiting for physical back sample verification/);
+  assert.match(enBrief, /Hip-skimming clean straight hem/);
+  assert.match(enBrief, /POM Measurement Methods/);
+  assert.doesNotMatch(enBrief, /[\u4e00-\u9fff]/, "EN WORKER_BRIEF.md must remain free of CJK");
+
+  const draftZh = await call(exportHandoff, {
+    body: {
+      garment: { ...garmentWithWorkOrder, draftHoldReason: null },
+      evaluation: { gates: PASSING_GATES },
+      mode: "draft",
+      locale: "zh-CN",
+    },
+  });
+  assert.equal(draftZh.code, 200);
+  assert.equal(draftZh.body.workOrder.status, "PROVISIONAL_DRAFT");
+  const zhFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", draftZh.body.packId, "handoff.zip")));
+  const zhBrief = zhFiles.get("WORKER_BRIEF.md").toString("utf8");
+  assert.match(zhBrief, /## 4\. 起版工单与澄清结论/);
+  assert.match(zhBrief, /暂定做法与试样待验效果/);
+  assert.match(zhBrief, /关联追问/);
+  assert.match(zhBrief, /核心部位量法口径/);
+});

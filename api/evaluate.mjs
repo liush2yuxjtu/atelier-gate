@@ -1,4 +1,5 @@
 import { applyV2GateRequirements } from "../shared/garment-spec.mjs";
+import { buildGarmentClarification } from "../shared/module01-clarifier.mjs";
 import {
   PROVIDER_MODELS,
   buildEvaluationDecisionQuestions,
@@ -9,6 +10,7 @@ import {
   evaluateOptionHintsWithLuna,
   readJsonBody,
   resolveGatewayKey,
+  resolveRequestLocale,
   resolveSampleImageDataUrl,
   setCors,
 } from "../server/core.mjs";
@@ -84,6 +86,7 @@ export default async function handler(req, res) {
     const modelMeta = PROVIDER_MODELS["luna-decisions"];
     const apiKey = resolveGatewayKey();
     const garment = { ...body.garment };
+    const locale = resolveRequestLocale(req, body, "zh-CN");
     projectId = garment.id;
     const message = typeof body.message === "string" ? body.message.trim() : "";
 
@@ -93,7 +96,7 @@ export default async function handler(req, res) {
     const visionUrls = [...new Set([frontResolved, backResolved, dxfResolved].filter(Boolean))];
 
     if (!apiKey) {
-      return reply(200, evaluateDeterministicFallback(garment, views, visionUrls.length));
+      return reply(200, evaluateDeterministicFallback(garment, views, visionUrls.length, locale));
     }
 
     const intentPatch = {};
@@ -226,6 +229,12 @@ export default async function handler(req, res) {
       intentMeta,
       optionHints: optionHintsResult.optionHints,
       optionHintsLatencyMs: optionHintsResult.latencyMs || 0,
+      clarification: buildGarmentClarification(garment, {
+        gates,
+        hasFront: Boolean(frontResolved),
+        hasBack: Boolean(backResolved),
+        locale,
+      }),
       timestamp: Date.now(),
     });
   } catch (error) {

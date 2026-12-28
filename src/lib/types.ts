@@ -421,6 +421,133 @@ export interface GarmentPackage {
   // Back-view provenance & drafting hold ticket
   backImageSource?: "real_photo" | "ai_generated" | "missing";
   draftHoldReason?: string | null;
+  // Module 01 visual doubt decisions & provisional-to-verify assumptions
+  doubtResolutions?: Record<string, DoubtResolution>;
+  provisionalDecisions?: Record<string, ProvisionalDecision>;
+}
+
+export type ReworkTier = "P1" | "P2" | "P3" | "P4";
+
+export interface DoubtResolution {
+  optionId: string;
+  optionTitle: string;
+  decidedAt: number;
+}
+
+export interface ProvisionalDecision {
+  optionId: string;
+  optionTitle: string;
+  zone: string;
+  verifyInSample: string;
+  card: FixedPresetKind | "source_board";
+  markedAt: number;
+}
+
+export interface GarmentContradiction {
+  id: string;
+  tier: "P1" | "P2";
+  kind: "conflict" | "trigger";
+  gate: GateKey;
+  card: FixedPresetKind;
+  title: string;
+  summary: string;
+  resolutionHint: string;
+  holdZone: string;
+}
+
+export interface ReworkGateItem {
+  key: GateKey;
+  card: FixedPresetKind;
+  tier: ReworkTier;
+  rank: number;
+  tierLabel: string;
+  score: number;
+  passed: boolean;
+  hasConflict: boolean;
+  hasTrigger: boolean;
+  issueCount: number;
+  issues: GarmentContradiction[];
+}
+
+export interface VisualDoubtFollowUp {
+  id: string;
+  zone: string;
+  question: string;
+  card: FixedPresetKind;
+  triggeredBy?: string;
+}
+
+export interface VisualDoubtOption {
+  id: string;
+  title: string;
+  confidencePct?: number;
+  impact: {
+    appearance: string;
+    pattern: string;
+    seam: string;
+  };
+  patch: Partial<GarmentPackage>;
+  provisionalVerify: string;
+  followUp: VisualDoubtFollowUp | null;
+}
+
+export interface VisualDoubt {
+  id: string;
+  pinId: string | null;
+  side: "front" | "back";
+  x: number;
+  y: number;
+  gate: GateKey;
+  card: FixedPresetKind;
+  reworkTier: "P1" | "P2";
+  title: string;
+  question: string;
+  status: "open" | "resolved" | "provisional";
+  chosenOptionId: string | null;
+  options: VisualDoubtOption[];
+}
+
+export interface MeasurementMethodEntry {
+  key: string;
+  label: string;
+  valueCm: number | null;
+  method: string;
+}
+
+export interface PatternWorkOrder {
+  status: "HOLD_KEY_ZONES" | "PROVISIONAL_DRAFT" | "READY_TO_DRAFT" | "IN_CLARIFICATION";
+  statusLabel: string;
+  passedGateCount: number;
+  totalGateCount: number;
+  contradictionCount: number;
+  triggerCount: number;
+  contradictions: GarmentContradiction[];
+  reworkQueue: ReworkGateItem[];
+  visualDoubts: VisualDoubt[];
+  heldZones: Array<{ zone: string; reason: string; card: FixedPresetKind }>;
+  provisionalItems: Array<{
+    doubtId: string;
+    zone: string;
+    chosenOption: string;
+    verifyInSample: string;
+    card: FixedPresetKind | "source_board";
+  }>;
+  followUpQuestions: VisualDoubtFollowUp[];
+  measurementMethods: MeasurementMethodEntry[];
+}
+
+export interface GarmentClarificationSummary {
+  status: PatternWorkOrder["status"];
+  statusLabel: string;
+  topPriorityGate: GateKey | null;
+  topPriorityCard: Exclude<ElementKind, "source_board">;
+  contradictions: GarmentContradiction[];
+  reworkQueue: ReworkGateItem[];
+  visualDoubts: VisualDoubt[];
+  heldZones: PatternWorkOrder["heldZones"];
+  provisionalItems: PatternWorkOrder["provisionalItems"];
+  followUpQuestions: VisualDoubtFollowUp[];
+  measurementMethods: MeasurementMethodEntry[];
 }
 
 export interface HandoffPackFileEntry {
@@ -446,6 +573,7 @@ export interface HandoffPackReceipt {
   zipBytes: number;
   zipBase64?: string;
   galleryHtml?: string;
+  workOrder?: PatternWorkOrder;
   files: HandoffPackFileEntry[];
   createdAt: number;
 }
@@ -538,6 +666,7 @@ export interface EvaluationResponse {
   intentMeta: { area: string; confidence: number; latencyMs: number } | null;
   optionHints?: OptionHintMap;
   optionHintsLatencyMs?: number;
+  clarification?: GarmentClarificationSummary;
   timestamp: number;
 }
 

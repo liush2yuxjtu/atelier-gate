@@ -425,20 +425,6 @@ export function GarmentMeasureDrawing({
     if (!canvas || !stage) return;
     const renderer = createGarmentStageRenderer(canvas, pluginConfig);
     rendererRef.current = renderer;
-    if (renderer.hasPlugin("ax-red-zone-report")) {
-      const axReport = evaluateAtelierGateRedZoneReport({
-        garmentId: garment?.title || "mia-garment",
-        engine: "atelier-gate-lv3d",
-        easeDeltasCm: [
-          { key: "chest", label: t("v2.pom.chest"), deltaCm: chestEase },
-          { key: "waist", label: t("v2.pom.waist"), deltaCm: waistEase },
-          { key: "hip", label: t("v2.pom.hip"), deltaCm: hipEase },
-        ],
-        enabledPlugins: [...renderer.getEnabledPlugins()],
-      });
-      renderer.setAxRedZoneReport(axReport);
-      publishAtelierGateAxReport("garment", axReport);
-    }
     renderNowRef.current();
 
     const resizeObs =
@@ -456,6 +442,23 @@ export function GarmentMeasureDrawing({
       rendererRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !renderer.hasPlugin("ax-red-zone-report")) return;
+    const axReport = evaluateAtelierGateRedZoneReport({
+      garmentId: garment?.title || "mia-garment",
+      engine: "atelier-gate-lv3d",
+      easeDeltasCm: [
+        { key: "chest", label: t("v2.pom.chest"), deltaCm: chestEase },
+        { key: "waist", label: t("v2.pom.waist"), deltaCm: waistEase },
+        { key: "hip", label: t("v2.pom.hip"), deltaCm: hipEase },
+      ],
+      enabledPlugins: [...renderer.getEnabledPlugins()],
+    });
+    renderer.setAxRedZoneReport(axReport);
+    publishAtelierGateAxReport("garment", axReport);
+  }, [garment?.title, chestEase, waistEase, hipEase, t]);
 
   useEffect(() => {
     renderNowRef.current();

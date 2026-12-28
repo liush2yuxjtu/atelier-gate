@@ -26,8 +26,11 @@ import type {
   EvaluationResponse,
   FixedPresetKind,
   GarmentPackage,
+  LiningChoice,
+  NecklineChoice,
   RuchingChoice,
   SilhouetteChoice,
+  SizeBaseChoice,
   SleeveChoice,
   StrapChoice,
 } from "../../lib/types";
@@ -173,7 +176,7 @@ export function BuilderTrayDock({
                   type="button"
                   onClick={() =>
                     onQuickPatch(
-                      { sleeveStyle: id, silhouetteConfirmed: true },
+                      { sleeveStyle: id, sleeveConfirmed: true },
                       t("sleeve.triggerStyle", { label }),
                     )
                   }
@@ -464,6 +467,118 @@ export function BuilderTrayDock({
             })}
           </div>
         );
+      case "fabric_drape":
+        return (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(
+              [
+                ["full_lined", "fabric.lining.full_lined"],
+                ["half_lined", "fabric.lining.half_lined"],
+                ["unlined_sheer", "fabric.lining.unlined_sheer"],
+              ] as Array<[LiningChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { lining: id },
+                      t("fabric.triggerLining"),
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.lining === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.lining === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.lining === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        );
+      case "landmark_pins":
+        return (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(
+              [
+                ["crew", "neckline.crew"],
+                ["v_neck", "neckline.v_neck"],
+                ["boat", "neckline.boat"],
+                ["square", "neckline.square"],
+                ["stand_collar", "neckline.stand_collar"],
+              ] as Array<[NecklineChoice, MessageKey]>
+            ).map(([id, labelKey]) => {
+              const label = t(labelKey);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    onQuickPatch(
+                      { neckline: id, trimConfirmed: true },
+                      label,
+                    )
+                  }
+                  className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                  style={{
+                    borderColor:
+                      garment.neckline === id ? "var(--ink)" : "var(--border)",
+                    backgroundColor:
+                      garment.neckline === id ? "var(--ink)" : "var(--surface)",
+                    color: garment.neckline === id ? "#ffffff" : "var(--ink)",
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        );
+      case "dxf_frame":
+        return (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(["S", "M", "L"] as SizeBaseChoice[]).map((size) => (
+              <button
+                key={size}
+                type="button"
+                onClick={() =>
+                  onQuickPatch(
+                    garment.garmentSpec?.schemaVersion === 2
+                      ? {
+                          sizeBase: size,
+                          garmentSpec: {
+                            ...garment.garmentSpec,
+                            measurements: {
+                              ...garment.garmentSpec.measurements,
+                              baseSize: size,
+                            },
+                          },
+                        }
+                      : { sizeBase: size, patternConfirmed: true },
+                    size,
+                  )
+                }
+                className="cursor-pointer rounded-full border px-3.5 py-1 atelier-sm font-medium transition-colors duration-150"
+                style={{
+                  borderColor:
+                    garment.sizeBase === size ? "var(--ink)" : "var(--border)",
+                  backgroundColor:
+                    garment.sizeBase === size ? "var(--ink)" : "var(--surface)",
+                  color: garment.sizeBase === size ? "#ffffff" : "var(--ink)",
+                }}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+        );
       default:
         if (!garment.backImage) {
           return (
@@ -569,11 +684,11 @@ export function BuilderTrayDock({
         ) : null}
       </AnimatePresence>
 
-      {/* Gumloop-style Floating AI Prompt Strip (always visible on desktop; toggleable on smartphone) */}
+      {/* Gumloop-style Floating AI Prompt Strip (toggleable across desktop and smartphone) */}
       <div
         data-canvas-ui="true"
-        className={`pointer-events-auto mb-1 flex w-full max-w-xl flex-col items-center gap-1.5 md:mb-0 lg:max-w-[520px] xl:max-w-xl ${
-          aiOpen ? "flex" : "hidden md:flex"
+        className={`pointer-events-auto mb-1 w-full max-w-xl flex-col items-center gap-1.5 md:mb-0 lg:max-w-[520px] xl:max-w-xl ${
+          aiOpen ? "flex" : "hidden"
         }`}
       >
         <div className="flex flex-wrap items-center justify-center gap-2">

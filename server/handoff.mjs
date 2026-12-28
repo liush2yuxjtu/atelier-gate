@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
+import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
   const brief = document.getElementById("brief-md");
@@ -789,11 +790,22 @@ export function buildWorkerBriefMarkdown({
   garment,
   imageEntries,
   evaluation,
+  workOrder: suppliedWorkOrder,
   createdAt,
   locale = "zh-CN",
 }) {
   const isEn = normalizeHandoffLocale(locale) === "en";
   const specs = buildZeroContextSpecs(garment, locale);
+  const hasFront = imageEntries.some((img) => img.role === "front_reference") || Boolean(garment?.frontImage);
+  const hasBack = imageEntries.some((img) => img.role === "back_reference") || Boolean(garment?.backImage);
+  const workOrder =
+    suppliedWorkOrder ??
+    buildPatternWorkOrder(garment, {
+      gates: evaluation?.gates,
+      hasFront,
+      hasBack,
+      locale: isEn ? "en" : "zh-CN",
+    });
 
   const zoomCount = imageEntries.filter(
     (img) => img.specRole === "zoom_in" || img.role === "spec_zoom_in",
@@ -804,6 +816,50 @@ export function buildWorkerBriefMarkdown({
   const refCount = imageEntries.length - zoomCount - angleCount;
 
   if (!isEn) {
+    const workOrderLines = [
+      "## 4. 起版工单与澄清结论",
+      "",
+      `- **工单状态**：${workOrder.statusLabel}`,
+      `- **冲突与条件检查**：${workOrder.contradictionCount === 0 ? "0 处阻断冲突" : `${workOrder.contradictionCount} 处冲突待解`} · ${workOrder.triggerCount} 项条件提醒`,
+    ];
+    if (workOrder.heldZones.length > 0) {
+      workOrderLines.push(
+        "",
+        "### 暂缓作图部位",
+        ...workOrder.heldZones.map((hz) => `- **${hz.zone}**：${hz.reason}`),
+      );
+    }
+    if (workOrder.provisionalItems.length > 0) {
+      workOrderLines.push(
+        "",
+        "### 暂定做法与试样待验效果",
+        ...workOrder.provisionalItems.map(
+          (item) =>
+            `- **${item.zone}**：暂定「${item.chosenOption}」｜试样验证：${item.verifyInSample}`,
+        ),
+      );
+    }
+    if (workOrder.followUpQuestions.length > 0) {
+      workOrderLines.push(
+        "",
+        "### 关联追问",
+        ...workOrder.followUpQuestions.map(
+          (fq) => `- **${fq.zone}**：${fq.question}`,
+        ),
+      );
+    }
+    workOrderLines.push(
+      "",
+      "### 核心部位量法口径",
+      "",
+      "| 部位 | 目标尺寸 (cm) | 量法口径 |",
+      "|---|---:|---|",
+      ...workOrder.measurementMethods.map(
+        (m) => `| ${m.label} | ${m.valueCm != null ? m.valueCm : "待核"} | ${m.method} |`,
+      ),
+      "",
+    );
+
     const lines = [
       `# 打版规格图集 · ${garment.title || "Garment"}`,
       "",
@@ -833,9 +889,54 @@ export function buildWorkerBriefMarkdown({
       "|---|---|",
       ...specs.map(([k, v]) => `| ${k} | ${v} |`),
       "",
+      ...workOrderLines,
     ];
     return lines.join("\n");
   }
+
+  const workOrderLinesEn = [
+    "## 4. Pattern Work Order & Clarification",
+    "",
+    `- **Work Order Status**: ${workOrder.statusLabel}`,
+    `- **Conflict & Trigger Audit**: ${workOrder.contradictionCount === 0 ? "0 blocking conflicts" : `${workOrder.contradictionCount} blocking conflict(s)`} · ${workOrder.triggerCount} conditional notice(s)`,
+  ];
+  if (workOrder.heldZones.length > 0) {
+    workOrderLinesEn.push(
+      "",
+      "### Held Drafting Zones",
+      ...workOrder.heldZones.map((hz) => `- **${hz.zone}**: ${hz.reason}`),
+    );
+  }
+  if (workOrder.provisionalItems.length > 0) {
+    workOrderLinesEn.push(
+      "",
+      "### Provisional Decisions (Verify on Sample)",
+      ...workOrder.provisionalItems.map(
+        (item) =>
+          `- **${item.zone}**: Provisional "${item.chosenOption}" | Sample Check: ${item.verifyInSample}`,
+      ),
+    );
+  }
+  if (workOrder.followUpQuestions.length > 0) {
+    workOrderLinesEn.push(
+      "",
+      "### Linked Follow-Up Questions",
+      ...workOrder.followUpQuestions.map(
+        (fq) => `- **${fq.zone}**: ${fq.question}`,
+      ),
+    );
+  }
+  workOrderLinesEn.push(
+    "",
+    "### POM Measurement Methods",
+    "",
+    "| Point | Target (cm) | Method |",
+    "|---|---:|---|",
+    ...workOrder.measurementMethods.map(
+      (m) => `| ${m.label} | ${m.valueCm != null ? m.valueCm : "TBD"} | ${m.method} |`,
+    ),
+    "",
+  );
 
   const lines = [
     `# Design Spec Image Set · ${garment.title || "Garment"}`,
@@ -866,6 +967,7 @@ export function buildWorkerBriefMarkdown({
     "|---|---|",
     ...specs.map(([k, v]) => `| ${k} | ${v} |`),
     "",
+    ...workOrderLinesEn,
   ];
   return lines.join("\n");
 }

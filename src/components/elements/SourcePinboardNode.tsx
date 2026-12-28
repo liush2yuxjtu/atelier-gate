@@ -3,10 +3,11 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { Check, FileUp, GripHorizontal, ImagePlus, MapPinPlus, Maximize2, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, FileUp, GripHorizontal, HelpCircle, ImagePlus, MapPinPlus, Maximize2, Sparkles, X } from "lucide-react";
 import { motion } from "motion/react";
 import {
   useEffect,
+  useMemo,
   useReducer,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -19,13 +20,17 @@ import {
   pinboardTransition,
   type StageView,
 } from "../../lib/machines";
+import { getGarmentClarification } from "../../lib/module01";
 import type {
   EvaluationResponse,
+  FixedPresetKind,
   GarmentPackage,
   GateKey,
   GateProbabilities,
   LandmarkPin,
   PinRole,
+  VisualDoubt,
+  VisualDoubtOption,
 } from "../../lib/types";
 import { Shimmer } from "../ai-elements";
 
@@ -37,8 +42,11 @@ interface SourcePinboardNodeProps {
   activeGate: GateKey | null;
   dragHandleProps: { onPointerDown: (e: ReactPointerEvent) => void };
   onSelectGate: (gate: GateKey) => void;
-  onSelectPreset: (preset: import("../../lib/types").FixedPresetKind) => void;
+  onSelectPreset: (preset: FixedPresetKind) => void;
   onAddPin: (pin: LandmarkPin) => void;
+  onRemovePin?: (pinId: string) => void;
+  onApplyDoubtOption?: (doubt: VisualDoubt, option: VisualDoubtOption) => void;
+  onMarkDoubtProvisional?: (doubt: VisualDoubt, option: VisualDoubtOption) => void;
   onUploadPhoto: (side: "front" | "back", file: File) => void;
   onUploadDxf: (file: File) => void;
   onRunCheck: () => void;
@@ -66,12 +74,15 @@ export function SourcePinboardNode({
   onSelectGate,
   onSelectPreset,
   onAddPin,
+  onRemovePin,
+  onApplyDoubtOption,
+  onMarkDoubtProvisional,
   onUploadPhoto,
   onUploadDxf,
   onRunCheck,
   onExpandReview,
 }: SourcePinboardNodeProps) {
-  const { t, displayGarmentTitle, displayPinLabel } = useI18n();
+  const { locale, t, displayGarmentTitle, displayPinLabel } = useI18n();
   const garmentTitle = displayGarmentTitle(garment);
   const [pinboard, dispatchPinboard] = useReducer(
     pinboardTransition,
@@ -80,6 +91,20 @@ export function SourcePinboardNode({
   );
   const { stageView, pinMode } = pinboard;
   const [pinBarOpen, setPinBarOpen] = useState(false);
+  const [activeDoubtId, setActiveDoubtId] = useState<string | null>(null);
+  const clarification = useMemo(
+    () => getGarmentClarification(garment, gates, locale),
+    [garment, gates, locale],
+  );
+  const activeDoubt = useMemo(
+    () => clarification.visualDoubts.find((d) => d.id === activeDoubtId) ?? null,
+    [clarification.visualDoubts, activeDoubtId],
+  );
+  const openDoubtCount = clarification.visualDoubts.filter((d) => d.status === "open").length;
+  const gateLabelMap = useMemo(
+    () => Object.fromEntries(GATE_LABELS.map((item) => [item.key, item.labelKey])) as Record<GateKey, MessageKey>,
+    [],
+  );
   const hasFrontImage = Boolean(garment.frontImage);
   const hasBackImage = Boolean(garment.backImage);
   const activeViewHasImage = canPlacePinOnView(
@@ -95,6 +120,10 @@ export function SourcePinboardNode({
       hasBackImage,
     });
   }, [hasFrontImage, hasBackImage]);
+
+  useEffect(() => {
+    setActiveDoubtId(null);
+  }, [garment.id]);
 
   function handleStageClick(e: ReactMouseEvent<HTMLDivElement>) {
     if (pinMode.phase !== "placing" || stageView === "flat") return;
@@ -383,11 +412,14 @@ export function SourcePinboardNode({
             </div>
           )}
 
-          {/* Interactive Tailor Landmark Pins (Front & Back) — Rework-Cost Graded (T3-1) */}
+          {/* Interactive Tailor Landmark Pins (Front & Back) — Rework-Cost Graded (T3-1) + Spot Doubts */}
           {stageView !== "flat" &&
             garment.pins
               .filter((p) => p.side === stageView)
               .map((pin) => {
+                const matchedDoubt = clarification.visualDoubts.find(
+                  (d) => d.pinId === pin.id,
+                );
                 const pinPassed = gates[pin.gate] >= 0.72;
                 const pinLabel = displayPinLabel(garment.id, pin);
                 const isWholeGarmentRework =
@@ -398,37 +430,66 @@ export function SourcePinboardNode({
                 const reworkLabel = isWholeGarmentRework
                   ? t("pinboard.reworkWhole")
                   : t("pinboard.reworkLocal");
+                const isCustomPin = pin.id.startsWith("pin-");
                 return (
-                  <motion.button
+                  <div
                     key={pin.id}
-                    type="button"
-                    whileHover={{ scale: 1.12 }}
-                    whileTap={{ scale: 0.94 }}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      if (pin.preset) onSelectPreset(pin.preset);
-                      else onSelectGate(pin.gate);
-                    }}
                     style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-                    className="group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
-                    aria-label={t("pinboard.pinAria", { label: pinLabel })}
+                    className="group absolute -translate-x-1/2 -translate-y-1/2"
                   >
-                    <span
-                      className="flex size-6 items-center justify-center rounded-full border-2 border-white shadow-md"
-                      style={{
-                        backgroundColor: pinPassed ? "var(--pass)" : "var(--accent)",
-                        boxShadow:
-                          !pinPassed && isWholeGarmentRework
-                            ? "0 0 0 5px rgba(217, 56, 30, 0.24), 0 3px 10px rgba(0,0,0,0.28)"
-                            : undefined,
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.12 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        if (matchedDoubt) {
+                          setActiveDoubtId((prev) =>
+                            prev === matchedDoubt.id ? null : matchedDoubt.id,
+                          );
+                          return;
+                        }
+                        if (pin.preset) onSelectPreset(pin.preset);
+                        else onSelectGate(pin.gate);
                       }}
+                      className="cursor-pointer border-none bg-transparent p-0"
+                      aria-label={t("pinboard.pinAria", { label: pinLabel })}
                     >
-                      {pinPassed ? (
-                        <Check className="size-3 text-white" strokeWidth={2.8} />
-                      ) : (
-                        <span className="size-1.5 rounded-full bg-white" />
-                      )}
-                    </span>
+                      <span
+                        className="flex size-6 items-center justify-center rounded-full border-2 border-white shadow-md"
+                        style={{
+                          backgroundColor:
+                            matchedDoubt?.status === "provisional"
+                              ? "var(--warn)"
+                              : pinPassed
+                                ? "var(--pass)"
+                                : "var(--accent)",
+                          boxShadow:
+                            !pinPassed && isWholeGarmentRework
+                              ? "0 0 0 5px rgba(217, 56, 30, 0.24), 0 3px 10px rgba(0,0,0,0.28)"
+                              : undefined,
+                        }}
+                      >
+                        {pinPassed ? (
+                          <Check className="size-3 text-white" strokeWidth={2.8} />
+                        ) : (
+                          <span className="size-1.5 rounded-full bg-white" />
+                        )}
+                      </span>
+                    </motion.button>
+                    {isCustomPin && onRemovePin ? (
+                      <button
+                        type="button"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onRemovePin(pin.id);
+                        }}
+                        aria-label={t("m01.removePinAria")}
+                        className="absolute -top-2 -right-2 hidden size-4 cursor-pointer items-center justify-center rounded-full bg-[var(--ink)] text-white shadow group-hover:flex"
+                      >
+                        <X className="size-2.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)]/92 px-2.5 py-0.5 atelier-sm text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                       <span>{pinLabel}</span>
                       {!pinPassed ? (
@@ -443,6 +504,53 @@ export function SourcePinboardNode({
                           {reworkLabel}
                         </span>
                       ) : null}
+                    </span>
+                  </div>
+                );
+              })}
+
+          {/* Unpinned Visual Doubt Rings (Module 01 Step 04) */}
+          {stageView !== "flat" &&
+            clarification.visualDoubts
+              .filter((d) => !d.pinId && d.side === stageView)
+              .map((doubt) => {
+                const selected = activeDoubtId === doubt.id;
+                const dotColor =
+                  doubt.status === "resolved"
+                    ? "var(--pass)"
+                    : doubt.status === "provisional"
+                      ? "var(--warn)"
+                      : "var(--accent)";
+                return (
+                  <motion.button
+                    key={doubt.id}
+                    type="button"
+                    data-visual-doubt-pin={doubt.id}
+                    whileHover={{ scale: 1.12 }}
+                    whileTap={{ scale: 0.94 }}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setActiveDoubtId((prev) =>
+                        prev === doubt.id ? null : doubt.id,
+                      );
+                    }}
+                    style={{ left: `${doubt.x}%`, top: `${doubt.y}%` }}
+                    className="group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
+                    aria-label={doubt.title}
+                  >
+                    <span
+                      className="flex size-7 items-center justify-center rounded-full border-2 border-white shadow-md"
+                      style={{
+                        backgroundColor: dotColor,
+                        boxShadow: selected
+                          ? "0 0 0 5px rgba(37, 99, 235, 0.28)"
+                          : "0 0 0 4px rgba(217, 56, 30, 0.18)",
+                      }}
+                    >
+                      <HelpCircle className="size-3.5 text-white" aria-hidden="true" />
+                    </span>
+                    <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 whitespace-nowrap rounded-full bg-[var(--ink)]/92 px-2.5 py-0.5 atelier-sm text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                      {doubt.title}
                     </span>
                   </motion.button>
                 );
@@ -563,7 +671,7 @@ export function SourcePinboardNode({
         </div>
       </div>
 
-      {/* Big Visual 2-Column Gate Chips (No % clutter) */}
+      {/* Big Visual 2-Column Gate Chips (Sorted by Rework Cost + Spot Doubts + Conflicts) */}
       <div className="flex flex-col gap-3 px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           {isEvaluating ? (
@@ -574,10 +682,33 @@ export function SourcePinboardNode({
             </span>
           )}
           <div className="flex shrink-0 items-center gap-1.5">
+            {clarification.visualDoubts.length > 0 ? (
+              <button
+                type="button"
+                data-open-doubts-btn="true"
+                onClick={() =>
+                  setActiveDoubtId((prev) =>
+                    prev
+                      ? null
+                      : (clarification.visualDoubts.find((d) => d.status === "open")?.id ??
+                        clarification.visualDoubts[0]?.id ??
+                        null),
+                  )
+                }
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+              >
+                <HelpCircle className="size-3.5 text-[var(--warn)]" aria-hidden="true" />
+                <span>
+                  {t("m01.doubtBtn", {
+                    count: openDoubtCount || clarification.visualDoubts.length,
+                  })}
+                </span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onExpandReview}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 atelier-sm font-semibold text-[var(--ink)] transition-colors duration-150 hover:border-[var(--ink)]"
             >
               <Maximize2 className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
               <span>{t("pinboard.expandReview")}</span>
@@ -586,7 +717,7 @@ export function SourcePinboardNode({
               type="button"
               onClick={onRunCheck}
               disabled={isEvaluating}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)] px-3.5 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--ink)] px-3 py-1.5 atelier-sm font-semibold text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
               <span>{t("pinboard.recheck")}</span>
@@ -594,15 +725,215 @@ export function SourcePinboardNode({
           </div>
         </div>
 
+        {/* Progressive-Disclosure Conflict & Conditional Trigger Alert Strip */}
+        {clarification.contradictions.length > 0 ? (
+          <div
+            data-contradiction-strip="true"
+            className="flex flex-col gap-1.5 rounded-2xl border border-[var(--warn)]/45 bg-[var(--warn-soft)] px-3 py-2.5"
+          >
+            {clarification.contradictions.slice(0, 2).map((issue) => (
+              <button
+                key={issue.id}
+                type="button"
+                onClick={() => onSelectPreset(issue.card)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] text-[var(--ink)] hover:opacity-85"
+              >
+                <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+                  <AlertTriangle
+                    className="size-3.5 shrink-0"
+                    style={{
+                      color: issue.kind === "conflict" ? "var(--accent)" : "var(--warn)",
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{issue.title}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink)]">
+                  {t("m01.jumpCard")}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Inline On-Spot Visual Doubt Drawer (2-4 Options with Look / Pattern / Seam Impact) */}
+        {activeDoubt ? (
+          <div
+            data-doubt-drawer={activeDoubt.id}
+            data-scrollable="true"
+            className="flex max-h-[320px] flex-col gap-2.5 overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-[13px] font-bold text-[var(--ink)]">
+                  {t("m01.doubtDrawerTitle", { title: activeDoubt.title })}
+                </span>
+                <span
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor:
+                      activeDoubt.status === "resolved"
+                        ? "var(--pass-soft)"
+                        : activeDoubt.status === "provisional"
+                          ? "var(--warn-soft)"
+                          : "var(--accent-soft)",
+                    color:
+                      activeDoubt.status === "resolved"
+                        ? "var(--pass)"
+                        : activeDoubt.status === "provisional"
+                          ? "var(--warn)"
+                          : "var(--accent)",
+                  }}
+                >
+                  {activeDoubt.status === "resolved"
+                    ? t("m01.resolvedBadge")
+                    : activeDoubt.status === "provisional"
+                      ? t("m01.provisionalBadge")
+                      : t("m01.openBadge")}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDoubtId(null)}
+                aria-label={t("m01.doubtClose")}
+                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {clarification.visualDoubts.length > 1 ? (
+              <div className="flex flex-wrap gap-1">
+                {clarification.visualDoubts.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveDoubtId(item.id)}
+                    className="cursor-pointer rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition-colors"
+                    style={{
+                      borderColor:
+                        item.id === activeDoubt.id ? "var(--ink)" : "var(--border)",
+                      backgroundColor:
+                        item.id === activeDoubt.id ? "var(--ink)" : "var(--bg-canvas)",
+                      color:
+                        item.id === activeDoubt.id ? "var(--selected-ink)" : "var(--ink)",
+                    }}
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              {activeDoubt.options.map((opt) => {
+                const chosen = activeDoubt.chosenOptionId === opt.id;
+                const pct =
+                  typeof opt.confidencePct === "number" && opt.confidencePct >= 45
+                    ? opt.confidencePct
+                    : 0;
+                return (
+                  <div
+                    key={opt.id}
+                    className="relative overflow-hidden rounded-xl border p-2.5"
+                    style={{
+                      borderColor: chosen ? "var(--ink)" : "var(--border)",
+                      backgroundColor: chosen
+                        ? "var(--surface-subtle)"
+                        : "var(--bg-canvas)",
+                    }}
+                  >
+                    {pct && !chosen ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-[var(--hint-soft)]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    ) : null}
+                    <div className="relative z-1 flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-[var(--ink)]">
+                        {opt.title}
+                      </span>
+                      {pct ? (
+                        <span className="text-[12px] font-semibold tabular-nums text-[var(--ink-muted)]">
+                          {pct}%
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="relative z-1 mt-1.5 grid grid-cols-1 gap-0.5 text-[12px] text-[var(--ink-muted)]">
+                      <div>
+                        <strong className="text-[var(--ink)]">{t("m01.impactAppearance")}</strong>{" "}
+                        {opt.impact.appearance}
+                      </div>
+                      <div>
+                        <strong className="text-[var(--ink)]">{t("m01.impactPattern")}</strong>{" "}
+                        {opt.impact.pattern}
+                      </div>
+                      <div>
+                        <strong className="text-[var(--ink)]">{t("m01.impactSeam")}</strong>{" "}
+                        {opt.impact.seam}
+                      </div>
+                    </div>
+                    <div className="relative z-1 mt-2 flex flex-wrap items-center gap-1.5">
+                      {onApplyDoubtOption ? (
+                        <button
+                          type="button"
+                          onClick={() => onApplyDoubtOption(activeDoubt, opt)}
+                          className="cursor-pointer rounded-full bg-[var(--ink)] px-3 py-1 text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
+                        >
+                          {t("m01.chooseOption")}
+                        </button>
+                      ) : null}
+                      {onMarkDoubtProvisional ? (
+                        <button
+                          type="button"
+                          onClick={() => onMarkDoubtProvisional(activeDoubt, opt)}
+                          className="cursor-pointer rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[12px] font-semibold text-[var(--ink)] transition-colors hover:border-[var(--warn)]"
+                        >
+                          {t("m01.markProvisional")}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {clarification.followUpQuestions.length > 0 ? (
+              <div className="flex flex-col gap-1 rounded-xl bg-[var(--hint-soft)] px-2.5 py-2 text-[12px]">
+                <span className="font-bold text-[var(--hint)]">
+                  {t("m01.followUpTitle")}
+                </span>
+                {clarification.followUpQuestions.map((fq) => (
+                  <button
+                    key={fq.id}
+                    type="button"
+                    onClick={() => onSelectPreset(fq.card)}
+                    className="flex cursor-pointer items-center justify-between gap-2 text-left text-[var(--ink)] hover:underline"
+                  >
+                    <span>
+                      {fq.zone} · {fq.question}
+                    </span>
+                    <span className="shrink-0 font-semibold text-[var(--hint)]">
+                      {t("m01.jumpCard")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-2 gap-2">
-          {GATE_LABELS.map((item) => {
-            const prob = gates[item.key] ?? 0;
-            const passed = prob >= 0.72;
+          {clarification.reworkQueue.map((item) => {
+            const passed = item.passed;
             const active = activeGate === item.key;
+            const labelKey = gateLabelMap[item.key];
             return (
               <button
                 key={item.key}
                 type="button"
+                data-rework-tier={item.tier}
                 onClick={() => onSelectGate(item.key)}
                 className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-transparent bg-[var(--bg-canvas)]/80 px-3.5 py-2.5 text-left transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]"
                 style={
@@ -611,18 +942,27 @@ export function SourcePinboardNode({
                         borderColor: "var(--accent)",
                         backgroundColor: "var(--accent-soft)",
                       }
-                    : undefined
+                    : item.hasConflict
+                      ? {
+                          borderColor: "var(--warn)",
+                          backgroundColor: "var(--warn-soft)",
+                        }
+                      : undefined
                 }
               >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2">
                   <span
                     className="size-2.5 shrink-0 rounded-full"
                     style={{
-                      backgroundColor: passed ? "var(--pass)" : "var(--accent)",
+                      backgroundColor: item.hasConflict
+                        ? "var(--warn)"
+                        : passed
+                          ? "var(--pass)"
+                          : "var(--accent)",
                     }}
                   />
                   <span className="truncate atelier-body font-semibold text-[var(--ink)]">
-                    {t(item.labelKey)}
+                    {t(labelKey)}
                   </span>
                 </span>
                 {passed ? (
@@ -631,7 +971,11 @@ export function SourcePinboardNode({
                     strokeWidth={2.8}
                     aria-hidden="true"
                   />
-                ) : null}
+                ) : (
+                  <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-muted)]">
+                    {t(`m01.tier.${item.tier}` as MessageKey)}
+                  </span>
+                )}
               </button>
             );
           })}

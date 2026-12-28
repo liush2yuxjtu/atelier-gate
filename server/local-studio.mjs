@@ -61,6 +61,8 @@ const MIME = {
   ".ico": "image/x-icon",
   ".mp4": "video/mp4",
   ".woff2": "font/woff2",
+  ".wasm": "application/wasm",
+  ".bin": "application/octet-stream",
   ".txt": "text/plain; charset=utf-8",
   ".dxf": "application/dxf",
 };
@@ -114,12 +116,13 @@ async function resolveStaticFile(pathname) {
     return null;
   }
 
-  // SPA rewrite from vercel.json: /app and /app/(?!assets/|samples/).* -> /app/index.html
+  // SPA rewrite from vercel.json: /app and /app/(?!assets/|data/|samples/).* -> /app/index.html
   if (
     decoded === "/app" ||
     decoded === "/app/" ||
     (decoded.startsWith("/app/") &&
       !decoded.startsWith("/app/assets/") &&
+      !decoded.startsWith("/app/data/") &&
       !decoded.startsWith("/app/samples/"))
   ) {
     const appIndex = resolve(DIST_DIR, "app/index.html");

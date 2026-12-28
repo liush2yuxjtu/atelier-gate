@@ -10,6 +10,7 @@ import { renderDxfToPngDataUrl } from "../../lib/dxf";
 import { PatternMeasurements } from "./PatternMeasurements";
 import { GarmentMeasureDrawing } from "./GarmentMeasureDrawing";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { getPatternWorkOrder } from "../../lib/module01";
 import { resolveOptionHintVisual } from "../../lib/optionHints";
 import type {
   AvatarStandardChoice,
@@ -699,6 +700,7 @@ export function DxfPatternNode({
 ------------------------------------------------------------------ */
 export function ReadySealNode({
   garment,
+  evaluation,
   handoffPack,
   isPackingHandoff,
   isBatchGenerating,
@@ -725,6 +727,24 @@ export function ReadySealNode({
 }) {
   const { locale, t, displayGarmentTitle } = useI18n();
   const garmentTitle = displayGarmentTitle(garment);
+  const workOrder = useMemo(
+    () =>
+      getPatternWorkOrder(
+        garment,
+        evaluation?.gates ?? {
+          views: 1,
+          color: 1,
+          fabric: 1,
+          trim: 1,
+          sleeve: 1,
+          silhouette: 1,
+          closure: 1,
+          pattern: 1,
+        },
+        locale,
+      ),
+    [garment, evaluation?.gates, locale],
+  );
 
   const dxfThumbUrl = useMemo(
     () => (garment.dxfPreview ? renderDxfToPngDataUrl(garment.dxfPreview) : null),
@@ -848,6 +868,33 @@ export function ReadySealNode({
           </span>
           <span className="rounded-full bg-[var(--pass)] px-2.5 py-0.5 text-[13px] font-semibold text-white">
             {t("readySeal.noJsonBadge")}
+          </span>
+        </div>
+
+        {/* Pattern Work Order Status Strip (Module 01 Step 05) */}
+        <div
+          data-work-order-status={workOrder.status}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[12.5px]"
+          style={{
+            borderColor:
+              workOrder.status === "READY_TO_DRAFT"
+                ? "var(--pass)"
+                : "var(--warn)",
+            backgroundColor:
+              workOrder.status === "READY_TO_DRAFT"
+                ? "var(--pass-soft)"
+                : "var(--warn-soft)",
+          }}
+        >
+          <span className="font-semibold text-[var(--ink)]">
+            {t("m01.workOrderHeading")} · {workOrder.statusLabel}
+          </span>
+          <span className="tabular-nums text-[var(--ink-muted)]">
+            {t("m01.workOrderSummary", {
+              held: workOrder.heldZones.length,
+              prov: workOrder.provisionalItems.length,
+              fu: workOrder.followUpQuestions.length,
+            })}
           </span>
         </div>
 

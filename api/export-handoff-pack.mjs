@@ -11,6 +11,7 @@ import {
 } from "../server/core.mjs";
 import { readBundledTechnicalFlat, resolveReferenceImages } from "../server/images.mjs";
 import { hasLockedV2Measurements, hasReadyV2Fabric } from "../shared/garment-spec.mjs";
+import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 import { areAllGatesPassed } from "../server/machines/gateRoutingMachine.mjs";
 import {
   buildOfflineGalleryHtml,
@@ -207,11 +208,19 @@ export default async function handler(req, res) {
 
     const packId = [safeSlug, createdAt, randomUUID()].join("-");
 
+    const workOrder = buildPatternWorkOrder(garment, {
+      gates: evaluation?.gates,
+      hasFront: Boolean(front),
+      hasBack: Boolean(back),
+      locale,
+    });
+
     const workerBriefMd = buildWorkerBriefMarkdown({
       packId,
       garment,
       imageEntries,
       evaluation,
+      workOrder,
       createdAt,
       locale,
     });
@@ -276,6 +285,7 @@ export default async function handler(req, res) {
       zipBytes: zipBuffer.length,
       zipBase64: includeInline ? zipBuffer.toString("base64") : undefined,
       galleryHtml: includeInline ? zipGalleryHtml : undefined,
+      workOrder,
       persisted,
       files: imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest),
       createdAt,

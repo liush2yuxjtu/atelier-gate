@@ -144,6 +144,28 @@ try {
   const subRes = await fetch(`${baseUrl}/app/unknown-subroute`);
   check("dist_app_rewrite_200", subRes.status === 200);
 
+  const stockDataRes = await fetch(`${baseUrl}/app/data/company-stock-v2.json`);
+  const stockJson = stockDataRes.ok ? await stockDataRes.json() : null;
+  check(
+    "dist_app_data_stock_json",
+    stockDataRes.status === 200 &&
+      (stockDataRes.headers.get("content-type") || "").includes("application/json") &&
+      stockJson?.format === 2 &&
+      Array.isArray(stockJson?.entries) &&
+      stockJson.entries.length > 3000,
+    `status=${stockDataRes.status} entries=${stockJson?.entries?.length ?? 0}`,
+  );
+
+  const wasmRes = await fetch(`${baseUrl}/app/data/cloth_solver.wasm`);
+  const wasmBuf = wasmRes.ok ? Buffer.from(await wasmRes.arrayBuffer()) : Buffer.alloc(0);
+  check(
+    "dist_app_data_cloth_wasm",
+    wasmRes.status === 200 &&
+      (wasmRes.headers.get("content-type") || "").includes("application/wasm") &&
+      wasmBuf.subarray(0, 4).toString("binary") === "\0asm",
+    `status=${wasmRes.status} bytes=${wasmBuf.length}`,
+  );
+
   const funnelRes = await fetch(`${baseUrl}/funnel`);
   check("probe_public_funnel_404", funnelRes.status === 404, `status=${funnelRes.status}`);
 
@@ -193,10 +215,19 @@ try {
     }),
   });
   const evalJson = await evalRes.json();
+  const evalClarification = evalJson.result?.structuredContent?.clarification;
   check(
     "mcp_evaluate_fallback_200",
     evalRes.status === 200 && evalJson.result?.isError === false && Object.keys(evalJson.result?.structuredContent?.gates || {}).length === 8,
     `gates=${Object.keys(evalJson.result?.structuredContent?.gates || {}).length}`,
+  );
+  check(
+    "mcp_evaluate_clarification",
+    Array.isArray(evalClarification?.reworkQueue) &&
+      evalClarification.reworkQueue.length === 8 &&
+      Array.isArray(evalClarification?.visualDoubts) &&
+      evalClarification.visualDoubts.length >= 1,
+    `status=${evalClarification?.status} doubts=${evalClarification?.visualDoubts?.length ?? 0}`,
   );
 
   const presetsRes = await fetch(`${baseUrl}/mcp`, {

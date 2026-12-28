@@ -636,34 +636,52 @@ export function InfiniteCanvas({
                   </button>
                 </div>
               ) : null}
-              {renderNode(node, {
-                onPointerDown: (event: ReactPointerEvent) => {
-                  if (event.button !== 0) return;
-                  const target = event.target as HTMLElement;
-                  if (target.closest("button, input, textarea, select, label")) return;
-                  event.stopPropagation();
-                  onFocusNode(node.id);
-                  const dragEvent = {
-                    type: "START_NODE_DRAG" as const,
-                    pointerId: event.pointerId,
-                    nodeId: node.id,
-                    pointerX: event.clientX,
-                    pointerY: event.clientY,
-                    startX: node.x,
-                    startY: node.y,
-                  };
-                  pointerStateRef.current = canvasPointerTransition(
-                    pointerStateRef.current,
-                    dragEvent,
-                  );
-                  dispatchPointer(dragEvent);
-                  try {
-                    viewportRef.current?.setPointerCapture(event.pointerId);
-                  } catch {
-                    // Ignore synthetic/canceled pointer capture errors
-                  }
-                },
-              })}
+              {readerOpen && readerNode?.id === node.id ? (
+                <div
+                  data-reader-docked-placeholder="true"
+                  className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[var(--border-strong)] bg-[var(--surface)]/85 px-6 py-10 text-center"
+                >
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--accent)]">
+                    <BookOpen className="size-3.5" aria-hidden="true" />
+                    <span>{t("reader.titleBadge")}</span>
+                  </span>
+                  <span className="atelier-body font-semibold text-[var(--ink)]">
+                    {getNodeLabel(node)}
+                  </span>
+                  <span className="atelier-sm text-[var(--ink-muted)]">
+                    {t("reader.dockedPlaceholder")}
+                  </span>
+                </div>
+              ) : (
+                renderNode(node, {
+                  onPointerDown: (event: ReactPointerEvent) => {
+                    if (event.button !== 0) return;
+                    const target = event.target as HTMLElement;
+                    if (target.closest("button, input, textarea, select, label")) return;
+                    event.stopPropagation();
+                    onFocusNode(node.id);
+                    const dragEvent = {
+                      type: "START_NODE_DRAG" as const,
+                      pointerId: event.pointerId,
+                      nodeId: node.id,
+                      pointerX: event.clientX,
+                      pointerY: event.clientY,
+                      startX: node.x,
+                      startY: node.y,
+                    };
+                    pointerStateRef.current = canvasPointerTransition(
+                      pointerStateRef.current,
+                      dragEvent,
+                    );
+                    dispatchPointer(dragEvent);
+                    try {
+                      viewportRef.current?.setPointerCapture(event.pointerId);
+                    } catch {
+                      // Ignore synthetic/canceled pointer capture errors
+                    }
+                  },
+                })
+              )}
             </motion.div>
           );
         })}

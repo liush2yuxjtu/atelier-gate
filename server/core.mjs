@@ -8,6 +8,7 @@ import {
   hasReadyV2Fabric,
   TOPOLOGY_OPTIONS,
 } from "../shared/garment-spec.mjs";
+import { buildGarmentClarification } from "../shared/module01-clarifier.mjs";
 export { resolveLocalImageBuffer, resolveSampleImageDataUrl, TMP_GENERATED_DIR, TMP_HANDOFFS_DIR } from "./images.mjs";
 import {
   SERVER_STATE_MACHINES,
@@ -989,7 +990,7 @@ export async function callLunaDecisions({
   }
 }
 
-export function evaluateDeterministicFallback(garment, { front, back }, visionCount) {
+export function evaluateDeterministicFallback(garment, { front, back }, visionCount, locale = "zh-CN") {
   const spec = garment.garmentSpec;
   const fabricConfirmed = spec ? hasReadyV2Fabric(spec) : garment.fabric && garment.fabricConfirmed;
   const patternConfirmed = spec ? hasLockedV2Measurements(spec) : garment.sizeBase && garment.patternConfirmed;
@@ -1055,6 +1056,12 @@ export function evaluateDeterministicFallback(garment, { front, back }, visionCo
     intentMeta: null,
     optionHints: {},
     optionHintsLatencyMs: 0,
+    clarification: buildGarmentClarification(garment, {
+      gates,
+      hasFront: Boolean(front),
+      hasBack: Boolean(back),
+      locale,
+    }),
     timestamp: Date.now(),
   };
 }
