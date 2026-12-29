@@ -39,12 +39,14 @@ import {
 } from "../../lib/trackpadGestures";
 import type {
   FabricChoice,
+  FabricElasticityTier,
   FabricSelection,
   GarmentFeel,
   GarmentPackage,
   SloperTryOnAudit,
   VolumeTier,
 } from "../../lib/types";
+import { DesignerFabricCompare } from "./DesignerFabricCompare";
 
 const GRID_W = 25;
 const GRID_H = 25;
@@ -54,6 +56,7 @@ const FLOOR_Y = -0.273;
 const CORNER_INDICES = [0, GRID_W - 1, GRID_H * GRID_W - 1, (GRID_H - 1) * GRID_W] as const;
 const CORNER_LABELS = ["C1", "C2", "C3", "C4"] as const;
 const TRYON_RIG_ID = 5;
+const COMPARE_RIG_ID = 6;
 
 const RIGS = [
   { id: 0, key: "v2.preview.rig.drape" },
@@ -61,6 +64,7 @@ const RIGS = [
   { id: 4, key: "v2.preview.rig.ruching" },
   { id: 2, key: "v2.preview.rig.cantilever" },
   { id: TRYON_RIG_ID, key: "v2.preview.rig.tryon" },
+  { id: COMPARE_RIG_ID, key: "v2.preview.rig.compare" },
 ] as const;
 
 type TryOnAngle = "front" | "side" | "back";
@@ -255,6 +259,7 @@ export function Fabric3DPreviewPlaceholder({
   onTestInspect,
   onL4Metrics,
   onTryOnReport,
+  onSelectStretchTier,
 }: {
   selected: boolean;
   volumeTier: VolumeTier;
@@ -267,6 +272,7 @@ export function Fabric3DPreviewPlaceholder({
   onTestInspect?: (event: { kind: "rig" | "view" | "grain"; value: string }) => void;
   onL4Metrics?: (metrics: { cornerHeightsCm: [number, number, number, number]; digitalFolds: number }) => void;
   onTryOnReport?: (report: SloperTryOnAudit) => void;
+  onSelectStretchTier?: (tier: FabricElasticityTier) => void;
 }) {
   const { t, locale } = useI18n();
   const stageRef = useRef<HTMLElement>(null);
@@ -771,19 +777,19 @@ export function Fabric3DPreviewPlaceholder({
   const prevRigRef = useRef<number>(rig);
   // React to rig / physics / grain / dye / viewMode / wind / gravity updates
   useEffect(() => {
-    const wasTryOn = prevRigRef.current === TRYON_RIG_ID;
+    const wasNonSim = prevRigRef.current === TRYON_RIG_ID || prevRigRef.current === COMPARE_RIG_ID;
     prevRigRef.current = rig;
-    if (rig === TRYON_RIG_ID) return;
+    if (rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID) return;
     const sim = simRef.current;
     if (!sim) return;
     const needReinit =
-      wasTryOn ||
+      wasNonSim ||
       sim.initializedRig !== rig ||
       Math.abs(sim.initializedSize - physics.swatchSizeM) > 0.015;
     if (sim.initializedRig !== rig) {
       stateRef.current.cam = defaultCameraForRig(rig);
     }
-    sim.applyPhysics(needReinit, wasTryOn ? 96 : 52);
+    sim.applyPhysics(needReinit, wasNonSim ? 96 : 52);
     if (!needReinit) {
       sim.ex.cloth_impulse_flick(PTR_A, 0.09, 0.18, 0.08);
       for (let i = 0; i < 6; i++) sim.ex.cloth_step(PTR_A, FIXED_DT);
@@ -1313,10 +1319,11 @@ export function Fabric3DPreviewPlaceholder({
       data-selected={selected ? "true" : "false"}
       data-ready={ready ? "true" : "false"}
       data-tryon-active={rig === TRYON_RIG_ID ? "true" : "false"}
+      data-compare-active={rig === COMPARE_RIG_ID ? "true" : "false"}
     >
       <canvas
         ref={canvasRef}
-        hidden={rig === TRYON_RIG_ID}
+        hidden={rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID}
         className="fabric-preview-figure lv-canvas"
         aria-label={t("v2.preview.canvasAria")}
         data-tug={hand}
@@ -1350,6 +1357,13 @@ export function Fabric3DPreviewPlaceholder({
           onPointerUp={onTryOnPointerUp}
           onPointerCancel={onTryOnPointerUp}
           onLostPointerCapture={onTryOnPointerUp}
+        />
+      ) : null}
+
+      {rig === COMPARE_RIG_ID ? (
+        <DesignerFabricCompare
+          activeTier={fabric?.elasticityTier ?? null}
+          onApplyStretchTier={onSelectStretchTier}
         />
       ) : null}
 
@@ -1444,7 +1458,12 @@ export function Fabric3DPreviewPlaceholder({
                 setRig(item.id);
                 onTestInspect?.({
                   kind: "rig",
-                  value: item.id === TRYON_RIG_ID ? "tryon" : t(item.key),
+                  value:
+                    item.id === TRYON_RIG_ID
+                      ? "tryon"
+                      : item.id === COMPARE_RIG_ID
+                        ? "compare"
+                        : t(item.key),
                 });
               }}
             >
@@ -1452,23 +1471,25 @@ export function Fabric3DPreviewPlaceholder({
             </button>
           ))}
         </div>
-        <div className="lv-pill-group" role="group" aria-label={t("v2.preview.viewLabel")}>
-          {SHADERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={viewMode === item.id}
-              onClick={() => {
-                setViewMode(item.id);
-                const viewTag = item.id === 1 ? "strain" : item.id === 2 ? "folds" : "fabric";
-                onTestInspect?.({ kind: "view", value: viewTag });
-              }}
-            >
-              {t(item.key)}
-            </button>
-          ))}
-        </div>
-        {rig !== TRYON_RIG_ID ? (
+        {rig !== COMPARE_RIG_ID ? (
+          <div className="lv-pill-group" role="group" aria-label={t("v2.preview.viewLabel")}>
+            {SHADERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={viewMode === item.id}
+                onClick={() => {
+                  setViewMode(item.id);
+                  const viewTag = item.id === 1 ? "strain" : item.id === 2 ? "folds" : "fabric";
+                  onTestInspect?.({ kind: "view", value: viewTag });
+                }}
+              >
+                {t(item.key)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {rig !== TRYON_RIG_ID && rig !== COMPARE_RIG_ID ? (
           <div className="lv-pill-group lv-pill-compact" role="group" aria-label={t("v2.preview.grainLabel")}>
             {GRAINS.map((item) => (
               <button
@@ -1488,22 +1509,25 @@ export function Fabric3DPreviewPlaceholder({
       </div>
 
       {/* Top-Right Quiet Material Telemetry Strip */}
-      <div className="lv-telemetry" aria-live="polite">
-        <span className="lv-tel-title">{activeName}</span>
-        <span className="lv-tel-sep" aria-hidden="true">·</span>
-        <span className="lv-tel-num">{Math.round(physics.weight)} g/m²</span>
-        <span className="lv-tel-sep" aria-hidden="true">·</span>
-        <span className="lv-tel-num">{primaryMetric.label} {primaryMetric.value}</span>
-        <span className="lv-tel-sep lv-tel-extra" aria-hidden="true">·</span>
-        <span className="lv-tel-num lv-tel-extra">
-          {t("v2.preview.metric.strain", {
-            warp: telemetry.warpStrain.toFixed(1),
-            weft: telemetry.weftStrain.toFixed(1),
-          })}
-        </span>
-      </div>
+      {rig !== COMPARE_RIG_ID ? (
+        <div className="lv-telemetry" aria-live="polite">
+          <span className="lv-tel-title">{activeName}</span>
+          <span className="lv-tel-sep" aria-hidden="true">·</span>
+          <span className="lv-tel-num">{Math.round(physics.weight)} g/m²</span>
+          <span className="lv-tel-sep" aria-hidden="true">·</span>
+          <span className="lv-tel-num">{primaryMetric.label} {primaryMetric.value}</span>
+          <span className="lv-tel-sep lv-tel-extra" aria-hidden="true">·</span>
+          <span className="lv-tel-num lv-tel-extra">
+            {t("v2.preview.metric.strain", {
+              warp: telemetry.warpStrain.toFixed(1),
+              weft: telemetry.weftStrain.toFixed(1),
+            })}
+          </span>
+        </div>
+      ) : null}
 
       {/* Bottom Floating Lite Viewer Control Capsule */}
+      {rig !== COMPARE_RIG_ID ? (
       <div className="fabric-preview-caption" onPointerDown={(e) => e.stopPropagation()}>
         <div role="group" aria-label={t("v2.preview.controls")} className="fabric-preview-capsule">
           {rig === TRYON_RIG_ID ? (
@@ -1575,6 +1599,7 @@ export function Fabric3DPreviewPlaceholder({
           </div>
         </div>
       </div>
+      ) : null}
     </section>
   );
 }

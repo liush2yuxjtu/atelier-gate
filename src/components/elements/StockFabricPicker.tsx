@@ -1,21 +1,34 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ELASTICITY_TIERS } from "../../../shared/garment-spec.mjs";
+import { ERP_STRETCH_TIERS, getErpStretchTier } from "../../../shared/fabric-stretch-tiers.mjs";
 import { loadCompanyStock, loadStockFabrics, type FabricCatalogEntry } from "../../lib/fabricCatalog";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type MessageKey } from "../../lib/i18n";
 import type { FabricElasticityTier, FabricSelection } from "../../lib/types";
 
 const PAGE_SIZE = 12;
-const ALL_TIERS = ["all", ...ELASTICITY_TIERS] as const;
+// Ordered 4 -> 3 -> 2 -> 1 to match company ERP stretch codes (4=none -> 1=high)
+const ALL_TIERS = ["all", ...ERP_STRETCH_TIERS.map((entry) => entry.tier)] as const;
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().trim();
 
-export function StockFabricPicker({ selected, choose }: {
+export function StockFabricPicker({
+  selected,
+  choose,
+  tierFilter,
+  onTierFilterChange,
+}: {
   selected: FabricSelection | null;
   choose: (entry: FabricCatalogEntry) => number | null;
+  tierFilter?: FabricElasticityTier | "all";
+  onTierFilterChange?: (tier: FabricElasticityTier | "all") => void;
 }) {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
-  const [tier, setTier] = useState<FabricElasticityTier | "all">("all");
+  const [internalTier, setInternalTier] = useState<FabricElasticityTier | "all">("all");
+  const tier = tierFilter ?? internalTier;
+  const setTier = (next: FabricElasticityTier | "all") => {
+    setInternalTier(next);
+    onTierFilterChange?.(next);
+  };
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [entries, setEntries] = useState<FabricCatalogEntry[]>();
@@ -68,12 +81,21 @@ export function StockFabricPicker({ selected, choose }: {
         <div className="spec-segments" role="group" aria-label={t("v2.catalog.filter")}>
           {ALL_TIERS.map((value) => (
             <button type="button" key={value} aria-pressed={tier === value}
+              data-tier-filter={value}
               onClick={() => { setTier(value); setPage(0); }}>
-              {value === "all" ? t("v2.catalog.all") : t(`v2.elasticity.${value}`)}
+              {value === "all"
+                ? t("v2.catalog.all")
+                : t(`dfc.tier.${getErpStretchTier(value).erpCode}.short` as MessageKey)}
             </button>
           ))}
         </div>
       </div>
+      {tier !== "all" ? (
+        <p className="dfc-tier-guide" role="status" data-active-tier-guide={tier}>
+          <strong>{t(`dfc.tier.${getErpStretchTier(tier).erpCode}.short` as MessageKey)}</strong>
+          <span> · {getErpStretchTier(tier).weftRange} · {t(`dfc.tier.${getErpStretchTier(tier).erpCode}.route` as MessageKey)}</span>
+        </p>
+      ) : null}
       {blockedChest !== null ? (
         <p className="spec-warning" role="status">{t("v2.catalog.unlockChest", { value: blockedChest })}</p>
       ) : null}
@@ -105,7 +127,7 @@ export function StockFabricPicker({ selected, choose }: {
                 style={{ "--swatch-color": entry.color } as CSSProperties} aria-hidden="true" />
               <span className="spec-quiet" title={company?.elasticitySource
                 ? t(`v2.catalog.tierSource.${company.elasticitySource}`) : undefined}>
-                {company?.colorCard ?? entry.skuId} · {t(`v2.elasticity.${entry.elasticityTier}`)}
+                {company?.colorCard ?? entry.skuId} · {t(`dfc.tier.${getErpStretchTier(entry.elasticityTier).erpCode}.short` as MessageKey)}
               </span>
               <strong>{entry.name[locale]}</strong>
               {company ? <span className="spec-quiet">{company.spu}</span> : null}

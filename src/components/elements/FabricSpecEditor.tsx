@@ -19,7 +19,13 @@ import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
 import { isOutsideHintThreshold, resolveOptionHintVisual } from "../../lib/optionHints";
 import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
-import type { GarmentPackage, NodeHintProps, SloperTryOnAudit, TopologyField } from "../../lib/types";
+import type {
+  FabricElasticityTier,
+  GarmentPackage,
+  NodeHintProps,
+  SloperTryOnAudit,
+  TopologyField,
+} from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
 import { StockFabricPicker } from "./StockFabricPicker";
@@ -86,6 +92,7 @@ export function FabricSpecEditor({
   const spec = getGarmentSpec(garment);
   const { fabric, topology, feel } = spec;
   const [section, setSection] = useState<(typeof SECTIONS)[number]>("stock");
+  const [stockTierFilter, setStockTierFilter] = useState<FabricElasticityTier | "all">("all");
   const [threshold, setThreshold] = useState(95);
   const [showFolded, setShowFolded] = useState(false);
   const [activeOption, setActiveOption] = useState<string | null>(null);
@@ -235,6 +242,10 @@ export function FabricSpecEditor({
         onTestInspect={handleTestInspect}
         onL4Metrics={setLiveL4}
         onTryOnReport={setLiveTryOn}
+        onSelectStretchTier={(tier) => {
+          setStockTierFilter(tier);
+          setSection("stock");
+        }}
       />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
@@ -496,7 +507,12 @@ export function FabricSpecEditor({
                   </button>
                 </div>
               ) : null}
-              <StockFabricPicker selected={fabric} choose={chooseFabric} />
+              <StockFabricPicker
+                selected={fabric}
+                choose={chooseFabric}
+                tierFilter={stockTierFilter}
+                onTierFilterChange={setStockTierFilter}
+              />
             </>
           ) : section === "topology" ? (
             <>
