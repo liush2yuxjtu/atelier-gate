@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
@@ -21,6 +23,21 @@ const scriptHash = createHash("sha256").update(GALLERY_SCRIPT).digest("base64");
 const INLINE_GALLERY_CSP = `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${scriptHash}'; base-uri 'none'; form-action 'none'`;
 export const GALLERY_CSP = `${INLINE_GALLERY_CSP}; frame-ancestors 'none'; sandbox allow-scripts allow-downloads allow-popups`;
 import { deflateRawSync } from "node:zlib";
+
+export async function readLocalCheckPng(path) {
+  if (typeof path !== "string" || !/\.png$/i.test(path)) return null;
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+  const file = await open(path, flags).catch(() => null);
+  if (!file) return null;
+  try {
+    if (!(await file.stat()).isFile()) return null;
+    const buffer = await file.readFile();
+    const image = identifyRasterImage(buffer);
+    return image?.mime === "image/png" ? { buffer, ...image } : null;
+  } finally {
+    await file.close();
+  }
+}
 
 /* ------------------------------------------------------------------
    Zero-dependency RFC-1951 / PKZIP archive builder
@@ -788,6 +805,45 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
   return rows;
 }
 
+const LOCAL_CHECK_HEADING = "局部 3D 参数核验 / Local 3D Checks";
+const LOCAL_CHECK_LABELS = {
+  "flare-sleeve": ["喇叭袖", "Flare sleeve"],
+  "pleated-collar": ["褶领", "Pleated collar"],
+  "local-pleat": ["局部褶", "Local pleat"],
+  "hem-drape": ["下摆垂坠", "Hem drape"],
+  "elastic-cuff": ["松紧袖口", "Elastic cuff"],
+};
+
+export function localCheckZoneLabel(zone, isEn) {
+  if (typeof zone !== "string" || !zone.trim()) return isEn ? "Local check" : "局部核验";
+  return Object.hasOwn(LOCAL_CHECK_LABELS, zone) ? LOCAL_CHECK_LABELS[zone][isEn ? 1 : 0] : zone;
+}
+
+function localCheckRows(garment, imageEntries) {
+  const checks = garment.garmentSpec?.localChecks;
+  if (!Array.isArray(checks)) return [];
+  const receipts = new Map(imageEntries.filter((img) => img.role === "local_check").map((img) => [img.localCheckIndex, img]));
+  return checks.flatMap((check, index) => {
+    if (!check || typeof check !== "object" || Array.isArray(check)) return [];
+    return [[check.zone, check.ratio, check.finishedEdgeCm, check.pairedEdgeCm, check.precisionMm,
+      check.backend, check.status, receipts.get(index)?.sha256 ?? check.receiptSha256]];
+  });
+}
+
+function localCheckHeaders(isEn) {
+  return isEn
+    ? ["Zone", "Ratio", "Finished edge (cm)", "Paired edge (cm)", "Precision (mm)", "Backend", "Status", "SHA-256"]
+    : ["部位", "倍率", "成品边 (cm)", "配对边 (cm)", "精度 (mm)", "后端", "状态", "SHA-256"];
+}
+
+function localCheckCell(value) {
+  return typeof value === "string" || Number.isFinite(value) ? String(value) : "—";
+}
+
+function localCheckMarkdownCell(value) {
+  return escapeHtml(localCheckCell(value)).replace(/\|/g, "&#124;").replace(/[\r\n]+/g, " ");
+}
+
 export function buildWorkerBriefMarkdown({
   packId,
   garment,
@@ -816,7 +872,18 @@ export function buildWorkerBriefMarkdown({
   const angleCount = imageEntries.filter(
     (img) => img.specRole === "different_angle" || img.role === "spec_different_angle",
   ).length;
-  const refCount = imageEntries.length - zoomCount - angleCount;
+  const receiptCount = imageEntries.filter((img) => img.role === "local_check").length;
+  const refCount = imageEntries.length - zoomCount - angleCount - receiptCount;
+  const localChecks = localCheckRows(garment, imageEntries);
+  const receiptTable = localChecks.length ? [
+    "",
+    `## ${LOCAL_CHECK_HEADING}`,
+    "",
+    `| ${localCheckHeaders(isEn).join(" | ")} |`,
+    "|---|---:|---:|---:|---:|---|---|---|",
+    ...localChecks.map((row) => `| ${row.map(localCheckMarkdownCell).join(" | ")} |`),
+    "",
+  ] : [];
 
   if (!isEn) {
     const workOrderLines = [
@@ -870,7 +937,7 @@ export function buildWorkerBriefMarkdown({
       `# 打版规格图集 · ${garment.title || "Garment"}`,
       "",
       `- **导出日期**：${new Date(createdAt).toLocaleDateString("zh-CN")}`,
-      `- **图集组成**：${refCount} 张参考原图 · ${zoomCount} 张局部放大特写 · ${angleCount} 张不同视角图`,
+      `- **图集组成**：${refCount} 张参考原图 · ${zoomCount} 张局部放大特写 · ${angleCount} 张不同视角图${receiptCount ? ` · ${receiptCount} 张局部 3D 回执` : ""}`,
       `- **定稿状态**：${garment.humanApproved ? "设计师已选图确认" : "参考图"}`,
       "",
       "## 1. 图集清单",
@@ -879,7 +946,7 @@ export function buildWorkerBriefMarkdown({
       "|---:|---|---|---|",
       ...imageEntries.map(
         (img, idx) =>
-          `| ${idx + 1} | \`${img.path}\` | ${img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "局部特写" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "不同视角" : "参考原图"} | ${img.label} |`,
+          `| ${idx + 1} | \`${img.path}\` | ${img.role === "local_check" ? "局部 3D 回执" : img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "局部特写" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "不同视角" : "参考原图"} | ${img.role === "local_check" ? localCheckMarkdownCell(img.label) : img.label} |`,
       ),
       "",
       "## 2. 制版要点",
@@ -896,6 +963,7 @@ export function buildWorkerBriefMarkdown({
       ...specs.map(([k, v]) => `| ${k} | ${v} |`),
       "",
       ...workOrderLines,
+      ...receiptTable,
     ];
     return lines.join("\n");
   }
@@ -951,7 +1019,7 @@ export function buildWorkerBriefMarkdown({
     `# Design Spec Image Set · ${garment.title || "Garment"}`,
     "",
     `- **Date**: ${new Date(createdAt).toLocaleDateString("en-US")}`,
-    `- **Plates**: ${refCount} reference · ${zoomCount} zoom-in detail · ${angleCount} different-angle`,
+    `- **Plates**: ${refCount} reference · ${zoomCount} zoom-in detail · ${angleCount} different-angle${receiptCount ? ` · ${receiptCount} local 3D check` : ""}`,
     `- **Status**: ${garment.humanApproved ? "Designer Approved" : "Reference Only"}`,
     "",
     "## 1. Image Index",
@@ -960,7 +1028,7 @@ export function buildWorkerBriefMarkdown({
     "|---:|---|---|---|",
     ...imageEntries.map(
       (img, idx) =>
-        `| ${idx + 1} | \`${img.path}\` | ${img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "Zoom-In" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "Different Angle" : "Reference"} | ${img.label} |`,
+        `| ${idx + 1} | \`${img.path}\` | ${img.role === "local_check" ? "Local 3D Check" : img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "Zoom-In" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "Different Angle" : "Reference"} | ${img.role === "local_check" ? localCheckMarkdownCell(img.label) : img.label} |`,
     ),
     "",
     "## 2. Pattern-Making Notes",
@@ -977,6 +1045,7 @@ export function buildWorkerBriefMarkdown({
     ...specs.map(([k, v]) => `| ${k} | ${v} |`),
     "",
     ...workOrderLinesEn,
+    ...receiptTable,
   ];
   return lines.join("\n");
 }
@@ -1040,14 +1109,15 @@ export function buildOfflineGalleryHtml({
 
   const renderCard = (img, idx) => {
     const dataUrl = escapeHtml(`data:${img.mime};base64,${img.buffer.toString("base64")}`);
+    const isLocalCheck = img.role === "local_check";
     const roleTag =
       img.specRole === "zoom_in" || img.role === "spec_zoom_in"
         ? { text: ui.badgeZoom, cls: "badge-zoom" }
         : img.specRole === "different_angle" || img.role === "spec_different_angle"
           ? { text: ui.badgeAngle, cls: "badge-angle" }
           : { text: ui.badgeRef, cls: "badge-ref" };
-    const thumbnail = `<img src="${dataUrl}" alt="${escapeHtml(img.label)}" />
-          <span class="role-badge ${roleTag.cls}">${escapeHtml(roleTag.text)}</span>`;
+    const thumbnail = `<img src="${dataUrl}" alt="${escapeHtml(img.label)}" />${isLocalCheck
+      ? "" : `<span class="role-badge ${roleTag.cls}">${escapeHtml(roleTag.text)}</span>`}`;
     const stage = img.trustedTechnicalFlat
       ? `<div class="stage">${thumbnail}</div>`
       : `<a href="${dataUrl}" target="_blank" rel="noopener noreferrer" class="stage" title="${escapeHtml(ui.clickFull)}">${thumbnail}</a>`;
@@ -1056,7 +1126,7 @@ export function buildOfflineGalleryHtml({
         ${stage}
         <figcaption class="caption">
           <div class="caption-top">
-            <span class="idx">0${idx + 1}</span>
+            ${isLocalCheck ? "" : `<span class="idx">0${idx + 1}</span>`}
             <strong>${escapeHtml(img.label)}</strong>
           </div>
         </figcaption>
@@ -1076,8 +1146,25 @@ export function buildOfflineGalleryHtml({
       img.specRole !== "zoom_in" &&
       img.role !== "spec_zoom_in" &&
       img.specRole !== "different_angle" &&
-      img.role !== "spec_different_angle",
+      img.role !== "spec_different_angle" &&
+      img.role !== "local_check",
   );
+  const localItems = indexed.filter(({ img }) => img.role === "local_check");
+  const localChecks = localCheckRows(garment, imageEntries);
+  const localSection = localChecks.length ? `
+    <section class="group-section">
+      <h2 class="group-title">${LOCAL_CHECK_HEADING}</h2>
+      ${localItems.length ? `<div class="grid">${localItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div>` : ""}
+      <div class="local-check-table">
+        <table aria-label="${LOCAL_CHECK_HEADING}">
+          <thead><tr>${localCheckHeaders(isEn).map((header) => `<th scope="col">${escapeHtml(header)}</th>`).join("")}</tr></thead>
+          <tbody>${localChecks.map(([zone, ...values]) => `<tr data-zone="${escapeHtml(localCheckCell(zone))}">
+            <th scope="row">${escapeHtml(localCheckZoneLabel(zone, isEn))}</th>
+            ${values.map((value) => `<td>${escapeHtml(localCheckCell(value))}</td>`).join("")}
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </section>` : "";
 
   const sectionsHtml = [
     zoomItems.length > 0
@@ -1089,6 +1176,7 @@ export function buildOfflineGalleryHtml({
     refItems.length > 0
       ? `<section class="group-section"><h2 class="group-title">${escapeHtml(ui.secRef)} (${refItems.length})</h2><div class="grid">${refItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div></section>`
       : "",
+    localSection,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1220,6 +1308,10 @@ export function buildOfflineGalleryHtml({
   .caption-top { display: flex; align-items: center; gap: 8px; font-size: 15px; }
   .idx { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: var(--accent); }
   .caption-meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .local-check-table { margin-top: 14px; overflow-x: auto; background: var(--surface); }
+  .local-check-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .local-check-table th, .local-check-table td { padding: 8px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
+  .local-check-table td:last-child { overflow-wrap: anywhere; white-space: normal; min-width: 16ch; }
   .panel {
     background: var(--surface);
     border: 1px solid var(--border);

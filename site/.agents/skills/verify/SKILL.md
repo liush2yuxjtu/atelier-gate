@@ -41,6 +41,10 @@ done
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
 
+## Local 3D elastic cuff
+
+On the built app open `/app/?dev=1&lang=zh-CN&preset=clo-sya0942`. Select 面料拼料 → 专注读 → 局部 3D → 皮筋袖口. Keep the default camera and fabric. Wait for the four thumbnails. Evaluate the contents of `scripts/local3d_cuff_live.js` in this tab. The probe checks the gathered silhouette in the main canvas and every thumbnail. Select 1.8× and press minus once. Repeat the probe at 1.7×. Leave the sample unlocked. This is a visual regression check. Verify the solver separately before reporting hardware acceleration.
+
 ## Stock, construction and measurements
 
 Run both Chromium commands on Boat from a checkout with the candidate `dist/`. The workbench verifier intercepts evaluation requests with fixture hints. The browser still fetches the real compiled stock index and uses the real reader and workspace.

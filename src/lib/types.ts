@@ -4,6 +4,9 @@ import type {
   INTERLINING_FIRMNESS,
   INTERLINING_ZONES,
   LEGACY_POM_KEYS,
+  LOCAL_CHECK_MODES,
+  LOCAL_CHECK_STATUSES,
+  LOCAL_CHECK_ZONES,
   MEASUREMENT_CATEGORIES,
   MEASUREMENT_SOURCES,
   POM_KEYS,
@@ -348,6 +351,31 @@ export interface FabricSelection {
   clothTestReceipt?: ClothTestReceipt;
 }
 
+export type LocalCheckZone = (typeof LOCAL_CHECK_ZONES)[number] | (string & {});
+export type LocalCheckStatus = (typeof LOCAL_CHECK_STATUSES)[number];
+export type LocalCheckMode = (typeof LOCAL_CHECK_MODES)[number];
+
+export interface LocalCheckReceipt {
+  id: string;
+  zone: LocalCheckZone;
+  label?: string;
+  ratio: number;
+  finishedEdgeCm?: number | null;
+  pairedEdgeCm?: number | null;
+  fabricTier?: FabricElasticityTier;
+  mode: LocalCheckMode;
+  backend: "webgpu" | "wasm" | "metal" | "native" | "cpu";
+  precisionMm: number;
+  status: LocalCheckStatus;
+  confidencePct?: number | null;
+  sourceFile?: string | null;
+  pieceName?: string | null;
+  receiptImageDataUrl?: string | null;
+  receiptPath?: string | null;
+  receiptSha256?: string | null;
+  verifiedAt: string;
+}
+
 export interface GarmentFeel {
   volumeTier: VolumeTier;
   cuffElasticTier: CuffElasticTier;
@@ -357,6 +385,7 @@ export interface GarmentFeel {
   interliningFirmness?: InterliningFirmness;
   specialCraftAlert?: boolean;
   customFullnessVerified?: boolean;
+  customCuffVerified?: boolean;
   flareExpansionCm: number;
   fullnessRatio: number;
   cuffContractionRatio: number;
@@ -383,6 +412,7 @@ export interface GarmentSpecV2 {
   topology: GarmentTopology;
   feel: GarmentFeel;
   measurements: GarmentMeasurements;
+  localChecks?: LocalCheckReceipt[];
 }
 
 export interface GarmentPackage {

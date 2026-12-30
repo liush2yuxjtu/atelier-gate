@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { renderLocal3dThumbnailDataUrl } from "../../../../../src/lib/local3dEngine.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, "../../../../..");
@@ -127,7 +128,7 @@ try {
   const hJson = await hRes.json();
   check(
     "local_health_200",
-    hRes.status === 200 && hJson.ok === true && hJson.service === "atelier-gate" && hJson.tools === 6 && hJson.mcp_endpoint === "/mcp",
+    hRes.status === 200 && hJson.ok === true && hJson.service === "atelier-gate" && hJson.tools === 7 && hJson.mcp_endpoint === "/mcp",
     `status=${hRes.status} tools=${hJson.tools}`,
   );
   check("nosniff_header", hRes.headers.get("x-content-type-options") === "nosniff");
@@ -166,6 +167,27 @@ try {
     `status=${wasmRes.status} bytes=${wasmBuf.length}`,
   );
 
+  const localWasmPath = "/app/data/cloth_xpbd_5mm.wasm";
+  const localWasmRes = await fetch(`${baseUrl}${localWasmPath}`);
+  const localWasmMime = localWasmRes.headers.get("content-type");
+  check("dist_app_data_local_3d_wasm", localWasmRes.ok && localWasmMime === "application/wasm",
+    `status=${localWasmRes.status} contentType=${localWasmMime}`);
+
+  const networkFetch = globalThis.fetch;
+  globalThis.fetch = (input, init) => input === localWasmPath
+    ? Promise.resolve(localWasmRes.clone())
+    : networkFetch(input, init);
+  try {
+    const { result } = await renderLocal3dThumbnailDataUrl({
+      zone: "elastic-cuff", ratio: 2, fabricTier: "none", mode: "gpu-5mm",
+    });
+    check("local_3d_wasm_elastic_5mm", result.backend === "wasm" && result.verdict === "PASS" &&
+      result.precisionMm > 0 && result.precisionMm <= 5 && Number.isFinite(result.maxStrainPct),
+    `backend=${result.backend} particleDistanceMm=${result.precisionMm} verdict=${result.verdict}`);
+  } finally {
+    globalThis.fetch = networkFetch;
+  }
+
   const funnelRes = await fetch(`${baseUrl}/funnel`);
   check("probe_public_funnel_404", funnelRes.status === 404, `status=${funnelRes.status}`);
 
@@ -199,7 +221,8 @@ try {
   });
   const listJson = await listRes.json();
   const toolNames = (listJson.result?.tools || []).map((t) => t.name);
-  check("mcp_tools_list_6", listRes.status === 200 && toolNames.length === 6 && toolNames.includes("atelier_gate_generate_approval_image"), `tools=${toolNames.join(",")}`);
+  check("mcp_tools_list_7", listRes.status === 200 && toolNames.length === 7 &&
+    toolNames.includes("atelier_gate_generate_approval_image") && toolNames.includes("atelier_gate_local_3d_check"), `tools=${toolNames.join(",")}`);
 
   const evalRes = await fetch(`${baseUrl}/mcp`, {
     method: "POST",
@@ -272,7 +295,8 @@ try {
   // 4. Stdio MCP live roundtrip
   const stdioReplies = await runStdioMcpCheck();
   check("stdio_mcp_init", stdioReplies[0]?.result?.serverInfo?.name === "atelier-gate");
-  check("stdio_mcp_tools_list", (stdioReplies[1]?.result?.tools || []).length === 6);
+  const stdioTools = stdioReplies[1]?.result?.tools || [];
+  check("stdio_mcp_tools_list", stdioTools.length === 7 && stdioTools.some(({ name }) => name === "atelier_gate_local_3d_check"));
   check(
     "stdio_mcp_handoff_routes",
     stdioReplies[2]?.result?.isError === false &&

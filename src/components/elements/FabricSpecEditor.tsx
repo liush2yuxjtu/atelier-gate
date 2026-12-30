@@ -34,18 +34,20 @@ import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
 import type {
   FabricElasticityTier,
   GarmentPackage,
+  LocalCheckReceipt,
   NodeHintProps,
   SloperTryOnAudit,
   TopologyField,
   VolumeTier,
 } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
+import { Local3DCheckCard } from "./Local3DCheckCard";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
 import { ResponsiveVolumeSvg } from "./ResponsiveVolumeSvg";
 import { StockFabricPicker } from "./StockFabricPicker";
 
 const TOPOLOGY_FIELDS = Object.keys(TOPOLOGY_OPTIONS) as TopologyField[];
-const SECTIONS = ["stock", "topology", "feel"] as const;
+const SECTIONS = ["stock", "topology", "local3d", "feel"] as const;
 const HINT_THRESHOLDS = [60, 75, 80, 85, 90, 95];
 const LININGS = ["full_lined", "half_lined", "unlined_sheer"] as const;
 const VOLUMES = ["fitted", "soft_a", "balloon", "full_flare"] as const satisfies readonly (keyof typeof VOLUME_TIERS)[];
@@ -222,6 +224,7 @@ export function FabricSpecEditor({
   function setFeel(next: Partial<Pick<typeof feel, "volumeTier" | "cuffElasticTier" | "interlining" | "qualityTier" | "topstitch" | "interliningFirmness" | "specialCraftAlert">>) {
     const merged = { ...feel, ...next };
     const preserveCustomFullness = next.volumeTier === undefined && feel.customFullnessVerified === true;
+    const preserveCustomCuff = next.cuffElasticTier === undefined && feel.customCuffVerified === true;
     onChange({
       garmentSpec: {
         ...spec,
@@ -237,6 +240,12 @@ export function FabricSpecEditor({
                 customFullnessVerified: true,
               }
             : {}),
+          ...(preserveCustomCuff
+            ? {
+                cuffContractionRatio: feel.cuffContractionRatio,
+                customCuffVerified: true,
+              }
+            : {}),
         }),
       },
     }, t("v2.section.feel"));
@@ -246,6 +255,7 @@ export function FabricSpecEditor({
     const ratio = clampVolumeRatio(rawRatio);
     const derivedTier = volumeTierForRatio(ratio) as VolumeTier;
     const flareExpansionCm = flareExpansionForRatio(ratio);
+    const preserveCustomCuff = feel.customCuffVerified === true;
     onChange({
       garmentSpec: {
         ...spec,
@@ -257,6 +267,12 @@ export function FabricSpecEditor({
           fullnessRatio: ratio,
           flareExpansionCm,
           customFullnessVerified: true,
+          ...(preserveCustomCuff
+            ? {
+                cuffContractionRatio: feel.cuffContractionRatio,
+                customCuffVerified: true,
+              }
+            : {}),
         }),
       },
     }, `${t("v2.volume")} ${ratio.toFixed(2)}×`);
@@ -284,6 +300,45 @@ export function FabricSpecEditor({
     predictedRatio !== null &&
     Math.abs(volumeRatio - predictedRatio) <= 0.05;
 
+  function handleLockLocalCheck(receipt: LocalCheckReceipt) {
+    const existing = spec.localChecks ?? [];
+    const nextChecks = [...existing.filter((item) => item.zone !== receipt.zone), receipt];
+    const nextFeel = { ...feel };
+    if (receipt.zone === "elastic-cuff") {
+      const contraction = Number(Math.max(0.45, Math.min(1.0, 1 / Math.max(1, receipt.ratio))).toFixed(2));
+      nextFeel.cuffContractionRatio = contraction;
+      nextFeel.cuffElasticTier = contraction <= 0.76 ? "tight_balloon" : contraction <= 0.92 ? "soft_gather" : "loose";
+      nextFeel.customCuffVerified = true;
+    } else {
+      nextFeel.fullnessRatio = Number(receipt.ratio.toFixed(2));
+      nextFeel.volumeTier = volumeTierForRatio(receipt.ratio) as typeof feel.volumeTier;
+      nextFeel.flareExpansionCm = Math.round(Math.max(0, (receipt.ratio - 1) * 24));
+      nextFeel.customFullnessVerified = true;
+    }
+    onChange({
+      garmentSpec: {
+        ...spec,
+        feel: nextFeel,
+        localChecks: nextChecks,
+      },
+    }, `${t("v2.section.local3d")} ${receipt.ratio.toFixed(1)}×`);
+  }
+
+  function handleRemoveLocalCheck(zone: string) {
+    const nextChecks = (spec.localChecks ?? []).filter((item) => item.zone !== zone);
+    onChange({
+      garmentSpec: {
+        ...spec,
+        localChecks: nextChecks,
+      },
+    }, t("v2.section.local3d"));
+  }
+
+  const lockedChecks = spec.localChecks ?? [];
+  const hasLockedFullness = lockedChecks.some((check) =>
+    check.status === "confirmed" && check.zone !== "elastic-cuff" && check.ratio === feel.fullnessRatio,
+  );
+  const activeFabricTier: FabricElasticityTier = fabric?.elasticityTier ?? "none";
   const hasInterlining = INTERLINING_ZONES.some((zone) => feel.interlining[zone]);
   const currentQualityTier = feel.qualityTier ?? "standard";
   const currentTopstitch = feel.topstitch ?? "hidden";
@@ -314,6 +369,11 @@ export function FabricSpecEditor({
             <button key={id} type="button" aria-pressed={section === id} data-spec-section={id} onClick={() => setSection(id)}>
               {t(`v2.section.${id}`)}
               {id === "topology" && !hasCompleteTopology(topology) ? <span className="spec-required-dot" aria-hidden="true" /> : null}
+              {id === "local3d" && lockedChecks.length > 0 ? (
+                <span className="ml-1 inline-flex items-center rounded-full bg-[var(--pass-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--pass)]">
+                  {lockedChecks.length}
+                </span>
+              ) : null}
             </button>
           ))}
           {fabric ? <span className="spec-route-chip">{t(`v2.route.${fabric.prototypeRoute}`)}</span> : null}
@@ -630,8 +690,30 @@ export function FabricSpecEditor({
                 );
               })}
             </>
+          ) : section === "local3d" ? (
+            <Local3DCheckCard
+              garment={garment}
+              fabricTier={activeFabricTier}
+              lockedChecks={lockedChecks}
+              onLockCheck={handleLockLocalCheck}
+              onRemoveCheck={handleRemoveLocalCheck}
+            />
           ) : (
             <>
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px]">
+                <span className="font-medium text-[var(--ink)]">
+                  {hasLockedFullness
+                    ? t("v2.local3d.feelLocked", { ratio: feel.fullnessRatio.toFixed(1) })
+                    : t("v2.local3d.feelPrompt")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSection("local3d")}
+                  className="shrink-0 cursor-pointer font-semibold text-[var(--accent)] hover:underline"
+                >
+                  {t("v2.local3d.openCta")}
+                </button>
+              </div>
               <fieldset className="spec-option-group">
                 <legend>{t("v2.qualityTier")}</legend>
                 <div className="spec-option-grid">

@@ -884,6 +884,8 @@ export function applyQualityTierToSpec(
           fullnessRatio: spec.feel.customFullnessVerified ? spec.feel.fullnessRatio : undefined,
           flareExpansionCm: spec.feel.customFullnessVerified ? spec.feel.flareExpansionCm : undefined,
           customFullnessVerified: spec.feel.customFullnessVerified,
+          cuffContractionRatio: spec.feel.customCuffVerified ? spec.feel.cuffContractionRatio : undefined,
+          customCuffVerified: spec.feel.customCuffVerified,
         },
       ),
     },

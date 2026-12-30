@@ -3,7 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "bin": {
+    "atelier-gate": "./bin/atelier-gate.mjs"
+  },
   "scripts": {
+    "cli": "node bin/atelier-gate.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:api": "node server/local-studio.mjs",
     "dev:web": "vite",

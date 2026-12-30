@@ -4,12 +4,19 @@
  * `api/export-handoff-pack.mjs`) and `server/core.mjs`.
  */
 
+import { execFile } from "node:child_process";
+import { mkdtemp, rename, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { promisify } from "node:util";
 import healthHandler from "./health.mjs";
 import evaluateHandler from "./evaluate.mjs";
 import generateApprovalImageHandler from "./generate-approval-image.mjs";
 import exportHandoffHandler from "./export-handoff-pack.mjs";
 import { readJsonBody } from "../server/core.mjs";
+import { readLocalCheckPng, sha256Hex } from "../server/handoff.mjs";
+import { LOCAL_CHECK_MODES, LOCAL_CHECK_ZONE_PRESETS } from "../shared/garment-spec.mjs";
 
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
 export const MCP_SUPPORTED_VERSIONS = new Set([
@@ -72,6 +79,143 @@ const APPROVAL_PRESET_CATALOG = [
   { id: "size_base_fit", group: "handoff", label: "Base Size Fit Check" },
   { id: "external_review_sheet", group: "handoff", label: "External Review Sheet" },
 ];
+
+const execFileAsync = promisify(execFile);
+const CHECK_GARMENT_PATH = join(homedir(), ".local", "bin", "check-garment");
+const CHECK_GARMENT_OPS = ["auto", "tube", "drape", "pleat", "elastic"];
+const STRETCH_PROFILES = {
+  none: "non_stretch", slight: "low_stretch", medium: "mid_stretch", high: "high_stretch",
+  4: "non_stretch", 3: "low_stretch", 2: "mid_stretch", 1: "high_stretch",
+};
+const ESCALATE_VERDICT = "ESCALATE_5MM_PHYSICS";
+const RECEIPT_BACKENDS = {
+  "cpu-quick": "cpu",
+  "cpu-5mm": "cpu",
+  "metal-gpu": "metal",
+  "native-5mm": "native",
+  "wasm-5mm": "wasm",
+};
+const CHECK_GARMENT_UNAVAILABLE = {
+  ok: false,
+  error: "check_garment_unavailable",
+  hint: "Install check-garment on the local workstation and use atelier-gate sweep or the stdio MCP server.",
+};
+
+async function execCheckGarment(args) {
+  const options = { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 };
+  for (const executable of [CHECK_GARMENT_PATH, "check-garment"]) {
+    try {
+      const { stdout } = await execFileAsync(executable, [...args, "--json"], options);
+      const data = JSON.parse(stdout);
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("check-garment returned an invalid JSON result.");
+      }
+      return { executable, data };
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return null;
+}
+
+export async function probeCheckGarment() {
+  if (process.env.VERCEL === "1") return CHECK_GARMENT_UNAVAILABLE;
+  const result = await execCheckGarment(["--list"]);
+  if (!result) return CHECK_GARMENT_UNAVAILABLE;
+  if (!Array.isArray(result.data.available_5mm_backends)) {
+    throw new Error("check-garment --list did not report the available 5mm backends.");
+  }
+  return { ...result.data, ok: true, executable: result.executable };
+}
+
+async function runLocal3dCheck(params, allowLocalPaths) {
+  if (process.env.VERCEL === "1") return CHECK_GARMENT_UNAVAILABLE;
+
+  const { zone, input, piece, op, args, fabricTier = "none", mode = "quick", out, autoEscalate } = params;
+  const invalid = (hint) => ({ ok: false, error: "invalid_sweep", hint });
+  const isText = (value) => typeof value === "string" && value.trim().length > 0;
+  for (const [name, value] of Object.entries({ zone, input, piece, out })) {
+    if (value !== undefined && !isText(value)) return invalid(`Provide a nonempty ${name}.`);
+  }
+  if (!zone && !input) return invalid("Provide a check-garment zone or a local pattern input.");
+  if (zone && !/^[a-z0-9][a-z0-9_-]*$/i.test(zone)) return invalid("Provide a check-garment slug for zone.");
+  if (!input && (piece !== undefined || op !== undefined)) return invalid("Piece and op require a pattern input.");
+  if (op !== undefined && !CHECK_GARMENT_OPS.includes(op)) return invalid("Use auto, tube, drape, pleat, or elastic for op.");
+  if (!allowLocalPaths && (input || out)) {
+    return { ok: false, error: "local_paths_require_cli", hint: "Pass pattern or output paths through the local CLI or stdio MCP." };
+  }
+  if (out && !/\.png$/i.test(out)) return invalid("The output must be a .png path.");
+  if (!LOCAL_CHECK_MODES.includes(mode)) return invalid("Use quick or gpu-5mm for mode.");
+  if (autoEscalate !== undefined && typeof autoEscalate !== "boolean") return invalid("Use a boolean for autoEscalate.");
+  if (!["string", "number"].includes(typeof fabricTier) || !Object.hasOwn(STRETCH_PROFILES, fabricTier)) {
+    return invalid("Use none, slight, medium, high, or ERP stretch code 4, 3, 2, 1.");
+  }
+  const rawValues = typeof args === "string" ? args.split(",") : args;
+  if (!Array.isArray(rawValues) || !rawValues.length ||
+    !rawValues.every((value) => (typeof value === "number" || isText(value)) && Number.isFinite(Number(value)))) {
+    return invalid("Provide finite numbers in args, for example 1.5,1.8,2.2,2.8.");
+  }
+
+  const outputPath = out ? resolve(out) : null;
+  let dir;
+  let keepReceipt = false;
+  try {
+    dir = await mkdtemp(join(outputPath ? dirname(outputPath) : tmpdir(), ".atelier-gate-sweep-"));
+    const renderedPath = join(dir, "receipt.png");
+    const source = input
+      ? [`--input=${resolve(input)}`, `--op=${op ?? "auto"}`, ...(piece ? [`--piece=${piece}`] : [])]
+      : [`--name=${zone}`];
+    const common = [...source, `--args=${rawValues.map(Number).join(",")}`,
+      "--stretch", STRETCH_PROFILES[fabricTier], "--out", renderedPath];
+    const needs5mm = (data) => data.verdict === ESCALATE_VERDICT || data.status === ESCALATE_VERDICT ||
+      data.candidates?.some((candidate) => candidate.verdict === ESCALATE_VERDICT);
+    const first = await execCheckGarment([...common, "--mode", mode]);
+    if (!first) return CHECK_GARMENT_UNAVAILABLE;
+    const escalated = mode === "quick" && autoEscalate === true && needs5mm(first.data);
+    if (escalated) await rm(renderedPath);
+    const final = escalated ? await execCheckGarment([...common, "--mode", "gpu-5mm"]) : first;
+    if (!final) return CHECK_GARMENT_UNAVAILABLE;
+    const { image_path: reportedPath, ...result } = final.data;
+    const receipt = await readLocalCheckPng(renderedPath);
+    if (typeof reportedPath !== "string" || !receipt) {
+      throw new Error("check-garment did not produce a valid PNG receipt.");
+    }
+    const verdicts = result.candidates ? result.candidates.map((candidate) => candidate.verdict) : [result.verdict];
+    if (!verdicts.length || verdicts.some((verdict) => typeof verdict !== "string")) {
+      throw new Error("check-garment did not return candidate verdicts.");
+    }
+    const requires5mm = needs5mm(result);
+    const rejected = verdicts.every((verdict) => verdict === "REJECT_DISTORTED");
+    const physics = result.physics ?? result.candidates?.find((candidate) => candidate.physics)?.physics;
+    const receiptPath = outputPath ?? renderedPath;
+    if (outputPath) await rename(renderedPath, outputPath);
+    keepReceipt = allowLocalPaths && !outputPath;
+    return {
+      ...result,
+      ok: !requires5mm && !rejected,
+      zone: result.slug ?? zone,
+      escalated,
+      backend: RECEIPT_BACKENDS[physics?.backend] ?? physics?.backend,
+      precisionMm: physics?.particle_distance_mm,
+      receiptSha256: sha256Hex(receipt.buffer),
+      receiptBytes: receipt.buffer.length,
+      ...(allowLocalPaths
+        ? { image_path: receiptPath, receiptPath }
+        : { receiptImageDataUrl: `data:image/png;base64,${receipt.buffer.toString("base64")}` }),
+      ...(requires5mm ? { error: "requires_5mm_physics", hint: "Repeat with --mode gpu-5mm or --auto-escalate." } : {}),
+      ...(rejected ? { error: "all_candidates_rejected", hint: "Adjust the sweep values or pattern geometry." } : {}),
+    };
+  } catch (error) {
+    if (error.stderr?.includes("Unknown garment slug:")) return invalid("Use a supported zone from check-garment --list.");
+    return {
+      ok: false,
+      error: "check_garment_failed",
+      hint: error.killed ? "check-garment exceeded its 30-second timeout." : String(error.stderr?.trim().split("\n").at(-1) || error.message),
+    };
+  } finally {
+    if (dir && !keepReceipt) await rm(dir, { recursive: true, force: true });
+  }
+}
 
 export const MCP_TOOLS = [
   {
@@ -165,6 +309,27 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "atelier_gate_local_3d_check",
+    description: "Sweep a named zone or a local pattern piece with check-garment and return a SHA-256–identified PNG receipt. Pattern and output paths require stdio MCP.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        zone: { type: "string", description: "check-garment structure slug." },
+        input: { type: "string", description: "Local pattern file for a custom sweep." },
+        piece: { type: "string", description: "Piece name or index in the input file." },
+        op: { type: "string", enum: CHECK_GARMENT_OPS, default: "auto" },
+        args: { oneOf: [{ type: "string" }, { type: "array", items: { type: "number" }, minItems: 1 }] },
+        fabricTier: { enum: ["none", "slight", "medium", "high", "4", "3", "2", "1", 4, 3, 2, 1], default: "none" },
+        mode: { type: "string", enum: LOCAL_CHECK_MODES, default: "quick" },
+        out: { type: "string", description: "Local PNG output path." },
+        autoEscalate: { type: "boolean", default: false },
+      },
+      required: ["args"],
+      anyOf: [{ required: ["zone"] }, { required: ["input"] }],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function invokeVercelHandler(fn, { method = "GET", url = "/", body = null, headers = {} } = {}) {
@@ -222,7 +387,7 @@ async function invokeVercelHandler(fn, { method = "GET", url = "/", body = null,
   return { status: statusCode, data: finishedPayload };
 }
 
-export async function callMcpTool(name, args = {}) {
+export async function callMcpTool(name, args = {}, { allowLocalPaths = true } = {}) {
   const params = args && typeof args === "object" ? args : {};
 
   if (name === "atelier_gate_health") {
@@ -239,6 +404,7 @@ export async function callMcpTool(name, args = {}) {
       ok: true,
       count: presets.length,
       presets,
+      localCheckZonePresets: LOCAL_CHECK_ZONE_PRESETS,
       downstreamRoutes: SUITE_ROUTES,
     };
   }
@@ -253,7 +419,7 @@ export async function callMcpTool(name, args = {}) {
       body: params,
     });
     if (out.status >= 400) {
-      throw new Error(out.data?.error || `Evaluate failed with HTTP ${out.status}`);
+      throw Object.assign(new Error(out.data?.error || `Evaluate failed with HTTP ${out.status}`), { status: out.status });
     }
     return out.data;
   }
@@ -262,13 +428,13 @@ export async function callMcpTool(name, args = {}) {
     if (!params.garment || typeof params.garment !== "object") {
       throw new Error("Missing required object argument: garment");
     }
-    const out = await invokeVercelHandler(exportHandoffHandler, {
+    const out = await invokeVercelHandler((req, res) => exportHandoffHandler(req, res, { allowLocalPaths }), {
       method: "POST",
       url: "/api/export-handoff-pack",
       body: params,
     });
     if (out.status >= 400) {
-      throw new Error(out.data?.error || `Export handoff pack failed with HTTP ${out.status}`);
+      throw Object.assign(new Error(out.data?.error || `Export handoff pack failed with HTTP ${out.status}`), { status: out.status });
     }
     return out.data;
   }
@@ -308,12 +474,16 @@ export async function callMcpTool(name, args = {}) {
     return { ok: true, spu, packId: params.packId || null, routes };
   }
 
+  if (name === "atelier_gate_local_3d_check") {
+    return runLocal3dCheck(params, allowLocalPaths);
+  }
+
   const err = new Error(`Unknown tool: ${name}`);
   err.code = -32602;
   throw err;
 }
 
-export async function dispatchMcpRpc(frame) {
+export async function dispatchMcpRpc(frame, options) {
   const isRecord = frame !== null && typeof frame === "object" && !Array.isArray(frame);
   const id = isRecord && Object.hasOwn(frame, "id") ? frame.id : undefined;
   const validId = id == null || typeof id === "string" || Number.isFinite(id);
@@ -359,14 +529,14 @@ export async function dispatchMcpRpc(frame) {
     const toolName = typeof params.name === "string" ? params.name : "";
     const toolArgs = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
     try {
-      const structured = await callMcpTool(toolName, toolArgs);
+      const structured = await callMcpTool(toolName, toolArgs, options);
       return {
         jsonrpc: "2.0",
         id: id ?? null,
         result: {
           content: [{ type: "text", text: JSON.stringify(structured, null, 2) }],
           structuredContent: structured,
-          isError: false,
+          isError: toolName === "atelier_gate_local_3d_check" && structured.ok === false,
         },
       };
     } catch (err) {
@@ -440,7 +610,7 @@ export default async function handler(req, res, { allowLoopback = false } = {}) 
     });
   }
 
-  const response = await dispatchMcpRpc(frame);
+  const response = await dispatchMcpRpc(frame, { allowLocalPaths: false });
   if (response === null) {
     return res.status(202).end();
   }

@@ -170,6 +170,86 @@ export const CUFF_ELASTIC_TIERS = {
   tight_balloon: { cuffContractionRatio: 0.71 },
 };
 
+export const LOCAL_CHECK_ZONES = /** @type {const} */ ([
+  "flare-sleeve",
+  "pleated-collar",
+  "local-pleat",
+  "hem-drape",
+  "elastic-cuff",
+]);
+
+export const LOCAL_CHECK_STATUSES = /** @type {const} */ ([
+  "confirmed",
+  "guessed",
+  "conflict",
+]);
+
+export const LOCAL_CHECK_MODES = /** @type {const} */ ([
+  "quick",
+  "gpu-5mm",
+]);
+
+export const LOCAL_CHECK_SEAM_TOLERANCE_CM = 0.5;
+
+export const LOCAL_CHECK_ZONE_PRESETS = Object.freeze({
+  "flare-sleeve": { defaultRatio: 2.2, min: 1.2, max: 3.4, step: 0.1, sweeps: [1.5, 2.0, 2.5, 3.0], requires5mm: false },
+  "pleated-collar": { defaultRatio: 2.0, min: 1.2, max: 3.1, step: 0.1, sweeps: [1.4, 1.8, 2.2, 2.8], requires5mm: false },
+  "local-pleat": { defaultRatio: 1.8, min: 1.1, max: 2.8, step: 0.1, sweeps: [1.3, 1.7, 2.1, 2.6], requires5mm: false },
+  "hem-drape": { defaultRatio: 1.5, min: 1.0, max: 2.6, step: 0.1, sweeps: [1.2, 1.6, 2.0, 2.4], requires5mm: false },
+  "elastic-cuff": { defaultRatio: 2.0, min: 1.3, max: 3.0, step: 0.1, sweeps: [1.5, 1.8, 2.2, 2.6], requires5mm: true },
+});
+
+export function validateLocalCheck(check) {
+  if (!check || typeof check !== "object" || Array.isArray(check)) {
+    return { ok: false, reason: "invalid_entry", seamDeltaCm: null };
+  }
+  if (typeof check.zone !== "string" || !check.zone.trim()) {
+    return { ok: false, reason: "missing_zone", seamDeltaCm: null };
+  }
+  if (!Number.isFinite(check.ratio) || check.ratio < 0.4 || check.ratio > 6.0) {
+    return { ok: false, reason: "invalid_ratio", seamDeltaCm: null };
+  }
+  if (!LOCAL_CHECK_STATUSES.includes(check.status)) {
+    return { ok: false, reason: "invalid_status", seamDeltaCm: null };
+  }
+  if (check.mode !== undefined && !LOCAL_CHECK_MODES.includes(check.mode)) {
+    return { ok: false, reason: "invalid_mode", seamDeltaCm: null };
+  }
+  const hasFinished = check.finishedEdgeCm !== undefined && check.finishedEdgeCm !== null;
+  const hasPaired = check.pairedEdgeCm !== undefined && check.pairedEdgeCm !== null;
+  if (hasFinished && (!Number.isFinite(check.finishedEdgeCm) || check.finishedEdgeCm <= 0 || check.finishedEdgeCm >= 500)) {
+    return { ok: false, reason: "invalid_finished_edge", seamDeltaCm: null };
+  }
+  if (hasPaired && (!Number.isFinite(check.pairedEdgeCm) || check.pairedEdgeCm <= 0 || check.pairedEdgeCm >= 500)) {
+    return { ok: false, reason: "invalid_paired_edge", seamDeltaCm: null };
+  }
+  let seamDeltaCm = null;
+  if (hasFinished && hasPaired) {
+    seamDeltaCm = Math.round(Math.abs(check.finishedEdgeCm - check.pairedEdgeCm) * 100) / 100;
+    if (seamDeltaCm > LOCAL_CHECK_SEAM_TOLERANCE_CM + 1e-9) {
+      return { ok: false, reason: "seam_length_mismatch", seamDeltaCm };
+    }
+  }
+  if (check.zone === "elastic-cuff" && check.status === "confirmed") {
+    const precisionOk =
+      check.mode === "gpu-5mm" ||
+      (Number.isFinite(check.precisionMm) && check.precisionMm > 0 && check.precisionMm <= 5.0);
+    if (!precisionOk) {
+      return { ok: false, reason: "elastic_requires_5mm", seamDeltaCm };
+    }
+  }
+  if (check.status === "conflict") {
+    return { ok: false, reason: "unresolved_conflict", seamDeltaCm };
+  }
+  return { ok: true, reason: "ok", seamDeltaCm };
+}
+
+export function hasValidLocalChecks(localChecks) {
+  if (localChecks === undefined) return true;
+  if (!Array.isArray(localChecks)) return false;
+  return localChecks.every((entry) => validateLocalCheck(entry).ok);
+}
+
 export function volumeTierForRatio(ratio) {
   if (!Number.isFinite(ratio) || ratio <= 1.15) return "fitted";
   if (ratio <= 1.55) return "soft_a";
@@ -234,19 +314,25 @@ export function hasFabricPhysics(physics) {
 }
 
 export function hasReadyV2Fabric(spec) {
-  const { fabric, feel, topology } = spec ?? {};
+  const { fabric, feel, topology, localChecks } = spec ?? {};
+  const hasConfirmedLocalCheck =
+    Array.isArray(localChecks) && localChecks.some((entry) => entry?.status === "confirmed");
   const hasValidFullness =
     typeof feel?.volumeTier === "string" && Object.hasOwn(VOLUME_TIERS, feel.volumeTier) &&
     (
       (VOLUME_TIERS[feel.volumeTier].flareExpansionCm === feel.flareExpansionCm &&
         VOLUME_TIERS[feel.volumeTier].fullnessRatio === feel.fullnessRatio) ||
-      (feel.customFullnessVerified === true &&
+      ((feel?.customFullnessVerified === true || hasConfirmedLocalCheck) &&
         Number.isFinite(feel.fullnessRatio) && feel.fullnessRatio >= 1.0 && feel.fullnessRatio <= 4.0 &&
         Number.isFinite(feel.flareExpansionCm) && feel.flareExpansionCm >= 0 && feel.flareExpansionCm <= 80)
     );
   const hasValidCuff =
     typeof feel?.cuffElasticTier === "string" && Object.hasOwn(CUFF_ELASTIC_TIERS, feel.cuffElasticTier) &&
-    CUFF_ELASTIC_TIERS[feel.cuffElasticTier].cuffContractionRatio === feel.cuffContractionRatio;
+    (
+      CUFF_ELASTIC_TIERS[feel.cuffElasticTier].cuffContractionRatio === feel.cuffContractionRatio ||
+      ((feel?.customCuffVerified === true || hasConfirmedLocalCheck) &&
+        Number.isFinite(feel.cuffContractionRatio) && feel.cuffContractionRatio >= 0.4 && feel.cuffContractionRatio <= 1.0)
+    );
   return spec?.schemaVersion === 2 &&
     typeof fabric?.skuId === "string" && fabric.skuId.trim().length > 0 &&
     ["in_stock", "sample"].includes(fabric.availability) &&
@@ -259,7 +345,8 @@ export function hasReadyV2Fabric(spec) {
     (feel?.interliningFirmness === undefined || INTERLINING_FIRMNESS.includes(feel.interliningFirmness)) &&
     (feel?.specialCraftAlert === undefined || typeof feel.specialCraftAlert === "boolean") &&
     hasValidFullness &&
-    hasValidCuff;
+    hasValidCuff &&
+    hasValidLocalChecks(localChecks);
 }
 
 export function hasLockedV2Measurements(spec) {

@@ -17,12 +17,14 @@ import {
   buildOfflineGalleryHtml,
   buildWorkerBriefMarkdown,
   buildZipBuffer,
+  localCheckZoneLabel,
+  readLocalCheckPng,
   sha256Hex,
 } from "../server/handoff.mjs";
 import { saveHandoffPackToStore } from "../server/handoffStore.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
-export default async function handler(req, res) {
+export default async function handler(req, res, { allowLocalPaths = false } = {}) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
@@ -193,6 +195,36 @@ export default async function handler(req, res) {
       }
     }
 
+    const localChecks = garment.garmentSpec?.localChecks;
+    for (const [idx, check] of (Array.isArray(localChecks) ? localChecks : []).entries()) {
+      if (!check || typeof check !== "object" || Array.isArray(check)) continue;
+      const inline = typeof check.receiptImageDataUrl === "string" && check.receiptImageDataUrl.startsWith("data:image/png;")
+        ? await resolveLocalImageBuffer(check.receiptImageDataUrl)
+        : null;
+      const receipt = inline ?? (allowLocalPaths && await readLocalCheckPng(check.receiptPath));
+      if (!receipt) continue;
+
+      const sha256 = sha256Hex(receipt.buffer);
+      const zoneLabel = localCheckZoneLabel(check.zone, isEn);
+      if (check.receiptSha256 && String(check.receiptSha256).toLowerCase() !== sha256) {
+        return reply(409, { error: isEn
+          ? `Local 3D receipt SHA-256 mismatch for ${zoneLabel}.`
+          : `${zoneLabel}的局部 3D 回执 SHA-256 不匹配。` });
+      }
+      const safeZone = String(check.zone ?? "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "zone";
+      imageEntries.push({
+        path: `images/local_check_${idx}_${safeZone}.png`,
+        role: "local_check",
+        specRole: "local_check",
+        localCheckIndex: idx,
+        label: zoneLabel,
+        mime: receipt.mime,
+        bytes: receipt.buffer.length,
+        sha256,
+        buffer: receipt.buffer,
+      });
+    }
+
     if (imageEntries.length === 0) {
       return reply(400, {
         error: isEn
@@ -246,7 +278,7 @@ export default async function handler(req, res) {
       locale,
     });
 
-    // Image-Set-Only Handoff Pack: Reference + Chosen Zoom-In + Different-Angle Images (NO JSON spec file)
+    // The image set includes receipt PNGs. The gallery and brief carry their verification details.
     const zipEntries = [
       ...imageEntries.map((img) => ({ name: img.path, data: img.buffer })),
       { name: "gallery.html", data: Buffer.from(zipGalleryHtml, "utf8") },

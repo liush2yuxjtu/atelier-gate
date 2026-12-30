@@ -23,6 +23,8 @@ type BuildGarmentFeelOptions = Partial<
     | "fullnessRatio"
     | "flareExpansionCm"
     | "customFullnessVerified"
+    | "cuffContractionRatio"
+    | "customCuffVerified"
   >
 >;
 
@@ -46,6 +48,12 @@ export function buildGarmentFeel(
       : flareExpansionForRatio(fullnessRatio))
     : VOLUME_TIERS[volumeTier].flareExpansionCm;
 
+  const hasCustomCuff =
+    craft?.cuffContractionRatio !== undefined && Number.isFinite(craft.cuffContractionRatio);
+  const cuffContractionRatio = hasCustomCuff
+    ? Number(craft.cuffContractionRatio!.toFixed(2))
+    : CUFF_ELASTIC_TIERS[cuffElasticTier].cuffContractionRatio;
+
   return {
     volumeTier: resolvedVolumeTier,
     cuffElasticTier,
@@ -57,9 +65,12 @@ export function buildGarmentFeel(
     ...(craft?.customFullnessVerified !== undefined
       ? { customFullnessVerified: craft.customFullnessVerified }
       : {}),
+    ...(craft?.customCuffVerified !== undefined
+      ? { customCuffVerified: craft.customCuffVerified }
+      : {}),
     flareExpansionCm,
     fullnessRatio,
-    cuffContractionRatio: CUFF_ELASTIC_TIERS[cuffElasticTier].cuffContractionRatio,
+    cuffContractionRatio,
   };
 }
 
