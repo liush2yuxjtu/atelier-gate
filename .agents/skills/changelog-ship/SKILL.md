@@ -1,11 +1,11 @@
 ---
 name: changelog-ship
-description: Draft, audit, or ship a verified CHANGELOG.md (and optional public /changelog web copy) directly from GitHub origin/main activity and real git diffs in Asia/Shanghai day boundaries, written in Chinese ASD-STE100 short active sentences with clean-worktree safe shipping and remote readback verification. Use when the user asks to "write changelog", "ship changelog", "changelog draft", "更新日志", "发版日志", or "$changelog-ship".
+description: Draft, audit, or ship a verified CHANGELOG.md (and optional public /changelog web copy) directly from GitHub origin/main activity and real git diffs in Asia/Shanghai day boundaries, following templates/CHANGELOG.template.md with clean UX/DX/AX storytelling, zero dev-artifact bloat, clean-worktree safe shipping, and remote readback verification. Use when the user asks to "write changelog", "ship changelog", "changelog draft", "更新日志", "发版日志", or "$changelog-ship".
 ---
 
 # Changelog Ship (`changelog-ship`)
 
-Produce factual, zero-fluff changelogs anchored strictly to what actually landed on `origin/main`—never to commit author timestamps, never to unmerged drafts, and never mutating dirty parallel working trees.
+Produce crisp, human-readable, zero-fluff changelogs modeled strictly on [`templates/CHANGELOG.template.md`](templates/CHANGELOG.template.md) and anchored to what actually landed on `origin/main`—never to commit author timestamps, never to unmerged drafts, never cluttered with raw developer artifacts, and never mutating dirty parallel working trees.
 
 ## Modes
 
@@ -38,49 +38,32 @@ Produce factual, zero-fluff changelogs anchored strictly to what actually landed
 
 ---
 
-## Step 2 — Classify & Write Story-Driven UX + DX + AX Entries
+## Step 2 — Follow `templates/CHANGELOG.template.md` With Zero Dev-Artifact Bloat
 
-1. **Reverse-chronological workday headings (only days with commits)**:
-   ```markdown
-   # Changelog
-
-   ## YYYY-MM-DD（周X · N 次提交）
-
-   基线范围：[提交对比 `<before>...<after>`](https://github.com/<owner>/<repo>/compare/<before>...<after>)。
-
-   ### UX · 用户体验
-
-   - ...
-
-   ### DX · 开发者体验
-
-   - ...
-
-   ### AX · Agent 体验（Agent as Developer / Agent as User）
-
-   - ...
-
-   ### 提交清单
-
-   - [`<short_sha>`](https://github.com/<owner>/<repo>/commit/<full_sha>) <commit subject>
-   ```
-   - Organize every workday across **three lenses**:
-     - **UX（用户体验）**: What designers, pattern makers, reviewers, or human teammates can now accomplish that used to block or slow them down.
-     - **DX（开发者体验）**: How human engineers and maintainers build, debug, verify (`$verify`), deploy, secure, and maintain the repo more cleanly.
-     - **AX（Agent 体验）**: Explicitly cover BOTH **Agent as Developer** (coding, verifying, gating, orchestrating sandboxes/benchmarks) and **Agent as User** (consuming WebMCP, `/mcp`, viewers, CAD/3D engines directly like an end user).
-   - Omit empty subsections (skip any lens that had zero real changes that day) and omit days with zero non-changelog commits.
-   - Include clickable GitHub compare and per-commit SHA links under `### 提交清单` for every deduplicated non-merge commit that landed on `origin/main` that day.
-   - If production deployment lags `origin/main`, add `### 已合入 main，待部署` and state the live deployed SHA vs. `origin/main` SHA.
-   - Clearly distinguish shipped product features from prototypes or internal tools. Omit in-progress/unmerged work from `CHANGELOG.md`.
-2. **Natural Story Writing Rules (No Rigid Boilerplate)**:
-   - Tell a clear, concrete story for each item: who was stuck or couldn't do what before, and what they can now do after this change.
-   - Do NOT force a mechanical fixed sentence template; write naturally in crisp Simplified Chinese and active voice so any human reader immediately gets the point.
-   - Keep code identifiers, CLI commands, filenames, and proper nouns verbatim. Use one consistent name per entity across the whole file.
-   - Mark any claim lacking runtime/test evidence as `未验证`.
-   - Re-read every entry before saving to confirm it is grounded in real `git diff` and tells a clear before-vs-after story.
+1. **Always start from [`templates/CHANGELOG.template.md`](templates/CHANGELOG.template.md)** (canonical reference: `boat-cloandstyle3d/products/pattern-search/CHANGELOG.md`):
+   - **File header**: Exact 3-line intro stating timezone (`Asia/Shanghai`), `origin/main` + GitHub Activity API source, and UX / DX / AX structure.
+   - **Entry headings (reverse-chronological, only days/items with non-changelog commits)**:
+     - Default workday mode: `## YYYY-MM-DD（周X · N 次提交）`
+     - Explicit commit-hash index mode (only when the user asks to index by commit hash): `## <short_sha>（YYYY-MM-DD · <简短功能标题>）`
+   - **Baseline line**: Single line directly below the heading:
+     - `基线范围：[提交对比 `<before_7>...<after_7>`](https://github.com/<owner>/<repo>/compare/<before_10>...<after_10>)。` (or `[初始基线 `<sha_7>`](https://github.com/<owner>/<repo>/commit/<sha_10>)。` for the first entry).
+   - **Three lenses (omit any empty subsection)**:
+     - `### UX · 用户体验`: What designers, pattern makers, reviewers, or human teammates can now accomplish that used to block or slow them down. Write in plain human language—NO internal function names, math formulas, file-format parsing internals, byte/line counts, or low-level browser APIs (`CSP`, `Base64`, `putImageData`, `SIMD128`, etc.).
+     - `### DX · 开发者体验`: How human engineers and maintainers build, debug, verify (`$verify`), deploy, secure, and maintain the repo more cleanly. Mention only meaningful user/dev entry points, not exhaustive file inventories.
+     - `### AX · Agent 体验（Agent as Developer / Agent as User）`: Explicitly cover **Agent as User** and **Agent as Developer** as concise, scannable bullets.
+   - **Commit list (`### 提交清单`)**: Clickable GitHub per-commit short-SHA links with verbatim commit subjects for every deduplicated non-merge commit.
+   - **Deployment lag (only when applicable)**: Add `### 已合入 main，待部署` stating live deployed SHA vs. `origin/main` SHA.
+   - **Footer (`## 验收`)**: Keep the exact clean 3-line verification footer at the end of the file, updated to the full covered date/commit range whenever new entries are added.
+2. **Real-Changelog Density & Zero Dev-Artifact Guardrails**:
+   - **Keep bullets crisp and scannable**: Aim for **1–2 bullets per subsection** and roughly **50–120 Chinese characters per bullet** (like `products/pattern-search/CHANGELOG.md` and `atelier-gate/CHANGELOG.md`). Never turn a changelog entry into a 250-character technical essay.
+   - **Forbidden dev-artifact clutter inside `CHANGELOG.md`**:
+     - Do NOT insert raw HTML anchor tags (`<a id="..."></a>`) or decorative `---` horizontal rules between entries.
+     - Do NOT add top-of-file diff-stat summary tables (`44 文件 (+3,236 / -10,159)`), `Activity API push` second-level timestamps inside headings, or `### 核心功能模块改动` file/line/byte dump sections.
+     - Do NOT dump internal audit caveats (`本轮未重测，标为未验证`) inside `UX` bullets—keep unverified runtime notes in the single clean `## 验收` footer.
+   - **Natural story writing**: Tell a clear before-vs-after story in crisp Simplified Chinese and active voice. Keep CLI flags, filenames, and proper nouns verbatim only where readers actually invoke them. Clearly distinguish shipped product features from prototypes or internal tools, and omit in-progress/unmerged work.
 3. **Preserve Existing History Byte-for-Byte**:
-   - When `CHANGELOG.md` already exists, preserve all earlier `## YYYY-MM-DD` sections verbatim (byte-for-byte).
-   - Update or insert ONLY the target date section(s), ensuring no duplicate date headings.
+   - When `CHANGELOG.md` already exists, preserve all earlier entry sections verbatim (byte-for-byte) unless the user explicitly asks to tidy/reformat historical entries.
+   - Update or insert ONLY the target section(s) plus the covered date/count line in `## 验收`, ensuring zero duplicate headings.
    - If the target date has zero substantive changes beyond prior changelog commits, skip committing (in `draft`, output `今日暂无新增变更`).
 
 ---
@@ -115,7 +98,7 @@ Produce factual, zero-fluff changelogs anchored strictly to what actually landed
 
 1. **Pre-commit readback**:
    - Read back the full target section of `CHANGELOG.md`.
-   - Confirm UTF-8 encoding, single trailing LF, zero duplicate `## YYYY-MM-DD` headings, intact historical sections, and every bullet backed by real `git diff` + SHA evidence.
+   - Confirm UTF-8 encoding, single trailing LF, zero duplicate headings, zero HTML anchor / diff-stat / file-dump artifacts, intact historical sections, and every bullet backed by real `git diff` + SHA evidence.
 2. **Post-push readback**:
    - Run `git fetch origin main` and compare local pushed SHA against `git rev-parse origin/main`.
    - Fetch the remote `CHANGELOG.md` via `gh api repos/<owner>/<repo>/contents/CHANGELOG.md?ref=main` (or `git show origin/main:CHANGELOG.md`) and compare SHA-256 byte-for-byte with the written file.
