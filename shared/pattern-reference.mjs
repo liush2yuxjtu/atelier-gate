@@ -1,6 +1,12 @@
 // A reference is an editable drafting note. It never changes localChecks or gate readiness.
 const kinds = new Set(["family", "tag", "operation", "category", "garment", "local", "piece", "part", "design", "fs-piece", "collar", "sleeve", "book", "craft"]);
 
+// The contract test compares these IDs with every count rule in the embedded atlas.
+// A missing tolerance on an unfinished length must never turn cm into a piece count.
+const counts = new Set(["K01-14", "K01-15", "K01-16", "K01-17", "K07-13", "K08-06", "K08-07",
+  "K08-08", "K08-09", "K08-10", "K08-11", "K09-10", "K10-10", "K10-15", "K10-17", "K11-05", "K11-06"]);
+export function isCountReference(id) { return counts.has(id); }
+
 function readings(input, allowBool) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const pairs = Object.entries(input);
@@ -21,7 +27,8 @@ export function patternReference(entry) {
   if (!values || !measurements) return null;
   return {
     id: entry.id, label: entry.label, kind: entry.kind,
-    status: Object.keys(values).length ? entry.status : "UNVERIFIED",
+    status: Object.keys(values).length && ["part", "sleeve", "collar", "craft"].includes(entry.kind)
+      ? entry.status : "UNVERIFIED",
     values, measurements, fitVerified: false,
   };
 }

@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
-import { patternReferences } from "../shared/pattern-reference.mjs";
+import { isCountReference, patternReferences } from "../shared/pattern-reference.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
@@ -837,7 +837,7 @@ function patternNotes(garment, isEn) {
     : { PASS: "量项符合", FAIL: "量项超限", UNVERIFIED: "未验证" };
   const rows = patternReferences(garment.garmentSpec).map((r) => {
     const text = (obj, body = false) => Object.entries(obj).map(([key, value]) => {
-      const count = key === "folds" || (["target", "actual"].includes(key) && !("tol" in obj));
+      const count = key === "folds" || (["target", "actual"].includes(key) && isCountReference(r.id));
       const unit = body ? (key === "shoulderSlope" ? "°" : " mm") :
         typeof value === "boolean" ? "" : key === "ratio" ? "×" : count ? (isEn ? " pcs" : " 个") : " cm";
       return key + "=" + value + unit;
