@@ -691,7 +691,7 @@ export function InfiniteCanvas({
       <div
         data-canvas-ui="true"
         data-readability-bar="true"
-        className="pointer-events-auto fixed top-[62px] right-2.5 z-20 flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-1 backdrop-blur-md sm:top-[68px] sm:right-5 sm:gap-1 sm:px-2"
+        className="pointer-events-auto fixed top-[108px] right-2.5 z-20 flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-1 backdrop-blur-md sm:top-[124px] lg:top-[68px] sm:right-5 sm:gap-1 sm:px-2"
         style={{ boxShadow: "var(--shadow-float)" }}
       >
         <div className="flex items-center gap-0.5 lg:hidden" data-mobile-zoom-controls="true">

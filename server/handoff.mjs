@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
+import { patternReferences } from "../shared/pattern-reference.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
@@ -830,6 +831,23 @@ function localCheckRows(garment, imageEntries) {
   });
 }
 
+function patternNotes(garment, isEn) {
+  const tag = isEn
+    ? { PASS: "Measurements within limits", FAIL: "Measurements out of range", UNVERIFIED: "Unverified" }
+    : { PASS: "量项符合", FAIL: "量项超限", UNVERIFIED: "未验证" };
+  const rows = patternReferences(garment.garmentSpec).map((r) => {
+    const text = (obj, body = false) => Object.entries(obj).map(([key, value]) => {
+      const count = key === "folds" || (["target", "actual"].includes(key) && !("tol" in obj));
+      const unit = body ? (key === "shoulderSlope" ? "°" : " mm") :
+        typeof value === "boolean" ? "" : key === "ratio" ? "×" : count ? (isEn ? " pcs" : " 个") : " cm";
+      return key + "=" + value + unit;
+    }).join(" ");
+    return [r.label, r.id, tag[r.status], text(r.values), text(r.measurements, true)].filter(Boolean).join(" · ");
+  });
+  const title = isEn ? "Pattern atlas · Fit unverified" : "纸样图谱 · 合体未验证";
+  return { rows, title };
+}
+
 function localCheckHeaders(isEn) {
   return isEn
     ? ["Zone", "Ratio", "Finished edge (cm)", "Paired edge (cm)", "Precision (mm)", "Backend", "Status", "SHA-256"]
@@ -884,6 +902,10 @@ export function buildWorkerBriefMarkdown({
     ...localChecks.map((row) => `| ${row.map(localCheckMarkdownCell).join(" | ")} |`),
     "",
   ] : [];
+
+  const atlas = patternNotes(garment, isEn);
+  if (atlas.rows.length) receiptTable.push("", "## " + atlas.title, "",
+    ...atlas.rows.map((r) => "- " + localCheckMarkdownCell(r)), "");
 
   if (!isEn) {
     const workOrderLines = [
@@ -1166,6 +1188,7 @@ export function buildOfflineGalleryHtml({
       </div>
     </section>` : "";
 
+  const atlas = patternNotes(garment, isEn);
   const sectionsHtml = [
     zoomItems.length > 0
       ? `<section class="group-section"><h2 class="group-title">${escapeHtml(ui.secZoom)} (${zoomItems.length})</h2><div class="grid">${zoomItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div></section>`
@@ -1177,6 +1200,8 @@ export function buildOfflineGalleryHtml({
       ? `<section class="group-section"><h2 class="group-title">${escapeHtml(ui.secRef)} (${refItems.length})</h2><div class="grid">${refItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div></section>`
       : "",
     localSection,
+    atlas.rows.length ? `<section class="group-section"><h2 class="group-title">${atlas.title}</h2>
+      ${atlas.rows.map((r) => `<p>${escapeHtml(r)}</p>`).join("")}</section>` : "",
   ]
     .filter(Boolean)
     .join("\n");

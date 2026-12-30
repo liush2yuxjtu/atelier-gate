@@ -101,7 +101,7 @@ const CHECK_GARMENT_UNAVAILABLE = {
   hint: "Install check-garment on the local workstation and use atelier-gate sweep or the stdio MCP server.",
 };
 
-async function execCheckGarment(args) {
+export async function execCheckGarment(args) {
   const options = { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 };
   for (const executable of [CHECK_GARMENT_PATH, "check-garment"]) {
     try {

@@ -540,6 +540,10 @@ try {
     );
   }
 
+  const atlas = await sendHttp({ port, path: "/app/data/check-garment.html?gate=1" });
+  check("atlas_offline_draft", atlas.status === 200 && atlas.headers["content-type"]?.includes("text/html") &&
+    atlas.text.includes("fs:simon/simon.collarStand") && atlas.text.includes("check-garment.reference.v1") &&
+    atlas.text.includes('"axis":"V5"') && !/<script[^>]*\bsrc=/i.test(atlas.text));
   const stockRes = await sendHttp({ port, path: "/app/data/company-stock-v2.json" });
   check("stock_index_200_json", stockRes.status === 200 &&
     stockRes.headers["content-type"]?.includes("application/json"));

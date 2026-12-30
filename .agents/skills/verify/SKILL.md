@@ -154,3 +154,7 @@ Report inline in your final message:
 Don't silently fix the implementation while verifying it unless the task explicitly asks you to fix and re-verify (when fixing and re-verifying, run a fresh verification pass after fixes before claiming `PASS`).
 
 See [SOURCES.md](SOURCES.md) for upstream references (Anthropic's `/verify`, Superpowers `verification-before-completion`, and `boat-cloandstyle3d/.agents/skills/verify/`).
+
+## Pattern atlas
+
+Use `node scripts/sync-pattern-atlas.mjs` with check-garment 0.7+ when updating the embedded checker. Run `npm run verify`. Validate the bridge on Boat with the site skill. A saved reference must leave local 3D receipts, fit and gate readiness unchanged.

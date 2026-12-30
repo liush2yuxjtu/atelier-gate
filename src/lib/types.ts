@@ -406,7 +406,18 @@ export interface GarmentMeasurements {
   shirtAutoPom?: PomKey[];
 }
 
+export interface PatternReference {
+  id: string;
+  label: string;
+  kind: string;
+  status: "PASS" | "FAIL" | "UNVERIFIED";
+  values: Record<string, number | boolean>;
+  measurements: Record<string, number>;
+  fitVerified: false;
+}
+
 export interface GarmentSpecV2 {
+  patternReferences?: PatternReference[];
   schemaVersion: 2;
   fabric: FabricSelection | null;
   topology: GarmentTopology;

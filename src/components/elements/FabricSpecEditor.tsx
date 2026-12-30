@@ -41,6 +41,8 @@ import type {
   VolumeTier,
 } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
+import { PatternAtlas } from "./PatternAtlas";
+import { patternReferences } from "../../../shared/pattern-reference.mjs";
 import { Local3DCheckCard } from "./Local3DCheckCard";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
 import { ResponsiveVolumeSvg } from "./ResponsiveVolumeSvg";
@@ -379,6 +381,11 @@ export function FabricSpecEditor({
           {fabric ? <span className="spec-route-chip">{t(`v2.route.${fabric.prototypeRoute}`)}</span> : null}
         </div>
 
+        <PatternAtlas
+          key={garment.id}
+          entries={patternReferences(spec)}
+          onChange={(entries) => onChange({ garmentSpec: { ...spec, patternReferences: entries } }, t("atlas.open"))}
+        />
         <div key={section} className="spec-editor-panel" data-scrollable="true"
           onFocusCapture={() => { if (section === "topology") setEditingOrder((value) => value ?? order); }}
           onBlurCapture={(event) => {

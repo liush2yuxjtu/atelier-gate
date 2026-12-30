@@ -65,6 +65,7 @@ import {
 } from "./lib/dxf";
 import { findCompanyFabric, toFabricSelection } from "./lib/fabricCatalog";
 import { getGarmentSpec } from "./lib/garmentSpec";
+import { withPatternReferences, savePatternReferences } from "./lib/patternReferences";
 import { useI18n, type MessageKey } from "./lib/i18n";
 import { enMessages } from "./lib/i18n/locales/en";
 import { zhCNMessages } from "./lib/i18n/locales/zh-CN";
@@ -538,7 +539,7 @@ export function App() {
       createWorkspaceThreadState({
         threadId: initialSample.id,
         basePresetId: initialSample.id,
-        garment: initialSample.garment,
+        garment: withPatternReferences(initialSample.garment, initialSample.id),
         nodes: base,
         camera: centerCameraForNodes(base, readInitialReadingMode()),
       }),
@@ -560,6 +561,9 @@ export function App() {
     Object.values(threadStore.threads)[0];
   const presetId = activeThread.threadId;
   const garment = activeThread.garment;
+  useEffect(() => {
+    if (activeThread.threadId === activeThread.basePresetId) savePatternReferences(garment, presetId);
+  }, [activeThread.basePresetId, activeThread.threadId, garment, presetId]);
   const nodes = activeThread.nodes;
   const focusedNodeId = activeThread.focusedNodeId;
   const camera = activeThread.camera;
@@ -1447,7 +1451,7 @@ export function App() {
           type: "SWITCH_OR_INIT",
           threadId: nextId,
           createIfMissing: () => {
-            const sourceGarment = found!.garment;
+            const sourceGarment = withPatternReferences(found!.garment, found!.id);
             const visionKey = `${sourceGarment.frontImage || ""}|${sourceGarment.backImage || ""}`;
             const base = initialNodes();
             return createWorkspaceThreadState({

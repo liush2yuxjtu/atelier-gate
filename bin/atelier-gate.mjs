@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect, parseArgs } from "node:util";
-import { callMcpTool, MCP_TOOLS, probeCheckGarment } from "../api/mcp.mjs";
+import { callMcpTool, execCheckGarment, MCP_TOOLS, probeCheckGarment } from "../api/mcp.mjs";
 import { identifyRasterImage, TMP_HANDOFFS_DIR } from "../server/images.mjs";
 import { readLocalCheckPng, sha256Hex } from "../server/handoff.mjs";
 import { GATE_ORDER, isGatePassed } from "../server/machines/gateRoutingMachine.mjs";
@@ -25,6 +25,7 @@ const BACKENDS = ["webgpu", "wasm", "metal", "native", "cpu"];
 const SPEC_COMMANDS = new Set(["inspect", "lock", "gate-check", "handoff"]);
 const VALUE_OPTIONS = {
   doctor: [],
+  atlas: ["search", "kind", "axis", "item", "fs", "piece", "measure", "settings", "pattern-out"],
   health: ["url"],
   presets: ["group"],
   inspect: ["front", "back", "message", "url"],
@@ -37,6 +38,8 @@ const VALUE_OPTIONS = {
 const HELP = `Atelier Gate (Node 22+)
 
   atelier-gate doctor [--json]
+  atelier-gate atlas [--search <text> --kind <kind> --axis <code> | --item <id> --measure <json> | --fs <name> --piece <key>]
+    [--list-pieces] [--settings <json>] [--pattern-out <path>] [--json]
   atelier-gate health [--url <origin>] [--json]
   atelier-gate presets [--group views|structure|macro|handoff] [--json]
   atelier-gate inspect <spec.json> [--front <path>] [--back <path>] [--message <text>] [--url <origin>] [--json]
@@ -382,6 +385,7 @@ async function main(argv) {
   const options = Object.fromEntries(VALUE_OPTIONS[command].map((name) => [name, { type: "string" }]));
   options.json = { type: "boolean" };
   options.help = { type: "boolean", short: "h" };
+  if (command === "atlas") options["list-pieces"] = { type: "boolean" };
   if (command === "sweep") options["auto-escalate"] = { type: "boolean" };
   if (command === "mcp") options.isolated = { type: "boolean" };
   let parsed;
@@ -434,6 +438,19 @@ async function main(argv) {
         blindSpots: evaluation.clarification?.visualDoubts ?? [],
         recommendedSweeps: recommendedSweeps(spec.garment),
       };
+      break;
+    }
+    case "atlas": {
+      const params = Object.entries(flags).filter(([key]) => key !== "json")
+        .map(([key, value]) => value === true ? `--${key}` : `--${key}=${value}`);
+      try {
+        const response = await execCheckGarment(params.length ? params : ["--atlas"]);
+        if (!response) throw new Error("Install check-garment 0.7+ locally.");
+        result = { ok: true, ...response.data };
+      } catch (error) {
+        if (error.code === 2) throw validationError("invalid_atlas_request", error.stderr.trim());
+        throw error;
+      }
       break;
     }
     case "sweep":

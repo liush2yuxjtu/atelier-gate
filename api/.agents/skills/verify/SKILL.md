@@ -45,3 +45,7 @@ Run the isolated API verifier to exercise a partial and a complete composition w
 The company stock brief check reads the actual item and color card numbers for the modal fabric. It also checks the stretch confirmation warning.
 
 Read the locked T-shirt measurements from the final handoff. Compare the eight approved points and the M chest classification to the brief. Send a shirt 0.01 cm under the non-stretch minimum. Check that it leaves the pattern gate below the passing threshold.
+
+## Pattern references
+
+Use a local check-garment 0.7+ installation. Verify `node bin/atelier-gate.mjs atlas --axis V5 --json` returns 67 entries. Inspect `atlas --fs simon --piece collar --json` for an actual draft. Run `node --test .agents/skills/verify/scripts/atlas.test.mjs` for worker brief and gallery escaping, units and separation from approval state. Keep atlas drafting local. The hosted MCP exposes no general file exporter.

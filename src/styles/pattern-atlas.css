@@ -1,0 +1,17 @@
+.pattern-atlas, .atlas-entry, .atlas-dialog header, .atlas-dialog button, .pattern-atlas button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pattern-atlas { flex-wrap: wrap; padding: 6px 10px; font-size: 13px; }
+.pattern-atlas button, .atlas-dialog button { cursor: pointer; padding: 6px 8px; border-radius: 8px; color: inherit; }
+.pattern-atlas button:hover, .atlas-dialog button:hover { background: var(--bg-canvas); }
+.pattern-atlas .atlas-launch { color: var(--pass); background: var(--pass-soft); font-weight: 600; }
+.atlas-entry { border: 1px solid var(--border); border-radius: 10px; }
+.atlas-entry > button { text-align: left; }
+.atlas-dialog { width: min(98%, 1460px); height: 96%; max-height: 96%; max-width: 98%; margin: auto; padding: 0; background: var(--bg-canvas); color: var(--ink); border: 0; border-radius: 14px; }
+.atlas-dialog::backdrop { background: rgba(16,20,19,.48); }
+.atlas-dialog[open] { display: grid; grid-template-rows: 40px 1fr; }
+.atlas-dialog header { justify-content: space-between; font-size: 13px; padding: 0 14px; }
+.atlas-dialog iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
+.pattern-atlas { max-height: 120px; overflow: auto; overscroll-behavior: contain; }

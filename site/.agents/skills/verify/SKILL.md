@@ -75,3 +75,7 @@ Regenerate the stock index from an audited v2 snapshot when the source changes. 
 node scripts/compile-stock-catalog.mjs /path/to/fabric_library_4392_v2.json
 pnpm build
 ```
+
+## Pattern atlas
+
+On Boat run `python3 site/.agents/skills/verify/scripts/atlas_live.py dist proof --before old` with a previous build under old. Read back the matched captures and app.json. Exercise the Simon collar stand, a failing sleeve reading, its correction, removal, reload and a pocket tag. Require zero page errors and failed responses. Run the stock reader on the same build.
