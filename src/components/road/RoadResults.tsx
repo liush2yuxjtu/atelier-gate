@@ -63,15 +63,22 @@ import type {
 } from "../../lib/types";
 import {
   TRYON_CONTROL_LOCKS,
+  buildGraphLineageSnapshot,
   currentViews,
   fabricTier,
   isOutput,
   isSatellite,
+  resolveSendInputs,
   resolveTryOnInputs,
   sameLook,
   variantLetter,
   type Card,
   type Choices,
+  type GraphLineageSnapshot,
+  type Input,
+  type LiveGraphConflict,
+  type LiveGraphEvaluation,
+  type NodeExcludeReason,
   type Road,
   type Step,
   type TryOnControlLock,
@@ -138,10 +145,12 @@ function computeTryOnInputHash(params: {
   controlLocks: readonly TryOnControlLock[];
   controlNote: string;
   avoidNote: string;
+  liveGraphHash?: string;
 }): string {
   const viewSet = currentViews(params.choices);
   const sig = JSON.stringify({
     ids: [...params.inputCardIds].sort(),
+    liveGraphHash: params.liveGraphHash ?? "",
     photo: [params.choices.photo.source, params.choices.photo.image.slice(0, 48)],
     back: viewSet.back ? viewSet.back.slice(0, 48) : null,
     plates: viewSet.plates.map((p) => p.id),
@@ -264,16 +273,28 @@ async function readArchive(receipt: HandoffPackReceipt, signal: AbortSignal) {
   return new Blob([bytes], { type: "application/zip" });
 }
 
-export function useExport(garment: GarmentPackage, inputs: Choices) {
+export function useExport(
+  garment: GarmentPackage,
+  inputs: Choices,
+  graphLineage?: GraphLineageSnapshot,
+) {
   const { locale } = useI18n();
   const pending = useRef<AbortController | null>(null);
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [galleryRecord, setGalleryRecord] = useState<{ inputs: Choices; url: string } | null>(null);
-  const gallery = galleryRecord && sameLook(galleryRecord.inputs, inputs) ? galleryRecord.url : "";
-  const [exported, setExported] = useState<Choices | null>(null);
+  const lineageHash = graphLineage?.liveGraphHash ?? "";
+  const [galleryRecord, setGalleryRecord] = useState<{
+    inputs: Choices;
+    hash: string;
+    url: string;
+  } | null>(null);
+  const gallery =
+    galleryRecord && sameLook(galleryRecord.inputs, inputs) && galleryRecord.hash === lineageHash
+      ? galleryRecord.url
+      : "";
+  const [exported, setExported] = useState<{ inputs: Choices; hash: string } | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const done = !!exported && sameLook(exported, inputs);
+  const done = !!exported && sameLook(exported.inputs, inputs) && exported.hash === lineageHash;
 
   async function pack(preview: boolean) {
     if (pending.current) return;
@@ -301,6 +322,7 @@ export function useExport(garment: GarmentPackage, inputs: Choices) {
           },
           mode: "draft",
           locale,
+          ...(graphLineage ? { graphLineage } : {}),
         }),
       });
       if (!res.ok) throw new Error("Export unavailable");
@@ -309,7 +331,7 @@ export function useExport(garment: GarmentPackage, inputs: Choices) {
       if (preview) {
         if (!receipt.galleryUrl) throw new Error("Missing gallery");
         // Surface a real inline anchor link rather than opening a popup window
-        setGalleryRecord({ url: receipt.galleryUrl, inputs });
+        setGalleryRecord({ url: receipt.galleryUrl, inputs, hash: lineageHash });
       } else {
         const archive = await readArchive(receipt, controller.signal);
         if (controller.signal.aborted) return;
@@ -321,7 +343,7 @@ export function useExport(garment: GarmentPackage, inputs: Choices) {
         document.body.appendChild(link);
         link.click();
         link.remove();
-        setExported(inputs);
+        setExported({ inputs, hash: lineageHash });
       }
     } catch {
       if (!controller.signal.aborted) setFailed(true);
@@ -520,8 +542,91 @@ type TryOnCardProps = ResultProps & {
     controlNote?: string;
     avoidNote?: string;
   }) => void;
+  onSelectConflictWinner?: (step: Input["kind"], winnerId: string) => void;
   onAddInputNode?: (kind: Step) => void;
 };
+
+type SendCardProps = ResultProps & {
+  node?: Card;
+  road?: Road;
+  onSelectConflictWinner?: (step: Input["kind"], winnerId: string) => void;
+};
+
+function BranchConflictBar({
+  conflicts,
+  road,
+  locked,
+  stepLabel,
+  tx,
+  onSelectConflictWinner,
+}: {
+  conflicts: readonly LiveGraphConflict[];
+  road?: Road;
+  locked?: boolean;
+  stepLabel: (step: Step) => string;
+  tx: (key: CanvasDagKey, params?: Record<string, string | number>) => string;
+  onSelectConflictWinner?: (step: Input["kind"], winnerId: string) => void;
+}) {
+  if (conflicts.length === 0) return null;
+
+  const formatLabel = (cardId: string, fallbackStep: Input["kind"]) => {
+    const card = road?.cards.find((c) => c.id === cardId);
+    if (!card || isSatellite(card.data)) {
+      return `${stepLabel(fallbackStep)} ${cardId}`;
+    }
+    return `${stepLabel(card.data.kind)} ${variantLetter(card.index)}`;
+  };
+
+  return (
+    <div
+      className="fc-conflict-bar"
+      data-branch-conflicts="true"
+      role="region"
+      aria-label={tx("canvasDag.lineage.conflictTitle", { step: stepLabel(conflicts[0].step) })}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+    >
+      {conflicts.map((conflict) => (
+        <div
+          key={conflict.step}
+          className="fc-conflict-row"
+          data-conflict-step={conflict.step}
+          data-conflict-winner={conflict.winnerId}
+          data-conflict-resolution={conflict.reason}
+        >
+          <span className="fc-conflict-title">
+            {tx("canvasDag.lineage.conflictTitle", { step: stepLabel(conflict.step) })}
+          </span>
+          <div className="fc-conflict-chips">
+            {conflict.liveCardIds.map((cardId) => {
+              const isWinner = cardId === conflict.winnerId;
+              const label = formatLabel(cardId, conflict.step);
+              return (
+                <button
+                  key={cardId}
+                  type="button"
+                  className={`fc-conflict-chip${isWinner ? " is-active" : ""}`}
+                  data-conflict-pick={`${conflict.step}:${cardId}`}
+                  data-conflict-reason={isWinner ? conflict.reason : undefined}
+                  aria-pressed={isWinner}
+                  disabled={!onSelectConflictWinner || Boolean(locked)}
+                  onClick={() => onSelectConflictWinner?.(conflict.step, cardId)}
+                >
+                  {isWinner ? <Check size={12} aria-hidden="true" /> : null}
+                  <span>
+                    {isWinner
+                      ? `${label} · ${tx("canvasDag.lineage.conflictActive")}`
+                      : tx("canvasDag.lineage.conflictSwitch", { label })}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type TryOnDrawerKind = "wire" | "controls" | "manifest" | null;
 type TryOnSplitBase = "reference" | "previous";
@@ -557,6 +662,7 @@ export function TryOnCard({
   onToggleInput,
   onUpdateJob,
   onUpdateTryOnConfig,
+  onSelectConflictWinner,
   onAddInputNode,
 }: TryOnCardProps) {
   const { t, locale } = useI18n();
@@ -579,11 +685,21 @@ export function TryOnCard({
   // Resolve multi-input DAG lineage when road & node are provided
   const resolved = useMemo(() => {
     if (road && node) return resolveTryOnInputs(road, node);
-    return { choices: inputs, inputCards: [] as Card[] };
+    return {
+      choices: inputs,
+      inputCards: [] as Card[],
+      excludedCards: [] as Array<{ card: Card; reason: NodeExcludeReason }>,
+      conflicts: [] as LiveGraphConflict[],
+      evaluation: null as LiveGraphEvaluation | null,
+    };
   }, [road, node, inputs]);
 
   const effectiveChoices = resolved.choices;
   const inputCards = resolved.inputCards;
+  const excludedCards = resolved.excludedCards;
+  const conflicts = resolved.conflicts;
+  const evaluation = resolved.evaluation;
+  const noPhotoPath = Boolean(road && node && evaluation && evaluation.sourcePhotoIds.length === 0);
   const wiredIdSet = useMemo(() => new Set(inputCards.map((c) => c.id)), [inputCards]);
 
   const allUpstreamCards = useMemo(() => {
@@ -739,11 +855,15 @@ export function TryOnCard({
 
   const inputCardIds = useMemo(
     () =>
-      inputCards.length > 0
+      road && node
         ? inputCards.map((c) => c.id)
-        : ["photo", "views", "fabric", "volume", "details"],
-    [inputCards],
+        : inputCards.length > 0
+          ? inputCards.map((c) => c.id)
+          : ["photo", "views", "fabric", "volume", "details"],
+    [road, node, inputCards],
   );
+
+  const liveGraphHash = evaluation?.liveGraphHash ?? "";
 
   const currentInputHash = useMemo(
     () =>
@@ -758,6 +878,7 @@ export function TryOnCard({
         controlLocks: activeControlLocks,
         controlNote: activeControlNote,
         avoidNote: activeAvoidNote,
+        liveGraphHash,
       }),
     [
       inputCardIds,
@@ -770,6 +891,7 @@ export function TryOnCard({
       activeControlLocks,
       activeControlNote,
       activeAvoidNote,
+      liveGraphHash,
     ],
   );
 
@@ -899,9 +1021,10 @@ export function TryOnCard({
   }, [isRunning]);
 
   const handleRunTryOn = useCallback(async () => {
-    if (starting || isRunning) return;
+    if (starting || isRunning || noPhotoPath) return;
     setStarting(true);
     const startedAt = Date.now();
+    const graphLineage = road && node ? buildGraphLineageSnapshot(road, node.id) : undefined;
     try {
       const res = await fetch("/api/tryon-jobs", {
         method: "POST",
@@ -919,6 +1042,7 @@ export function TryOnCard({
           controlLocks: [...activeControlLocks],
           controlNote: activeControlNote.trim(),
           avoidNote: activeAvoidNote.trim(),
+          ...(graphLineage ? { graphLineage } : {}),
           inputs: {
             photo: effectiveChoices.photo,
             views: currentViews(effectiveChoices),
@@ -972,6 +1096,9 @@ export function TryOnCard({
     inputCardIds,
     isRunning,
     locale,
+    node,
+    noPhotoPath,
+    road,
     sloperId,
     starting,
     tx,
@@ -1167,7 +1294,7 @@ export function TryOnCard({
         onPointerDown={(e) => {
           if (
             (e.target as Element).closest(
-              ".fc-tryon-inputs, .fc-tryon-wire-drawer, .fc-tryon-controls-drawer, .fc-tryon-manifest-drawer, .fc-tryon-history, .fc-tryon-split, .fc-tryon-runner, .fc-tryon-capsule",
+              ".fc-tryon-inputs, .fc-conflict-bar, .fc-tryon-wire-drawer, .fc-tryon-controls-drawer, .fc-tryon-manifest-drawer, .fc-tryon-history, .fc-tryon-split, .fc-tryon-runner, .fc-tryon-capsule",
             )
           ) {
             e.stopPropagation();
@@ -1177,8 +1304,9 @@ export function TryOnCard({
         {/* Upstream Multi-Input Bar + Connect / Controls / Manifest Drawers */}
         <div className="fc-tryon-inputs" data-tryon-inputs="true">
           <div className="fc-tryon-input-pills">
-            {inputCards.length > 0
-              ? inputCards.map((card) => (
+            {road && node ? (
+              inputCards.length > 0 ? (
+                inputCards.map((card) => (
                   <span key={card.id} className="fc-tryon-input-pill" data-wired-input={card.id}>
                     <span>{formatCardPill(card)}</span>
                     {onToggleInput && inputCards.length > 1 ? (
@@ -1193,11 +1321,23 @@ export function TryOnCard({
                     ) : null}
                   </span>
                 ))
-              : INPUT_STEPS.map((step) => (
-                  <span key={step} className="fc-tryon-input-pill" data-wired-input={step}>
-                    <span>{stepLabel(step)}</span>
-                  </span>
-                ))}
+              ) : (
+                <span className="fc-excluded-note" data-tryon-no-photo="true">
+                  {tx("canvasDag.lineage.reason.no_input_source")}
+                </span>
+              )
+            ) : (
+              INPUT_STEPS.map((step) => (
+                <span key={step} className="fc-tryon-input-pill" data-wired-input={step}>
+                  <span>{stepLabel(step)}</span>
+                </span>
+              ))
+            )}
+            {excludedCards.length > 0 ? (
+              <span className="fc-excluded-note" data-excluded-count={excludedCards.length}>
+                {tx("canvasDag.lineage.excludedCount", { count: excludedCards.length })}
+              </span>
+            ) : null}
           </div>
 
           <div className="fc-tryon-toolbar-actions">
@@ -1238,6 +1378,16 @@ export function TryOnCard({
             </button>
           </div>
         </div>
+
+        {/* Branch Conflict Resolution Bar (Decision #2) */}
+        <BranchConflictBar
+          conflicts={conflicts}
+          road={road}
+          locked={node?.locked}
+          stepLabel={stepLabel}
+          tx={tx}
+          onSelectConflictWinner={onSelectConflictWinner}
+        />
 
         {/* Inline Collapsible Upstream Multi-Input Picker (in-card, zero portals) */}
         {pickerOpen && (
@@ -1702,7 +1852,7 @@ export function TryOnCard({
               type="button"
               className={`fc-tryon-run-btn${isOutdated ? " is-outdated" : ""}`}
               data-run-tryon="true"
-              disabled={starting || isRunning}
+              disabled={starting || isRunning || noPhotoPath}
               onClick={() => void handleRunTryOn()}
             >
               {starting || isRunning ? (
@@ -1771,7 +1921,16 @@ function DetailTile({ inputs }: Pick<ResultProps, "inputs">) {
   );
 }
 
-export function SendCard({ selected, main, garment, inputs, delivery }: ResultProps) {
+export function SendCard({
+  selected,
+  main,
+  garment,
+  inputs,
+  delivery,
+  node,
+  road,
+  onSelectConflictWinner,
+}: SendCardProps) {
   const { t, locale } = useI18n();
   const { exporting, gallery, pack } = delivery;
   const tx = useCallback(
@@ -1779,6 +1938,23 @@ export function SendCard({ selected, main, garment, inputs, delivery }: ResultPr
       translateCanvasDag(t, locale, key, params),
     [t, locale],
   );
+  const stepLabel = useCallback(
+    (step: Step) => {
+      const rk = `road.step.${step}` as MessageKey;
+      const fromApp = t(rk);
+      if (fromApp && fromApp !== rk) return fromApp;
+      return tx(`canvasDag.step.${step}` as CanvasDagKey);
+    },
+    [t, tx],
+  );
+  const sendResolved = useMemo(
+    () => (road && node ? resolveSendInputs(road, node) : null),
+    [road, node],
+  );
+  const effectiveInputs = sendResolved?.choices ?? inputs;
+  const conflicts = sendResolved?.conflicts ?? [];
+  const excludedCards = sendResolved?.excludedCards ?? [];
+  const showLineageBar = conflicts.length > 0 || excludedCards.length > 0;
 
   return (
     <>
@@ -1820,7 +1996,30 @@ export function SendCard({ selected, main, garment, inputs, delivery }: ResultPr
           )}
         </div>
       )}
-      <div className="fc-media">
+      <div className="fc-media fc-send-card">
+        {showLineageBar ? (
+          <div
+            className="fc-send-lineage-bar"
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+          >
+            <BranchConflictBar
+              conflicts={conflicts}
+              road={road}
+              locked={node?.locked}
+              stepLabel={stepLabel}
+              tx={tx}
+              onSelectConflictWinner={onSelectConflictWinner}
+            />
+            {excludedCards.length > 0 ? (
+              <div className="fc-send-lineage-meta">
+                <span className="fc-excluded-note" data-excluded-count={excludedCards.length}>
+                  {tx("canvasDag.lineage.excludedCount", { count: excludedCards.length })}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className="fc-lookbook">
           <div className="fc-lookbook-tall">
             <img src={garment.frontImage} alt={t("road.views.front")} className="fc-img" />
@@ -1833,10 +2032,10 @@ export function SendCard({ selected, main, garment, inputs, delivery }: ResultPr
             )}
           </div>
           <div className="fc-lookbook-sq">
-            <img src={fabricUrl(inputs.fabric)} alt={t("road.step.fabric")} className="fc-img" />
+            <img src={fabricUrl(effectiveInputs.fabric)} alt={t("road.step.fabric")} className="fc-img" />
           </div>
           <div className="fc-lookbook-sq">
-            <DetailTile inputs={inputs} />
+            <DetailTile inputs={effectiveInputs} />
           </div>
         </div>
         {gallery ? (

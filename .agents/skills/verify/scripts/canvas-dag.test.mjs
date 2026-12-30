@@ -12,15 +12,20 @@ import {
   disconnectNodes,
   duplicate,
   editCard,
+  evaluateLiveGraph,
   initialRoad,
   mainCard,
   pushHistory,
   recordTryOnJob,
   redoHistory,
+  removeOption,
+  resolveCardSourcePhoto,
   resolveCardTargetImage,
   resolveLineageSet,
+  resolveSendInputs,
   resolveTryOnInputs,
   retargetCardImage,
+  selectConflictWinner,
   spawnCraftDetailNode,
   spawnPattern2dNode,
   spawnVolumeDialNode,
@@ -29,6 +34,8 @@ import {
   toggleTryOnInput,
   undoHistory,
   validRoad,
+  wireNodeToImageSet,
+  wireNodeToInputSource,
   wouldCreateCycle,
 } from "../../../../src/components/road/roadState.ts";
 import {
@@ -282,7 +289,7 @@ test("DAG helpers preserve lineage, satellites, volume branching, multi-input Tr
   assert.equal(resolveCardTargetImage(road, patternCard).photoCardId, customPhotoCard.id);
   assert.equal(validRoad(road, base.id), true);
 
-  // 4. Multi-input Try-On wiring: toggleTryOnInput + resolveTryOnInputs merge multiple upstream nodes
+  // 4. Multi-input Try-On wiring exposes conflicts between live cards of the same step.
   const dialA = buildParametricDialReceipt(gradeGarmentStyle("maxi-dress", 180), "en", "confirmed");
   const dialB = buildParametricDialReceipt(gradeGarmentStyle("wrap-dress", 150), "en", "confirmed");
   road = editCard(road, "volume", {
@@ -302,15 +309,161 @@ test("DAG helpers preserve lineage, satellites, volume branching, multi-input Tr
   const resolved = resolveTryOnInputs(road, tryonCard);
   assert.ok(resolved.inputCards.some((c) => c.id === volNode.id));
   assert.ok(resolved.inputCards.some((c) => c.id === fabricNode.id));
-  assert.equal(resolved.choices.volume.ratios["hem-drape"], 1.6);
-  assert.equal(resolved.choices.volume.ratios["local-pleat"], 2.1);
-  assert.equal(resolved.choices.volume.dials.length, 2);
-  assert.equal(resolved.choices.fabric.sloperPresetId, "02_satin_charmeuse");
+  for (const [step, branch] of [["volume", volNode], ["fabric", fabricNode]]) {
+    const mainId = mainCard(road, step).id;
+    assert.deepEqual(resolved.conflicts.find((conflict) => conflict.step === step), {
+      step,
+      liveCardIds: [mainId, branch.id].sort(),
+      winnerId: mainId,
+      overriddenIds: [branch.id],
+      reason: "mainline",
+    });
+  }
+  assert.deepEqual(resolved.choices.volume.ratios, { "hem-drape": 1.6 });
+  assert.deepEqual(resolved.choices.volume.dials, [dialA]);
+  assert.deepEqual(resolved.choices.fabric, mainCard(road, "fabric").data);
+
+  road = selectConflictWinner(road, tryonCard.id, "volume", volNode.id);
+  const switchedVolume = resolveTryOnInputs(road, mainCard(road, "tryon"));
+  assert.deepEqual(switchedVolume.choices.volume.ratios, { "local-pleat": 2.1 });
+  assert.deepEqual(switchedVolume.choices.volume.dials, [dialB]);
+  assert.deepEqual(switchedVolume.choices.fabric, resolved.choices.fabric);
+
+  road = selectConflictWinner(road, tryonCard.id, "fabric", fabricNode.id);
+  const switchedFabric = resolveTryOnInputs(road, mainCard(road, "tryon"));
+  assert.equal(switchedFabric.choices.fabric.sloperPresetId, "02_satin_charmeuse");
+  assert.deepEqual(switchedFabric.choices.volume, switchedVolume.choices.volume);
+  for (const [step, branch] of [["volume", volNode], ["fabric", fabricNode]]) {
+    const conflict = switchedFabric.conflicts.find((item) => item.step === step);
+    assert.equal(conflict.winnerId, branch.id);
+    assert.equal(conflict.reason, "explicit_override");
+  }
 
   // Un-toggling removes that input cleanly; cannot empty all inputs
   road = toggleTryOnInput(road, "tryon", volNode.id);
   assert.ok(!resolveTryOnInputs(road, mainCard(road, "tryon")).inputCards.some((c) => c.id === volNode.id));
   assert.equal(validRoad(road, base.id), true);
+});
+
+test("strict branch lineage: Reach+(photo) ∩ Reach-(tryon|send), zero silent fallback, diamond conflict switcher, and 20-mutation excluded-node non-interference", () => {
+  const initial = initialRoad(SAMPLE_PRESETS[0].garment);
+  let road = initial;
+  const { photo, views, fabric, volume, details, tryon, send } = road.main;
+  const card = (id) => road.cards.find((item) => item.id === id);
+  const add = (parentId, kind, dataPatch) => {
+    const added = addLinkedNode(road, card(parentId), kind, { dataPatch });
+    road = added.road;
+    return added.nodeId;
+  };
+  const resolveTryOn = () => resolveTryOnInputs(road, card(tryon));
+  const resolveSend = () => resolveSendInputs(road, card(send));
+
+  const danglingViews = add(photo, "views", { note: "Dangling views" });
+  const danglingFabric = add(danglingViews, "fabric", { sloperPresetId: "dangling-fabric" });
+  const orphanFabric = add(photo, "fabric", { sloperPresetId: "orphan-fabric" });
+  const draftDetails = add(orphanFabric, "details");
+  road = disconnectNodes(road, photo, orphanFabric);
+  road = wireNodeToImageSet(road, orphanFabric, tryon);
+  const sendVolume = add(photo, "volume", { ratios: { "local-pleat": 1.5 } });
+  road = wireNodeToImageSet(road, sendVolume, send);
+  const liveFabric = add(views, "fabric", { sloperPresetId: "02_satin_charmeuse" });
+  road = wireNodeToImageSet(road, liveFabric, tryon);
+
+  const diamond = resolveTryOn();
+  const expectedTryOnIds = [photo, views, fabric, volume, details, tryon, liveFabric].sort();
+  assert.deepEqual(diamond.evaluation.liveNodeIds, expectedTryOnIds);
+  assert.deepEqual(resolveSend().evaluation.liveNodeIds, [...expectedTryOnIds, sendVolume, send].sort());
+  assert.deepEqual(diamond.evaluation.excludedReasons, {
+    [send]: "other_image_set",
+    [danglingViews]: "no_image_set_target",
+    [danglingFabric]: "no_image_set_target",
+    [orphanFabric]: "no_input_source",
+    [draftDetails]: "both_unwired",
+    [sendVolume]: "other_image_set",
+  });
+  assert.deepEqual(card(orphanFabric).parentIds, []);
+  assert.ok(card(tryon).data.inputIds.includes(orphanFabric));
+  assert.ok(!diamond.inputCards.some((item) => item.id === orphanFabric));
+  assert.equal(diamond.choices.fabric, card(fabric).data);
+  assert.equal(selectConflictWinner(road, tryon, "fabric", orphanFabric), road);
+
+  assert.equal(card(draftDetails).targetImageId, photo);
+  for (const id of [orphanFabric, draftDetails]) {
+    assert.equal(resolveCardSourcePhoto(road, card(id)), null);
+    assert.equal(resolveCardTargetImage(road, card(id)).grounded, false);
+  }
+
+  const switched = selectConflictWinner(road, tryon, "fabric", liveFabric);
+  const preferred = resolveTryOnInputs(switched, mainCard(switched, "tryon"));
+  assert.equal(diamond.conflicts.find((item) => item.step === "fabric").winnerId, fabric);
+  assert.equal(preferred.conflicts.find((item) => item.step === "fabric").winnerId, liveFabric);
+  assert.equal(preferred.choices.fabric.sloperPresetId, "02_satin_charmeuse");
+  assert.notEqual(preferred.evaluation.liveGraphHash, diamond.evaluation.liveGraphHash);
+
+  const emptyPhoto = editCard(road, photo, { ...card(photo).data, image: "" });
+  for (const sink of [tryon, send]) {
+    assert.deepEqual(evaluateLiveGraph(emptyPhoto, sink).liveNodeIds, []);
+  }
+  const emptyTryOnParents = {
+    ...initial,
+    cards: initial.cards.map((item) => item.id === tryon ? { ...item, parentIds: [] } : item),
+  };
+  assert.deepEqual(evaluateLiveGraph(emptyTryOnParents, tryon).liveNodeIds, []);
+
+  // Keep the photo path live while excluding the mainline fabric, volume, and details.
+  road = disconnectNodes(road, liveFabric, tryon);
+  road = {
+    ...road,
+    cards: road.cards.map((item) => item.id === fabric ? { ...item, parentIds: [] } : item),
+  };
+  const baselineTryOn = resolveTryOn();
+  const baselineSend = resolveSend();
+  for (const id of [fabric, volume, details]) {
+    assert.equal(baselineTryOn.evaluation.excludedReasons[id], "no_input_source");
+    assert.equal(baselineSend.evaluation.excludedReasons[id], "no_input_source");
+  }
+  const assertUnchanged = (mutation) => {
+    for (const [current, baseline] of [[resolveTryOn(), baselineTryOn], [resolveSend(), baselineSend]]) {
+      assert.equal(current.evaluation.liveGraphHash, baseline.evaluation.liveGraphHash, mutation);
+      assert.deepEqual(current.choices, baseline.choices, mutation);
+      assert.deepEqual(current.inputCards, baseline.inputCards, mutation);
+    }
+  };
+  for (let i = 1; i <= 20; i++) {
+    for (const [id, patch] of [
+      [fabric, { sloperPresetId: "excluded-main-" + i }],
+      [orphanFabric, { sloperPresetId: "excluded-orphan-" + i }],
+      [danglingFabric, { sloperPresetId: "excluded-dangling-" + i }],
+      [volume, { ratios: { "hem-drape": 1 + i / 10 } }],
+      [details, { sized: true, size: i % 2 === 0 ? "L" : "S" }],
+      [danglingViews, { note: "Draft note " + i, avoidNote: "Draft constraint " + i }],
+    ]) {
+      road = editCard(road, id, { ...card(id).data, ...patch });
+    }
+    road = {
+      ...road,
+      cards: road.cards.map((item) =>
+        item.id === orphanFabric ? { ...item, x: item.x + 10, y: item.y - 10 } : item,
+      ),
+    };
+    const temporary = add(draftDetails, "volume", { ratios: { "local-pleat": i } });
+    road = disconnectNodes(road, draftDetails, temporary);
+    assert.equal(resolveTryOn().evaluation.excludedReasons[temporary], "both_unwired");
+    assertUnchanged("Mutation " + i + " with an unwired draft");
+    road = removeOption(road, temporary);
+    assertUnchanged("Mutation " + i + " after removing the draft");
+  }
+
+  road = wireNodeToInputSource(road, draftDetails);
+  assert.equal(resolveCardTargetImage(road, card(draftDetails)).grounded, true);
+  assert.equal(resolveTryOn().evaluation.excludedReasons[draftDetails], "no_image_set_target");
+  road = wireNodeToImageSet(road, draftDetails, tryon);
+  assert.ok(resolveTryOn().inputCards.some((item) => item.id === draftDetails));
+  assert.notEqual(resolveTryOn().evaluation.liveGraphHash, baselineTryOn.evaluation.liveGraphHash);
+  road = wireNodeToInputSource(road, orphanFabric);
+  assert.ok(resolveTryOn().inputCards.some((item) => item.id === orphanFabric));
+  assert.ok(resolveSend().inputCards.some((item) => item.id === orphanFabric));
+  assert.equal(validRoad(road, road.preset), true);
 });
 
 test("canvasDag i18n parity, zero banned terms, zero hardcoded CJK in logic/UI, >=13px CSS, and NO NEW WINDOW", async () => {

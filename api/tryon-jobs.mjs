@@ -13,6 +13,7 @@ import {
 } from "../server/core.mjs";
 import { identifyRasterImage, resolveReferenceViews } from "../server/images.mjs";
 import { isIsolatedRuntime } from "../server/runtime.mjs";
+import { verifyGraphLineagePayload } from "../shared/graph-lineage.mjs";
 
 const TRYON_JOBS_ROOT = "/tmp/atelier-tryon-jobs";
 const SAFE_JOB_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -267,7 +268,16 @@ function resolveGrainDeg(rawGrainDeg) {
   return Number(rawGrainDeg) === 45 ? 45 : 0;
 }
 
-function computeFallbackInputHash({ garment, sloperId, fabricPresetId, grainDeg, erpStretchTier, inputCardIds, appliedControls }) {
+function computeFallbackInputHash({
+  garment,
+  sloperId,
+  fabricPresetId,
+  grainDeg,
+  erpStretchTier,
+  inputCardIds,
+  appliedControls,
+  liveGraphHash,
+}) {
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -279,6 +289,7 @@ function computeFallbackInputHash({ garment, sloperId, fabricPresetId, grainDeg,
         erpStretchTier,
         inputCardIds,
         appliedControls,
+        liveGraphHash,
         fabric: garment?.fabric ?? null,
         lining: garment?.lining ?? null,
         silhouette: garment?.silhouette ?? null,
@@ -946,13 +957,28 @@ export default async function handler(req, res) {
 
   const garment = body.garment;
   const locale = resolveRequestLocale(req, body, "zh-CN");
+  const lineageCheck = verifyGraphLineagePayload(body.graphLineage);
+  if (lineageCheck.provided && !lineageCheck.valid) {
+    const isEn = locale === "en";
+    return res.status(409).json({
+      ok: false,
+      error: isEn
+        ? "Target Try-On image-set has no directed path from a valid input photo."
+        : "当前试穿图集未连接有效的输入图源头，无法启动试穿。",
+      graphLineage: lineageCheck.lineage,
+    });
+  }
+  const { lineage: graphLineage } = lineageCheck;
+  const liveNodeIds = graphLineage ? new Set(graphLineage.liveNodeIds) : null;
   const engineTier = body.engineTier === "fast_3d_only" ? "fast_3d_only" : "fast_3d_plus_photo";
   const sloperId = resolveSloperId(body.sloperId, garment);
   const fabricPresetId = resolveFabricPresetId(body.fabricPresetId, garment);
   const grainDeg = resolveGrainDeg(body.grainDeg);
   const erpStretchTier = resolveErpStretchTier(body.stretchTier, garment);
   const inputCardIds = Array.isArray(body.inputCardIds)
-    ? body.inputCardIds.filter((id) => typeof id === "string" && id.trim().length > 0).slice(0, 64)
+    ? body.inputCardIds.filter((id) =>
+        typeof id === "string" && id.trim().length > 0 && (!liveNodeIds || liveNodeIds.has(id)),
+      ).slice(0, 64)
     : [];
   const { controlLocks, controlNote, avoidNote, directiveText } = buildTryOnControlDirectives({
     controlLocks: body.controlLocks,
@@ -975,6 +1001,12 @@ export default async function handler(req, res) {
     lockedConstraintsCount: controlLocks.length,
     hasFront: Boolean(frontReference),
     hasBack: Boolean(backDataUrl),
+    ...(graphLineage ? {
+      liveNodeCount: graphLineage.liveNodeIds.length,
+      excludedNodeCount: graphLineage.excludedNodeIds.length,
+      conflictCount: graphLineage.conflicts.length,
+      liveGraphHash: graphLineage.liveGraphHash,
+    } : {}),
   };
   const inputHash =
     typeof body.inputHash === "string" && body.inputHash.trim()
@@ -987,6 +1019,7 @@ export default async function handler(req, res) {
           erpStretchTier,
           inputCardIds,
           appliedControls,
+          liveGraphHash: graphLineage?.liveGraphHash,
         });
 
   const now = Date.now();
@@ -1002,6 +1035,7 @@ export default async function handler(req, res) {
     fabricPresetId,
     appliedControls,
     controlManifest,
+    ...(graphLineage ? { graphLineage } : {}),
     startedAt: now,
     updatedAt: now,
   };

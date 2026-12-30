@@ -11,6 +11,7 @@ import {
 } from "../server/core.mjs";
 import { readBundledTechnicalFlat, resolveReferenceImages } from "../server/images.mjs";
 import { hasLockedV2Measurements, hasReadyV2Fabric } from "../shared/garment-spec.mjs";
+import { verifyGraphLineagePayload } from "../shared/graph-lineage.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 import { areAllGatesPassed } from "../server/machines/gateRoutingMachine.mjs";
 import {
@@ -59,6 +60,16 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
     const draft = body.mode === "draft";
     const garment = { ...body.garment, humanApproved: !draft && body.garment.humanApproved === true };
     projectId = garment.id;
+    const lineageCheck = verifyGraphLineagePayload(body.graphLineage);
+    if (lineageCheck.provided && !lineageCheck.valid) {
+      return reply(409, {
+        error: isEn
+          ? "Export requires at least one valid input photo wired to the image-set."
+          : "导出前需要将至少一张有效输入图连接到图集。",
+        graphLineage: lineageCheck.lineage,
+      });
+    }
+    const { lineage: graphLineage } = lineageCheck;
     const evaluation = body.evaluation || null;
     if (!draft && (!garment.humanApproved || !areAllGatesPassed(evaluation?.gates))) {
       return reply(409, {
@@ -284,6 +295,16 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       { name: "gallery.html", data: Buffer.from(zipGalleryHtml, "utf8") },
       { name: "WORKER_BRIEF.md", data: Buffer.from(workerBriefMd, "utf8") },
     ];
+    const files = imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest);
+    const handoffFormat = "design_spec_image_set";
+    const mode = draft ? "draft" : "final";
+    if (graphLineage) {
+      const manifest = { packId, handoffFormat, mode, files, createdAt, graphLineage };
+      zipEntries.push({
+        name: "manifest.json",
+        data: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8"),
+      });
+    }
     const zipBuffer = buildZipBuffer(zipEntries);
 
     await mkdir(TMP_HANDOFFS_DIR, { recursive: true });
@@ -307,8 +328,8 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       locale,
       garmentSpec: garment.garmentSpec?.schemaVersion === 2 ? garment.garmentSpec : undefined,
       garmentTitle: garment.title || "Untitled Garment",
-      handoffFormat: "design_spec_image_set",
-      mode: draft ? "draft" : "final",
+      handoffFormat,
+      mode,
       imageCount: imageEntries.length,
       zoomInCount,
       differentAngleCount,
@@ -319,8 +340,9 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       galleryHtml: includeInline ? zipGalleryHtml : undefined,
       workOrder,
       persisted,
-      files: imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest),
+      files,
       createdAt,
+      ...(graphLineage ? { graphLineage } : {}),
     });
   } catch (error) {
     return reply(500, {

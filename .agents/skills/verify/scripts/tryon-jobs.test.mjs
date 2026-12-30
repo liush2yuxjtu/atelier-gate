@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { inflateRawSync } from "node:zlib";
 import { call, clearLiveConfig, CONFIRMED_GARMENT, PIXEL_PNG, PNG_URL } from "./fixtures.mjs";
 
 const TRYON_JOBS_ROOT = "/tmp/atelier-tryon-jobs";
@@ -14,7 +15,7 @@ clearLiveConfig();
 
 const { default: tryonJobsHandler, artifactHandler, buildTryOnControlDirectives } = await import("../../../../api/tryon-jobs.mjs");
 const { default: approvalImageHandler, buildViewControlDirectives } = await import("../../../../api/generate-approval-image.mjs");
-const { TMP_GENERATED_DIR } = await import("../../../../server/core.mjs");
+const { TMP_GENERATED_DIR, TMP_HANDOFFS_DIR } = await import("../../../../server/core.mjs");
 
 after(async () => {
   await Promise.all(
@@ -105,6 +106,46 @@ const RICH_GARMENT = {
     },
   },
 };
+
+function graphSnapshot(sinkId) {
+  return {
+    sinkIds: [sinkId],
+    nodes: [
+      { id: "photo", kind: "photo", hasInputImage: true, fingerprint: "front" },
+      { id: "fabric", kind: "fabric", isMain: true, fingerprint: "satin" },
+      { id: "alt-fabric", kind: "fabric", fingerprint: "twill" },
+      { id: "dangling", kind: "fabric", fingerprint: "draft fabric" },
+      { id: "orphan", kind: "volume", fingerprint: "draft volume" },
+      { id: sinkId, kind: sinkId },
+    ],
+    edges: [
+      { from: "photo", to: "fabric" },
+      { from: "photo", to: "alt-fabric" },
+      { from: "fabric", to: sinkId },
+      { from: "alt-fabric", to: sinkId },
+      { from: "photo", to: "dangling" },
+      { from: "orphan", to: sinkId },
+    ],
+    liveNodeIds: ["dangling", "orphan"],
+    liveGraphHash: "client-summary",
+  };
+}
+
+function readZipJson(zip, filename) {
+  let offset = 0;
+  while (offset + 30 <= zip.length && zip.readUInt32LE(offset) === 0x04034b50) {
+    const nameStart = offset + 30;
+    const nameEnd = nameStart + zip.readUInt16LE(offset + 26);
+    const dataStart = nameEnd + zip.readUInt16LE(offset + 28);
+    const dataEnd = dataStart + zip.readUInt32LE(offset + 18);
+    if (zip.toString("utf8", nameStart, nameEnd) === filename) {
+      assert.equal(zip.readUInt16LE(offset + 8), 8);
+      return JSON.parse(inflateRawSync(zip.subarray(dataStart, dataEnd)).toString("utf8"));
+    }
+    offset = dataEnd;
+  }
+  assert.fail("Missing ZIP entry " + filename);
+}
 
 test("buildViewControlDirectives defaults to all five locks and cleans an explicit subset", () => {
   const defaults = buildViewControlDirectives();
@@ -546,21 +587,22 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
   });
 
   const origin = `http://127.0.0.1:${port}`;
-  const postRes = await realFetch(`${origin}/api/tryon-jobs`, {
+  const postJson = (path, body) => realFetch(origin + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      garment: RICH_GARMENT,
-      sloperId: "sasha",
-      fabricPresetId: "02_satin_charmeuse",
-      grainDeg: 0,
-      stretchTier: "none",
-      engineTier: "fast_3d_only",
-      inputCardIds: ["photo", "views", ""],
-      controlLocks: ["fabric_drape", "fabric", "fit_ease"],
-      controlNote: "  Show the hem at rest.  ",
-      avoidNote: "  shadows  ",
-    }),
+    headers: { "Content-Type": "application/json", "X-Atelier-Dev": "1" },
+    body: JSON.stringify(body),
+  });
+  const postRes = await postJson("/api/tryon-jobs", {
+    garment: RICH_GARMENT,
+    sloperId: "sasha",
+    fabricPresetId: "02_satin_charmeuse",
+    grainDeg: 0,
+    stretchTier: "none",
+    engineTier: "fast_3d_only",
+    inputCardIds: ["photo", "views", ""],
+    controlLocks: ["fabric_drape", "fabric", "fit_ease"],
+    controlNote: "  Show the hem at rest.  ",
+    avoidNote: "  shadows  ",
   });
   assert.equal(postRes.status, 202);
   const started = await postRes.json();
@@ -576,6 +618,7 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
   };
   assert.deepEqual(started.job.appliedControls, controls);
   assert.deepEqual(started.job.controlManifest, manifest);
+  assert.ok(!Object.hasOwn(started.job, "graphLineage"));
 
   let readyJob = null;
   for (let i = 0; i < 100; i++) {
@@ -604,6 +647,122 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
     `${origin}/api/tryon-artifact?id=${encodeURIComponent(jobId)}&file=${encodeURIComponent("../job.json")}`,
   );
   assert.equal(traversalRes.status, 400);
+
+  await t.test("POST /api/tryon-jobs verifies graph lineage and persists only live input IDs", async () => {
+    const snapshot = graphSnapshot("tryon");
+    const submit = async (graphLineage) => {
+      const res = await postJson("/api/tryon-jobs", {
+        garment: RICH_GARMENT,
+        engineTier: "fast_3d_only",
+        graphLineage,
+        inputCardIds: [...Array(64).fill("orphan"), "photo", "dangling", "fabric", "alt-fabric", "unknown"],
+      });
+      assert.equal(res.status, 202);
+      const { job } = await res.json();
+      createdJobIds.add(job.jobId);
+      const cancelled = await realFetch(origin + "/api/tryon-jobs?id=" + job.jobId, { method: "DELETE" });
+      assert.equal(cancelled.status, 200);
+      await cancelled.json();
+      return job;
+    };
+
+    const first = await submit(snapshot);
+    const { graphLineage, controlManifest } = first;
+    assert.deepEqual(first.inputCardIds, ["photo", "fabric", "alt-fabric"]);
+    assert.equal(graphLineage.verifiedByServer, true);
+    assert.deepEqual(graphLineage.liveNodeIds, ["alt-fabric", "fabric", "photo", "tryon"]);
+    assert.deepEqual(graphLineage.excludedNodes, [
+      { id: "dangling", reason: "no_image_set_target" },
+      { id: "orphan", reason: "no_input_source" },
+    ]);
+    assert.equal(graphLineage.winningByStep.fabric, "fabric");
+    assert.match(graphLineage.liveGraphHash, /^[a-f0-9]{8}$/);
+    assert.notEqual(graphLineage.liveGraphHash, snapshot.liveGraphHash);
+    assert.equal(controlManifest.inputCardCount, 3);
+    assert.equal(controlManifest.liveNodeCount, 4);
+    assert.equal(controlManifest.excludedNodeCount, 2);
+    assert.equal(controlManifest.conflictCount, 1);
+    assert.equal(controlManifest.liveGraphHash, graphLineage.liveGraphHash);
+
+    const queried = await realFetch(origin + "/api/tryon-jobs?id=" + first.jobId);
+    assert.equal(queried.status, 200);
+    const { job: queriedJob } = await queried.json();
+    const persistedJob = JSON.parse(await readFile(join(TRYON_JOBS_ROOT, first.jobId, "job.json"), "utf8"));
+    for (const receipt of [queriedJob, persistedJob]) {
+      assert.deepEqual(receipt.graphLineage, graphLineage);
+      assert.deepEqual(receipt.controlManifest, controlManifest);
+      assert.deepEqual(receipt.inputCardIds, first.inputCardIds);
+      assert.equal(receipt.inputHash, first.inputHash);
+    }
+
+    const changePayload = (ids) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map((node) =>
+        ids.includes(node.id) ? { ...node, fingerprint: "updated " + node.fingerprint } : node,
+      ),
+    });
+    const excludedEdit = await submit(changePayload(["dangling", "orphan"]));
+    assert.equal(excludedEdit.graphLineage.liveGraphHash, graphLineage.liveGraphHash);
+    assert.equal(excludedEdit.inputHash, first.inputHash);
+    const liveEdit = await submit(changePayload(["fabric"]));
+    assert.notEqual(liveEdit.graphLineage.liveGraphHash, graphLineage.liveGraphHash);
+    assert.notEqual(liveEdit.inputHash, first.inputHash);
+  });
+
+  await t.test("POST /api/tryon-jobs returns 409 for a disconnected Try-On image-set", async () => {
+    const graphLineage = {
+      ...graphSnapshot("tryon"),
+      edges: [{ from: "photo", to: "dangling" }, { from: "orphan", to: "tryon" }],
+    };
+    for (const [locale, error] of [
+      ["en", "Target Try-On image-set has no directed path from a valid input photo."],
+      ["zh-CN", "当前试穿图集未连接有效的输入图源头，无法启动试穿。"],
+    ]) {
+      const res = await postJson("/api/tryon-jobs", { garment: RICH_GARMENT, locale, graphLineage });
+      assert.equal(res.status, 409);
+      const failure = await res.json();
+      assert.equal(failure.ok, false);
+      assert.equal(failure.error, error);
+      assert.equal(failure.graphLineage.verifiedByServer, true);
+      assert.deepEqual(failure.graphLineage.liveNodeIds, []);
+    }
+  });
+
+  await t.test("POST /api/export-handoff-pack persists verified Send lineage in the exported ZIP", async (t) => {
+    const snapshot = graphSnapshot("send");
+    const graphLineage = { ...snapshot, edges: [{ from: "photo", to: "send" }] };
+    const res = await postJson("/api/export-handoff-pack", { garment: RICH_GARMENT, mode: "draft", graphLineage });
+    assert.equal(res.status, 200);
+    const pack = await res.json();
+    t.after(() => rm(join(TMP_HANDOFFS_DIR, pack.packId), { recursive: true, force: true }));
+    assert.equal(pack.graphLineage.verifiedByServer, true);
+    assert.deepEqual(pack.graphLineage.liveNodeIds, ["photo", "send"]);
+    assert.deepEqual(pack.graphLineage.excludedNodeIds, ["alt-fabric", "dangling", "fabric", "orphan"]);
+
+    const zipRes = await realFetch(origin + pack.zipUrl);
+    assert.equal(zipRes.status, 200);
+    const zip = Buffer.from(await zipRes.arrayBuffer());
+    const manifest = readZipJson(zip, "manifest.json");
+    assert.equal(manifest.packId, pack.packId);
+    assert.deepEqual(manifest.files, pack.files);
+    assert.deepEqual(manifest.graphLineage, pack.graphLineage);
+  });
+
+  await t.test("POST /api/export-handoff-pack returns 409 for a disconnected Send image-set", async () => {
+    const graphLineage = { ...graphSnapshot("send"), edges: [] };
+    for (const [locale, error] of [
+      ["en", "Export requires at least one valid input photo wired to the image-set."],
+      ["zh-CN", "导出前需要将至少一张有效输入图连接到图集。"],
+    ]) {
+      const res = await postJson("/api/export-handoff-pack", {
+        garment: RICH_GARMENT, mode: "draft", locale, graphLineage,
+      });
+      assert.equal(res.status, 409);
+      const failure = await res.json();
+      assert.equal(failure.error, error);
+      assert.deepEqual(failure.graphLineage.liveNodeIds, []);
+    }
+  });
 });
 
 test("gracefully falls back without crashing when check-garment is unavailable (serverless)", async (t) => {

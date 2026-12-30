@@ -1,5 +1,5 @@
 import {
-  ArrowRight, ArrowLeft, Check, Columns2, Download, Image as ImageIcon, Layers, LayoutGrid, Loader2,
+  ArrowRight, ArrowLeft, Check, Columns2, Download, Image as ImageIcon, Layers, LayoutGrid, Link2, Loader2,
   Lock, Maximize2, Minus, Plus, Redo2, Send, SlidersHorizontal, Sparkles, Undo2, Unlock, Upload, User, Wind, X,
 } from "lucide-react";
 import {
@@ -21,13 +21,13 @@ import { DetailsCard, FabricCard } from "./RoadDesign";
 import { VolumeCard } from "./RoadVolume";
 import { SendCard, TryOnCard, useExport } from "./RoadResults";
 import {
-  STEPS, addLinkedNode, adopt, choices, compose, connectNodes, createHistory, disconnectNodes,
-  duplicate, editCard, fabricTier, forCard, isOutput, isSatellite, isStep, mainCard, pushHistory,
-  recordTryOnJob, redoHistory, removeOption, resetHistory, resolveCardTargetImage, resolveLineageSet,
-  resolveParentIds, resolveTryOnInputs, retargetCardImage, sameLook, spawnCraftDetailNode,
-  spawnPattern2dNode, spawnVolumeDialNode, tidyRoadLayout, toggleCardLock, toggleTryOnInput,
-  undoHistory, variantLetter,
-  type Card, type Choices, type Content, type Details, type NodeKind, type Photo, type Position,
+  STEPS, addLinkedNode, adopt, buildGraphLineageSnapshot, choices, compose, connectNodes, createHistory,
+  disconnectNodes, duplicate, editCard, evaluateLiveGraph, fabricTier, forCard, isOutput, isSatellite, isStep,
+  mainCard, pushHistory, recordTryOnJob, redoHistory, removeOption, resetHistory, resolveCardTargetImage,
+  resolveLineageSet, resolveParentIds, resolveSendInputs, resolveTryOnInputs, retargetCardImage, sameLook,
+  selectConflictWinner, spawnCraftDetailNode, spawnPattern2dNode, spawnVolumeDialNode, tidyRoadLayout,
+  toggleCardLock, toggleTryOnInput, undoHistory, variantLetter, wireNodeToImageSet, wireNodeToInputSource,
+  type Card, type Choices, type Content, type Details, type Input, type NodeKind, type Photo, type Position,
   type Road, type RoadHistory, type Step, type TryOnControlLock, type TryOnJobResult, type Zone,
 } from "./roadState";
 import { useBoard } from "./roadStorage";
@@ -65,6 +65,7 @@ function NodeBody({
   onToggleTryOnInput,
   onUpdateTryOnJob,
   onUpdateTryOnConfig,
+  onSelectConflictWinner,
   onAddAnyNode,
 }: {
   node: Card;
@@ -86,11 +87,13 @@ function NodeBody({
   onToggleTryOnInput: (inputCardId: string) => void;
   onUpdateTryOnJob: (job: TryOnJobResult | null) => void;
   onUpdateTryOnConfig: (patch: { controlLocks?: TryOnControlLock[]; controlNote?: string; avoidNote?: string }) => void;
+  onSelectConflictWinner: (step: Input["kind"], winnerId: string) => void;
   onAddAnyNode: (kind: Step) => void;
 }) {
   const { data } = node;
   const local = useMemo(() => {
     if (data.kind === "tryon") return resolveTryOnInputs(road, node).choices;
+    if (data.kind === "send") return resolveSendInputs(road, node).choices;
     return forCard(inputs, data);
   }, [inputs, data, road, node]);
   const garment = useMemo(() => compose(preset.garment, local), [preset, local]);
@@ -189,11 +192,19 @@ function NodeBody({
           onToggleInput={onToggleTryOnInput}
           onUpdateJob={onUpdateTryOnJob}
           onUpdateTryOnConfig={onUpdateTryOnConfig}
+          onSelectConflictWinner={onSelectConflictWinner}
           onAddInputNode={onAddAnyNode}
         />
       );
     case "send":
-      return <SendCard {...result} />;
+      return (
+        <SendCard
+          {...result}
+          node={node}
+          road={road}
+          onSelectConflictWinner={onSelectConflictWinner}
+        />
+      );
   }
 }
 
@@ -258,6 +269,7 @@ function Connections({
   selected,
   done,
   lineage,
+  liveEdgeSet,
   counter,
   disconnectLabel,
   onDisconnect,
@@ -267,6 +279,7 @@ function Connections({
   selected: string | null;
   done: Record<Step, boolean>;
   lineage: ReturnType<typeof resolveLineageSet>;
+  liveEdgeSet: Set<string>;
   counter: number;
   disconnectLabel: string;
   onDisconnect: (fromId: string, toId: string) => void;
@@ -287,6 +300,12 @@ function Connections({
     const a = byId.get(road.main[STEPS[i]]);
     const b = byId.get(road.main[STEPS[i + 1]]);
     if (!a || !b) continue;
+    if (b.parentIds !== undefined && !b.parentIds.includes(a.id) && b.data.kind !== "tryon") {
+      continue;
+    }
+    if (b.data.kind === "tryon" && b.data.inputIds !== undefined && !b.data.inputIds.includes(a.id)) {
+      continue;
+    }
     const key = `${a.id}->${b.id}`;
     seen.add(key);
     edges.push({ key, from: a, to: b, isMainRoad: true, isTryOnFanIn: false, isSatelliteEdge: false });
@@ -346,6 +365,7 @@ function Connections({
           midY = (y + v) / 2;
         }
 
+        const isLiveEdge = liveEdgeSet.has(key);
         const isOptionLink = !isMainRoad && !mainIds.has(to.id);
         const removable = !isMainRoad && isEdgeRemovable(road, from.id, to.id);
         const wirePath = (
@@ -357,26 +377,33 @@ function Connections({
             data-dag-link={key}
             data-from={from.id}
             data-to={to.id}
+            data-edge-live={isLiveEdge ? "true" : "false"}
             data-lineage-edge={inLineage ? "true" : undefined}
             d={pathD}
             fill="none"
-            opacity={dimmed ? 0.26 : 1}
+            opacity={!isLiveEdge ? (dimmed ? 0.18 : 0.48) : dimmed ? 0.26 : 1}
             stroke={
-              inLineage
-                ? "var(--flora-wire-active)"
-                : active
+              !isLiveEdge
+                ? active
+                  ? "var(--flora-wire-active)"
+                  : "var(--flora-wire)"
+                : inLineage || active
                   ? "var(--flora-wire-active)"
                   : isMainRoad || isTryOnFanIn || isSatelliteEdge
                     ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
-                    : "var(--flora-wire)"
+                    : "var(--flora-wire-done)"
             }
-            strokeWidth={inLineage || active ? 2.25 : isMainRoad || isSatelliteEdge || isTryOnFanIn ? 1.75 : 1.4}
+            strokeWidth={
+              !isLiveEdge
+                ? (inLineage || active ? 1.75 : 1.3)
+                : (inLineage || active ? 2.25 : isMainRoad || isSatelliteEdge || isTryOnFanIn ? 1.85 : 1.6)
+            }
             strokeDasharray={
-              isSatelliteEdge || (isMainRoad && fromReady && !active)
-                ? undefined
+              !isLiveEdge
+                ? "4 5"
                 : sameColumn
                   ? "2 5"
-                  : "6 5"
+                  : undefined
             }
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -510,7 +537,19 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
 
   const main = useMemo(() => choices(road), [road]);
   const garment = useMemo(() => compose(preset.garment, main), [preset, main]);
-  const delivery = useExport(garment, main);
+  const globalLive = useMemo(() => evaluateLiveGraph(road), [road]);
+  const liveEdgeSet = useMemo(() => new Set(globalLive.liveEdges), [globalLive.liveEdges]);
+  const sendCard = mainCard(road, "send");
+  const sendResolved = useMemo(() => resolveSendInputs(road, sendCard), [road, sendCard]);
+  const sendGarment = useMemo(
+    () => compose(preset.garment, sendResolved.choices),
+    [preset.garment, sendResolved.choices],
+  );
+  const sendLineage = useMemo(
+    () => buildGraphLineageSnapshot(road, sendCard.id),
+    [road, sendCard.id],
+  );
+  const delivery = useExport(sendGarment, sendResolved.choices, sendLineage);
   const { viewport, vpSize, camera, animated, panning, begin, events, frame, zoom } = useRoadCanvas(
     setDragging,
     (id, x, y) =>
@@ -1092,6 +1131,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
               selected={selected}
               done={done}
               lineage={lineage}
+              liveEdgeSet={liveEdgeSet}
               counter={counter}
               disconnectLabel={tx("canvasDag.ctrl.disconnectEdge")}
               onDisconnect={disconnectAndRecord}
@@ -1118,8 +1158,10 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
             const targetImage = kind !== "photo" ? resolveCardTargetImage(road, node) : null;
             const predictions = predictNextNodes(road, original, done, remoteStepProbs).top3;
             const isLocked = Boolean(node.locked);
+            const excludeReason = globalLive.excludedReasons[id] ?? null;
+            const isLiveNode = !excludeReason;
             const lineageDim = Boolean(selected) && !comparing && lineage.nodes.size > 0 && !lineage.nodes.has(id);
-            const retargetOpen = retargetCardId === id && photoCards.length >= 2;
+            const retargetOpen = retargetCardId === id && photoCards.length >= 2 && Boolean(targetImage?.grounded);
             const style = {
               left: node.x,
               top: node.y,
@@ -1140,6 +1182,8 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                 data-on-road={onRoad}
                 data-letter={letter}
                 data-locked={isLocked ? "true" : undefined}
+                data-node-live={isLiveNode ? "true" : "false"}
+                data-exclude-reason={excludeReason ?? undefined}
                 data-lineage-dim={lineageDim ? "true" : undefined}
                 data-compact={multi && headerWidth < 305 ? "true" : undefined}
                 hidden={!visible}
@@ -1149,11 +1193,11 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                   if (!(e.target as Element).closest("[data-option-action]")) select(id);
                 }}
                 onPointerDown={e => {
-                  if (comparing || isLocked || (e.target as Element).closest(".fc-media-panel, .fc-media-3d, .fc-details-crafts-bar, .fc-add-menu, .fc-retarget-menu")) return;
+                  if (comparing || isLocked || (e.target as Element).closest(".fc-media-panel, .fc-media-3d, .fc-details-crafts-bar, .fc-add-menu, .fc-retarget-menu, .fc-draft-banner")) return;
                   begin(e, node);
                 }}
                 onDoubleClick={e => {
-                  if (!(e.target as Element).closest("button,input,select,canvas,dialog,.fc-add-menu,.fc-retarget-menu")) focus(id);
+                  if (!(e.target as Element).closest("button,input,select,canvas,dialog,.fc-add-menu,.fc-retarget-menu,.fc-draft-banner")) focus(id);
                 }}
               >
                 <div className="fc-node-head">
@@ -1172,7 +1216,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                       <span>{tx("canvasDag.ctrl.lockedBadge")}</span>
                     </span>
                   )}
-                  {targetImage && (
+                  {targetImage && targetImage.grounded ? (
                     <div className="fc-lineage-wrap" data-retarget-wrap="true" data-option-action="">
                       <button
                         type="button"
@@ -1249,7 +1293,23 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                         </div>
                       )}
                     </div>
-                  )}
+                  ) : targetImage ? (
+                    <button
+                      type="button"
+                      className="fc-lineage-pill is-ungrounded"
+                      data-option-action=""
+                      data-lineage-ungrounded="true"
+                      disabled={isLocked || sat}
+                      title={tx("canvasDag.lineage.connectInput")}
+                      onClick={() => {
+                        if (isLocked || sat) return;
+                        commitRoad(old => wireNodeToInputSource(old, id));
+                      }}
+                    >
+                      <Link2 size={13} aria-hidden="true" />
+                      <span>{tx("canvasDag.lineage.ungroundedPill")}</span>
+                    </button>
+                  ) : null}
                   <OptionLabel data={data} main={main} />
                   <div className="fc-node-tools" data-option-action="">
                     <button
@@ -1324,6 +1384,57 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     <ArrowRight size={16} />
                   </button>
                 )}
+                {!isLiveNode && excludeReason && (
+                  <div
+                    className="fc-draft-banner"
+                    data-draft-banner="true"
+                    data-option-action=""
+                    onPointerDown={e => e.stopPropagation()}
+                  >
+                    <span className="fc-draft-badge">
+                      <span className="fc-draft-dot" aria-hidden="true" />
+                      <span>
+                        {`${tx("canvasDag.lineage.notCounted")} · ${tx(
+                          `canvasDag.lineage.reason.${excludeReason}` as CanvasDagKey,
+                        )}`}
+                      </span>
+                    </span>
+                    {!sat && (
+                      <div className="fc-draft-actions">
+                        {(excludeReason === "no_input_source" || excludeReason === "both_unwired") &&
+                          kind !== "photo" && (
+                            <button
+                              type="button"
+                              className="fc-quick-wire-btn"
+                              data-quick-wire-input={id}
+                              disabled={isLocked}
+                              onClick={() => {
+                                if (!isLocked) commitRoad(old => wireNodeToInputSource(old, id));
+                              }}
+                            >
+                              <Link2 size={13} aria-hidden="true" />
+                              <span>{tx("canvasDag.lineage.connectInput")}</span>
+                            </button>
+                          )}
+                        {(excludeReason === "no_image_set_target" || excludeReason === "both_unwired") &&
+                          kind !== "send" && (
+                            <button
+                              type="button"
+                              className="fc-quick-wire-btn"
+                              data-quick-wire-sink={id}
+                              disabled={isLocked}
+                              onClick={() => {
+                                if (!isLocked) commitRoad(old => wireNodeToImageSet(old, id));
+                              }}
+                            >
+                              <ArrowRight size={13} aria-hidden="true" />
+                              <span>{tx("canvasDag.lineage.connectImageSet")}</span>
+                            </button>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <NodeBody
                   node={node}
                   road={road}
@@ -1362,6 +1473,13 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                       return editCard(old, id, { ...currentCard.data, ...patch });
                     }, `edit:${id}`)
                   }
+                  onSelectConflictWinner={(conflictStep, winnerId) =>
+                    commitRoad(old => {
+                      const currentCard = old.cards.find(c => c.id === id);
+                      if (!currentCard || currentCard.locked) return old;
+                      return selectConflictWinner(old, id, conflictStep, winnerId);
+                    })
+                  }
                   onAddAnyNode={targetKind => addAnyNode(node, targetKind)}
                 />
               </div>
@@ -1393,6 +1511,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                       ? "var(--ink-muted)"
                       : "var(--border-strong)"
                 }
+                fillOpacity={globalLive.excludedReasons[c.id] ? 0.45 : 1}
                 onClick={() => focus(c.id)}
               />
             ))}

@@ -1,5 +1,6 @@
 import { LOCAL_CHECK_ZONE_PRESETS, LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
 import { getDefaultClothForTier, LOCKED_COMPARE_CLOTHS } from "../../../shared/fabric-stretch-tiers.mjs";
+import { computeLiveSubgraph } from "../../../shared/graph-lineage.mjs";
 import { getGarmentSpec, buildGarmentFeel } from "../../lib/garmentSpec.ts";
 import type { CompareSetup } from "../elements/DesignerFabricCompare";
 import type { DrapeSetup } from "../elements/MultiFabricDrapeStage";
@@ -150,6 +151,52 @@ export type Output = {
   controlNote?: string;
   /** Explicit negative/avoid constraints for Try-On */
   avoidNote?: string;
+  /** Explicit diamond-merge conflict winner override per input step */
+  preferredByStep?: Partial<Record<Input["kind"], string>>;
+};
+export type NodeExcludeReason =
+  | "no_input_source"
+  | "no_image_set_target"
+  | "both_unwired"
+  | "other_image_set";
+export type LiveGraphConflict = {
+  step: Input["kind"];
+  liveCardIds: string[];
+  winnerId: string;
+  overriddenIds: string[];
+  reason: "mainline" | "explicit_override" | "latest_wired";
+};
+export type LiveGraphEvaluation = {
+  sinkIds: string[];
+  sourcePhotoIds: string[];
+  liveNodeIds: string[];
+  liveEdges: string[];
+  excludedReasons: Record<string, NodeExcludeReason>;
+  conflicts: LiveGraphConflict[];
+  winningByStep: Partial<Record<Input["kind"], string>>;
+  liveGraphHash: string;
+};
+export type GraphLineageSnapshot = {
+  sinkId: string;
+  sinkIds: string[];
+  sourcePhotoIds: string[];
+  liveNodeIds: string[];
+  excludedNodes: Array<{ id: string; reason: NodeExcludeReason }>;
+  conflicts: LiveGraphConflict[];
+  winningByStep: Partial<Record<Input["kind"], string>>;
+  preferredByStep?: Partial<Record<Input["kind"], string>>;
+  liveGraphHash: string;
+  nodes: Array<{
+    id: string;
+    kind: NodeKind;
+    hasInputImage: boolean;
+    isMain: boolean;
+    isSatellite: boolean;
+    parentDetailsId?: string;
+    orderIndex: number;
+    fingerprint: string;
+  }>;
+  edges: Array<{ from: string; to: string }>;
 };
 export type Content = Input | Output | Satellite;
 export type Card = {
@@ -383,78 +430,85 @@ function spaceBeside(road: Road, from: Card, targetKind: NodeKind): Position {
   return { x, y };
 }
 
-export function resolveCardTargetImage(
+/**
+ * Strict fail-closed upstream photo resolver: walks ONLY real directed parent
+ * edges (`resolveParentIds`) and returns `null` when a card has NO directed
+ * path from any valid input `photo` card. Never trusts a stale `targetImageId`
+ * unless that photo is genuinely reachable via directed parent edges.
+ */
+export function resolveCardSourcePhoto(
   road: Road,
   card: Card,
-): { photoCardId: string; source: string; title: string; image: string; isBack: boolean } {
+): { photoCardId: string; source: string; title: string; image: string; isBack: boolean } | null {
   const cardMap = new Map(road.cards.map((c) => [c.id, c]));
   const visited = new Set<string>();
   const queue: Card[] = [card];
+  const reachablePhotos: Array<Card & { data: Photo }> = [];
   while (queue.length > 0) {
     const cur = queue.shift()!;
     if (visited.has(cur.id)) continue;
     visited.add(cur.id);
-    if (cur.data.kind === "photo") {
-      return {
-        photoCardId: cur.id,
-        source: cur.data.source,
-        title: cur.data.title,
-        image: cur.data.image,
-        isBack: false,
-      };
+    if (cur.data.kind === "photo" && cur.data.image && cur.data.image.trim().length > 0) {
+      reachablePhotos.push(cur as Card & { data: Photo });
     }
-    if (cur.data.kind === "views") {
-      const mainPhoto = mainCard(road, "photo").data as Photo;
-      const vs = cur.data.byPhoto[mainPhoto.source];
-      if (vs?.back) {
-        return {
-          photoCardId: cur.id,
-          source: mainPhoto.source,
-          title: mainPhoto.title,
-          image: vs.back,
-          isBack: true,
-        };
-      }
-    }
-    if (cur.targetImageId) {
-      const directPhoto = road.cards.find(
-        (c) => c.data.kind === "photo" && (c.id === cur.targetImageId || c.data.source === cur.targetImageId),
-      );
-      if (directPhoto && directPhoto.data.kind === "photo") {
-        return {
-          photoCardId: directPhoto.id,
-          source: directPhoto.data.source,
-          title: directPhoto.data.title,
-          image: directPhoto.data.image,
-          isBack: false,
-        };
-      }
-    }
-    for (const pid of cur.parentIds ?? []) {
+    for (const pid of resolveParentIds(road, cur)) {
       const parent = cardMap.get(pid);
       if (parent && !visited.has(parent.id)) queue.push(parent);
     }
   }
-  const fallback = mainCard(road, "photo");
-  const photo = fallback.data as Photo;
+  if (reachablePhotos.length === 0) return null;
+  const preferred =
+    card.targetImageId
+      ? reachablePhotos.find(
+          (p) => p.id === card.targetImageId || p.data.source === card.targetImageId,
+        )
+      : undefined;
+  const chosen = preferred ?? reachablePhotos[0];
   return {
-    photoCardId: fallback.id,
-    source: photo.source,
-    title: photo.title,
-    image: photo.image,
+    photoCardId: chosen.id,
+    source: chosen.data.source,
+    title: chosen.data.title,
+    image: chosen.data.image,
     isBack: false,
+  };
+}
+
+export function resolveCardTargetImage(
+  road: Road,
+  card: Card,
+): { photoCardId: string; source: string; title: string; image: string; isBack: boolean; grounded: boolean } {
+  const strict = resolveCardSourcePhoto(road, card);
+  if (strict) {
+    if (card.data.kind === "views") {
+      const vs = card.data.byPhoto[strict.source];
+      if (vs?.back) {
+        return { ...strict, image: vs.back, isBack: true, grounded: true };
+      }
+    }
+    return { ...strict, grounded: true };
+  }
+  // Explicitly mark ungrounded (NEVER pretend a disconnected card belongs to main.photo)
+  return {
+    photoCardId: "",
+    source: "",
+    title: "",
+    image: "",
+    isBack: false,
+    grounded: false,
   };
 }
 
 export function resolveParentIds(road: Road, card: Card): string[] {
   const existing = new Set(road.cards.map((c) => c.id));
-  if (card.data.kind === "tryon" && card.data.inputIds?.length) {
-    const valid = card.data.inputIds.filter((id) => existing.has(id) && id !== card.id);
-    if (valid.length > 0) return valid;
+  if (card.data.kind === "photo") {
+    return [];
   }
-  if (card.parentIds?.length) {
-    const valid = card.parentIds.filter((id) => existing.has(id) && id !== card.id);
-    if (valid.length > 0) return valid;
+  if (card.data.kind === "tryon" && card.data.inputIds !== undefined) {
+    return card.data.inputIds.filter((id) => existing.has(id) && id !== card.id);
+  }
+  // CRITICAL: explicit `parentIds: []` means genuinely disconnected (NO silent fallback!)
+  if (card.parentIds !== undefined) {
+    return card.parentIds.filter((id) => existing.has(id) && id !== card.id);
   }
   if (isSatellite(card.data)) {
     return existing.has(card.data.parentDetailsId) ? [card.data.parentDetailsId] : [];
@@ -464,7 +518,8 @@ export function resolveParentIds(road: Road, card: Card): string[] {
   if (road.main[kind] === card.id) {
     return idx > 0 ? [road.main[STEPS[idx - 1]]] : [];
   }
-  return [road.main[kind]];
+  // Non-main legacy card with no explicit parentIds is fail-closed ungrounded!
+  return [];
 }
 
 export function addLinkedNode(
@@ -509,8 +564,8 @@ export function addLinkedNode(
       ? spaceBelow(road, realFrom)
       : spaceBeside(road, realFrom, targetKind));
   const nextRoad = insert(road, realFrom, nextData, pos, {
-    parentIds: [realFrom.id],
-    targetImageId: targetImg.photoCardId,
+    parentIds: targetKind === "photo" ? [] : [realFrom.id],
+    ...(targetKind !== "photo" && targetImg.grounded ? { targetImageId: targetImg.photoCardId } : {}),
   });
   return { road: nextRoad, nodeId: nextRoad.cards[nextRoad.cards.length - 1].id };
 }
@@ -588,51 +643,267 @@ export function spawnVolumeDialNode(
   });
 }
 
+function cardDataFingerprint(card: Card): string {
+  const d = card.data;
+  switch (d.kind) {
+    case "photo":
+      return `photo:${d.source}:${d.title}:${d.image.slice(0, 40)}`;
+    case "views":
+      return `views:${d.focus}:${d.note}:${d.avoidNote ?? ""}:${(d.controlLocks ?? []).join(",")}:${Object.keys(d.byPhoto).sort().map(k => {
+        const v = d.byPhoto[k];
+        return `${k}:${v?.back?.slice(0, 24) ?? ""}:${v?.plates?.map(p => p.id).join(",") ?? ""}`;
+      }).join("|")}`;
+    case "fabric":
+      return `fabric:${d.cloth}:${d.lining}:${d.fabric ?? ""}:${d.swatch?.skuId ?? ""}:${d.sloperId ?? ""}:${d.sloperPresetId ?? ""}:${d.sloperTier ?? ""}:${d.drape?.selectedPresetId ?? ""}:${d.drape?.grainDeg ?? 0}`;
+    case "volume":
+      return `volume:${d.zone}:${d.focusStyleId ?? ""}:${JSON.stringify(d.ratios)}:${d.dials.map(x => `${x.styleId}=${x.valueCm}`).join(",")}`;
+    case "details":
+      return `details:${d.sized ? `${d.fit}:${d.size}` : "unsized"}:${d.quality}:${d.closure ?? ""}:${d.crafts.map(c => `${c.id}:${c.status}`).join(",")}`;
+    case "craft_detail":
+      return `craft_detail:${d.parentDetailsId}:${d.zone}`;
+    case "pattern_2d":
+      return `pattern_2d:${d.parentDetailsId}:${d.entryId}:${d.atlasRefId}`;
+    case "tryon":
+    case "send":
+      return `${d.kind}:${(d.controlLocks ?? []).join(",")}:${d.controlNote ?? ""}:${d.avoidNote ?? ""}:${JSON.stringify(d.preferredByStep ?? {})}`;
+  }
+}
+
+export function evaluateLiveGraph(road: Road, sinkId?: string): LiveGraphEvaluation {
+  const edges = collectAllEdges(road);
+  const targetSink = sinkId ? road.cards.find((c) => c.id === sinkId) : undefined;
+  const preferredByStep =
+    targetSink && isOutput(targetSink.data) && targetSink.data.preferredByStep
+      ? targetSink.data.preferredByStep
+      : {};
+  const nodes = road.cards.map((card) => ({
+    id: card.id,
+    kind: card.data.kind,
+    hasInputImage: card.data.kind === "photo" ? Boolean(card.data.image?.trim()) : true,
+    isMain: !isSatellite(card.data) && road.main[card.data.kind] === card.id,
+    isSatellite: isSatellite(card.data),
+    parentDetailsId: isSatellite(card.data) ? card.data.parentDetailsId : undefined,
+    orderIndex: card.index,
+    fingerprint: cardDataFingerprint(card),
+  }));
+  return computeLiveSubgraph({
+    nodes,
+    edges,
+    sinkIds: sinkId ? [sinkId] : undefined,
+    preferredByStep,
+  }) as LiveGraphEvaluation;
+}
+
+export function buildGraphLineageSnapshot(road: Road, sinkId: string): GraphLineageSnapshot {
+  const evaluation = evaluateLiveGraph(road, sinkId);
+  const edges = collectAllEdges(road);
+  const targetSink = road.cards.find((c) => c.id === sinkId);
+  const preferredByStep =
+    targetSink && isOutput(targetSink.data) && targetSink.data.preferredByStep
+      ? targetSink.data.preferredByStep
+      : undefined;
+  const nodes = road.cards.map((card) => ({
+    id: card.id,
+    kind: card.data.kind,
+    hasInputImage: card.data.kind === "photo" ? Boolean(card.data.image?.trim()) : true,
+    isMain: !isSatellite(card.data) && road.main[card.data.kind] === card.id,
+    isSatellite: isSatellite(card.data),
+    ...(isSatellite(card.data) ? { parentDetailsId: card.data.parentDetailsId } : {}),
+    orderIndex: card.index,
+    fingerprint: cardDataFingerprint(card),
+  }));
+  const excludedNodes = Object.entries(evaluation.excludedReasons)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, reason]) => ({ id, reason }));
+
+  return {
+    sinkId,
+    sinkIds: evaluation.sinkIds,
+    sourcePhotoIds: evaluation.sourcePhotoIds,
+    liveNodeIds: evaluation.liveNodeIds,
+    excludedNodes,
+    conflicts: evaluation.conflicts,
+    winningByStep: evaluation.winningByStep,
+    ...(preferredByStep ? { preferredByStep } : {}),
+    liveGraphHash: evaluation.liveGraphHash,
+    nodes,
+    edges,
+  };
+}
+
+function neutralChoices(): Choices {
+  return {
+    photo: { kind: "photo", source: "", title: "", image: "" },
+    views: { kind: "views", focus: "back", note: "", byPhoto: {} },
+    fabric: {
+      kind: "fabric",
+      mode: "sloper3d",
+      cloth: "woven",
+      view: "front",
+      lining: "full_lined",
+      swatch: null,
+      fabric: null,
+      reference: false,
+    },
+    volume: { kind: "volume", mode: "silhouettes", zone: "hem-drape", ratios: {}, dials: [] },
+    details: {
+      kind: "details",
+      mode: "crafts",
+      dot: "collar",
+      fit: "regular",
+      size: "M",
+      sized: false,
+      quality: "standard",
+      closure: null,
+      crafts: [],
+    },
+  };
+}
+
+function compileChoicesFromEvaluation(
+  road: Road,
+  sinkCard: Card,
+  evaluation: LiveGraphEvaluation,
+): {
+  choices: Choices;
+  inputCards: Card[];
+  excludedCards: Array<{ card: Card; reason: NodeExcludeReason }>;
+  conflicts: LiveGraphConflict[];
+  evaluation: LiveGraphEvaluation;
+} {
+  const cardMap = new Map(road.cards.map((c) => [c.id, c]));
+  // Start strictly from neutral inert defaults (or immutable saved snapshot for archived copies).
+  // NEVER read excluded cards from `road.cards` — guarantees ExcludedNonInterference!
+  const isArchivedSnapshot =
+    isOutput(sinkCard.data) &&
+    Boolean(sinkCard.data.saved) &&
+    road.main[sinkCard.data.kind] !== sinkCard.id;
+  const merged: Choices = isArchivedSnapshot && isOutput(sinkCard.data) && sinkCard.data.saved
+    ? { ...sinkCard.data.saved }
+    : neutralChoices();
+
+  const liveSet = new Set(evaluation.liveNodeIds);
+  const inputCards: Card[] = [];
+
+  for (const step of ["photo", "views", "fabric", "volume", "details"] as const) {
+    const winnerId = evaluation.winningByStep[step];
+    if (winnerId && liveSet.has(winnerId)) {
+      const winnerCard = cardMap.get(winnerId);
+      if (winnerCard && !isOutput(winnerCard.data) && !isSatellite(winnerCard.data)) {
+        Object.assign(merged, { [step]: winnerCard.data });
+      }
+    }
+  }
+
+  for (const id of evaluation.liveNodeIds) {
+    const card = cardMap.get(id);
+    if (!card || isOutput(card.data) || isSatellite(card.data)) continue;
+    inputCards.push(card);
+  }
+
+  const excludedCards: Array<{ card: Card; reason: NodeExcludeReason }> = [];
+  for (const [id, reason] of Object.entries(evaluation.excludedReasons)) {
+    const card = cardMap.get(id);
+    if (card) excludedCards.push({ card, reason });
+  }
+
+  return {
+    choices: merged,
+    inputCards,
+    excludedCards,
+    conflicts: evaluation.conflicts,
+    evaluation,
+  };
+}
+
 export function resolveTryOnInputs(
   road: Road,
   tryonCard: Card,
-): { choices: Choices; inputCards: Card[] } {
-  const baseChoices = choices(road);
-  const cardMap = new Map(road.cards.map((c) => [c.id, c]));
-  const rawIds =
-    tryonCard.data.kind === "tryon" && tryonCard.data.inputIds?.length
-      ? tryonCard.data.inputIds
-      : [road.main.photo, road.main.views, road.main.fabric, road.main.volume, road.main.details];
-  const merged: Choices =
-    tryonCard.data.kind === "tryon" && tryonCard.data.saved
-      ? { ...tryonCard.data.saved }
-      : { ...baseChoices };
-  const inputCards: Card[] = [];
-  const seen = new Set<string>();
-  for (const id of rawIds) {
-    if (seen.has(id)) continue;
-    const card = cardMap.get(id);
-    if (!card || isOutput(card.data) || isSatellite(card.data)) continue;
-    seen.add(id);
-    inputCards.push(card);
-    const d = card.data;
-    if (d.kind === "volume" && merged.volume && d !== merged.volume) {
-      merged.volume = {
-        ...d,
-        ratios: { ...merged.volume.ratios, ...d.ratios },
-        dials: [
-          ...d.dials,
-          ...merged.volume.dials.filter((dial) => !d.dials.some((nd) => nd.styleId === dial.styleId)),
-        ],
-      };
-    } else if (d.kind === "details" && merged.details && d !== merged.details) {
-      merged.details = {
-        ...d,
-        crafts: [
-          ...d.crafts,
-          ...merged.details.crafts.filter((cr) => !d.crafts.some((nc) => nc.id === cr.id)),
-        ],
-      };
-    } else {
-      Object.assign(merged, { [d.kind]: d });
+): {
+  choices: Choices;
+  inputCards: Card[];
+  excludedCards: Array<{ card: Card; reason: NodeExcludeReason }>;
+  conflicts: LiveGraphConflict[];
+  evaluation: LiveGraphEvaluation;
+} {
+  const evaluation = evaluateLiveGraph(road, tryonCard.id);
+  return compileChoicesFromEvaluation(road, tryonCard, evaluation);
+}
+
+export function resolveSendInputs(
+  road: Road,
+  sendCard: Card,
+): {
+  choices: Choices;
+  inputCards: Card[];
+  excludedCards: Array<{ card: Card; reason: NodeExcludeReason }>;
+  conflicts: LiveGraphConflict[];
+  evaluation: LiveGraphEvaluation;
+} {
+  const evaluation = evaluateLiveGraph(road, sendCard.id);
+  return compileChoicesFromEvaluation(road, sendCard, evaluation);
+}
+
+export function selectConflictWinner(
+  road: Road,
+  sinkId: string,
+  step: Input["kind"],
+  winnerCardId: string,
+): Road {
+  const sink = road.cards.find((c) => c.id === sinkId);
+  const winner = road.cards.find((c) => c.id === winnerCardId);
+  if (!sink || !isOutput(sink.data) || !winner || winner.data.kind !== step) return road;
+  const evalNow = evaluateLiveGraph(road, sinkId);
+  if (!evalNow.liveNodeIds.includes(winnerCardId)) return road;
+  return {
+    ...road,
+    cards: road.cards.map((c) =>
+      c.id === sinkId && isOutput(c.data)
+        ? {
+            ...c,
+            data: {
+              ...c.data,
+              preferredByStep: { ...(c.data.preferredByStep ?? {}), [step]: winnerCardId },
+            },
+          }
+        : c,
+    ),
+  };
+}
+
+export function wireNodeToInputSource(road: Road, cardId: string): Road {
+  const card = road.cards.find((c) => c.id === cardId);
+  if (!card || card.data.kind === "photo" || isSatellite(card.data)) return road;
+  const idx = isStep(card.data.kind) ? STEPS.indexOf(card.data.kind) : -1;
+  // Prefer connecting from the immediate upstream mainline step if it is grounded, else main photo
+  const candidates: string[] = [];
+  if (idx > 0) candidates.push(road.main[STEPS[idx - 1]]);
+  candidates.push(road.main.photo);
+  for (const sourceId of candidates) {
+    if (canConnectNodes(road, sourceId, cardId)) {
+      const next = connectNodes(road, sourceId, cardId);
+      if (resolveCardSourcePhoto(next, next.cards.find((c) => c.id === cardId)!) !== null) {
+        return next;
+      }
     }
   }
-  return { choices: merged, inputCards };
+  return road;
+}
+
+export function wireNodeToImageSet(road: Road, cardId: string, preferredSinkId?: string): Road {
+  const card = road.cards.find((c) => c.id === cardId);
+  if (!card || isSatellite(card.data)) return road;
+  if (card.data.kind === "send") return road;
+  const sinkOrder =
+    card.data.kind === "tryon"
+      ? [preferredSinkId, road.main.send].filter(Boolean) as string[]
+      : [preferredSinkId, road.main.tryon, road.main.send].filter(Boolean) as string[];
+  for (const sinkId of sinkOrder) {
+    if (canConnectNodes(road, cardId, sinkId)) {
+      return connectNodes(road, cardId, sinkId);
+    }
+  }
+  return road;
 }
 
 export function toggleTryOnInput(road: Road, tryonId: string, inputCardId: string): Road {
@@ -666,11 +937,18 @@ function collectAllEdges(road: Road): Array<{ from: string; to: string }> {
   for (let i = 0; i < STEPS.length - 1; i++) {
     const from = road.main[STEPS[i]];
     const to = road.main[STEPS[i + 1]];
-    if (byId.has(from) && byId.has(to)) {
-      const key = `${from}->${to}`;
-      seen.add(key);
-      edges.push({ from, to });
+    const toCard = byId.get(to);
+    if (!byId.has(from) || !toCard) continue;
+    // Respect explicit inputIds / parentIds (including explicit `[]`) even for tryon mainline!
+    const explicitTryOnInputs = toCard.data.kind === "tryon" ? toCard.data.inputIds : undefined;
+    if (explicitTryOnInputs !== undefined) {
+      if (!explicitTryOnInputs.includes(from)) continue;
+    } else if (toCard.parentIds !== undefined) {
+      if (!toCard.parentIds.includes(from)) continue;
     }
+    const key = `${from}->${to}`;
+    seen.add(key);
+    edges.push({ from, to });
   }
   for (const card of road.cards) {
     for (const pid of resolveParentIds(road, card)) {
@@ -731,7 +1009,7 @@ export function connectNodes(road: Road, fromId: string, toId: string): Road {
     from.data.kind === "photo"
       ? from.id
       : from.data.kind === "views"
-        ? resolveCardTargetImage(road, from).photoCardId
+        ? (resolveCardSourcePhoto(road, from)?.photoCardId ?? to.targetImageId)
         : to.targetImageId;
 
   return {
@@ -804,11 +1082,24 @@ export function retargetCardImage(road: Road, cardId: string, photoCardId: strin
   const resolvedPhotoId =
     targetPhoto.data.kind === "photo"
       ? targetPhoto.id
-      : resolveCardTargetImage(road, targetPhoto).photoCardId;
+      : resolveCardSourcePhoto(road, targetPhoto)?.photoCardId;
+  if (!resolvedPhotoId) return road;
+  // Wire a genuine directed parent edge from the chosen photo so strict reachability matches!
+  const prevParents = resolveParentIds(road, card);
+  const nonDirectPhotoParents = prevParents.filter((pid) => {
+    const p = road.cards.find((c) => c.id === pid);
+    return Boolean(p && p.data.kind !== "photo");
+  });
+  const nextParents =
+    !wouldCreateCycle(road, resolvedPhotoId, cardId)
+      ? Array.from(new Set([...nonDirectPhotoParents, resolvedPhotoId]))
+      : prevParents;
   return {
     ...road,
     cards: road.cards.map((c) =>
-      c.id === cardId ? { ...c, targetImageId: resolvedPhotoId } : c,
+      c.id === cardId
+        ? { ...c, parentIds: nextParents, targetImageId: resolvedPhotoId }
+        : c,
     ),
   };
 }
@@ -1034,7 +1325,18 @@ export function duplicate(road: Road, from: Card, position?: Position): Road {
   // sibling relative to its real source in the infinite canvas.
   from = road.cards.find(c => c.id === from.id) ?? from;
   const data = from.data;
-  return insert(road, from, isOutput(data) ? capture(road, data.kind) : data, position);
+  const inheritedParents = data.kind === "photo" ? [] : resolveParentIds(road, from);
+  const srcPhoto = data.kind === "photo" ? null : resolveCardSourcePhoto(road, from);
+  return insert(
+    road,
+    from,
+    isOutput(data) ? capture(road, data.kind) : data,
+    position,
+    {
+      parentIds: inheritedParents,
+      ...(srcPhoto ? { targetImageId: srcPhoto.photoCardId } : {}),
+    },
+  );
 }
 
 export function editCard(road: Road, id: string, data: Content): Road {
@@ -1047,12 +1349,24 @@ export function adopt(road: Road, id: string): Road {
   const card = road.cards.find(c => c.id === id);
   if (!card || isSatellite(card.data) || road.main[card.data.kind] === id) return road;
   const { data } = card;
+  const prevMainId = road.main[data.kind];
+  const prevMainCard = road.cards.find(c => c.id === prevMainId);
+  const prevMainParents = prevMainCard ? resolveParentIds(road, prevMainCard) : [];
   const main = { ...road.main, [data.kind]: id };
   if (isOutput(data) && data.saved) {
     // Turn the previous live result into a comparison. Restore edits as additional
     // options when the original source was removed or changed after capture.
     road = editCard(road, road.main[data.kind], capture(road, data.kind));
-    road = editCard(road, id, { kind: data.kind, ...(data.inputIds ? { inputIds: data.inputIds } : {}), ...(data.job ? { job: data.job } : {}) });
+    road = editCard(road, id, {
+      kind: data.kind,
+      ...(data.inputIds ? { inputIds: data.inputIds } : {}),
+      ...(data.job ? { job: data.job } : {}),
+      ...(data.jobHistory ? { jobHistory: data.jobHistory } : {}),
+      ...(data.controlLocks ? { controlLocks: data.controlLocks } : {}),
+      ...(data.controlNote !== undefined ? { controlNote: data.controlNote } : {}),
+      ...(data.avoidNote !== undefined ? { avoidNote: data.avoidNote } : {}),
+      ...(data.preferredByStep ? { preferredByStep: data.preferredByStep } : {}),
+    });
     for (const value of Object.values(data.saved)) {
       const source = mainCard(road, value.kind);
       const originalId = data.sourceIds?.[value.kind];
@@ -1065,7 +1379,32 @@ export function adopt(road: Road, id: string): Road {
       main[value.kind] = match.id;
     }
   }
-  return { ...road, main };
+  const stepIdx = STEPS.indexOf(data.kind);
+  const nextStep = stepIdx >= 0 && stepIdx < STEPS.length - 1 ? STEPS[stepIdx + 1] : null;
+  const prevStep = stepIdx > 0 ? STEPS[stepIdx - 1] : null;
+
+  return {
+    ...road,
+    main,
+    cards: road.cards.map((c) => {
+      // Displaced old main keeps its explicit upstream parents so it becomes a clean dangling draft
+      if (c.id === prevMainId && c.data.kind !== "photo" && c.parentIds === undefined) {
+        return { ...c, parentIds: prevMainParents };
+      }
+      // Promoted card reconnects to mainline upstream if it was ungrounded
+      if (c.id === id && prevStep && c.parentIds !== undefined && c.parentIds.length === 0) {
+        return { ...c, parentIds: [main[prevStep]] };
+      }
+      // Downstream mainline neighbor retargets its spine parent from old main to promoted card
+      if (nextStep && c.id === main[nextStep] && c.parentIds?.includes(prevMainId)) {
+        return {
+          ...c,
+          parentIds: Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid)))),
+        };
+      }
+      return c;
+    }),
+  };
 }
 
 export function removeOption(road: Road, id: string): Road {

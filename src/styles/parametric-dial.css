@@ -2000,6 +2000,127 @@
   background: var(--surface-subtle, #faf8f4);
 }
 
+/* ============================================================================
+ * Branch Lineage Enforcement: Conflict Resolution & Excluded Count Pills
+ * Calm editorial styling, >= 13px floor, light & dark mode safe via CSS tokens
+ * ============================================================================ */
+
+.fc-conflict-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--warn, #b4690e) 34%, var(--border, rgba(24, 23, 21, 0.14)));
+  background: var(--warn-soft, #fbf2e3);
+  color: var(--ink, #171614);
+  font-size: 13px;
+  max-height: 96px;
+  overflow-y: auto;
+}
+
+.fc-conflict-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+
+.fc-conflict-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--warn, #b4690e);
+  white-space: nowrap;
+}
+
+.fc-conflict-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fc-conflict-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong, rgba(24, 23, 21, 0.22));
+  background: var(--surface, #ffffff);
+  color: var(--ink, #171614);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fc-conflict-chip:hover:not(:disabled) {
+  border-color: var(--flora-bar-bg, #171614);
+  background: var(--surface-subtle, #efede6);
+}
+
+.fc-conflict-chip.is-active,
+.fc-conflict-chip[aria-pressed="true"] {
+  background: var(--flora-bar-bg, #171614);
+  border-color: var(--flora-bar-bg, #171614);
+  color: var(--flora-bar-ink, #ffffff);
+}
+
+.fc-conflict-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fc-excluded-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong, rgba(24, 23, 21, 0.24));
+  background: var(--surface-subtle, #efede6);
+  color: var(--ink-muted, #56585e);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fc-media.fc-send-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.fc-send-card > .fc-lookbook {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.fc-send-lineage-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--border, rgba(24, 23, 21, 0.12));
+  background: var(--flora-glass, rgba(255, 255, 255, 0.92));
+}
+
+.fc-send-lineage-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
 @media (prefers-color-scheme: dark) {
   .pd-card {
     background: var(--surface, #252420);

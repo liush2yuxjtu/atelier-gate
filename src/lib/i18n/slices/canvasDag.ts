@@ -150,6 +150,20 @@ export const canvasDagEn = {
   "canvasDag.sloper.windSoft": "Breeze",
   "canvasDag.sloper.windStrong": "Gust",
   "canvasDag.sloper.resetFeel": "Reset preset",
+
+  // Branch Lineage Enforcement (Input Image -> Image Set)
+  "canvasDag.lineage.notCounted": "Not counted",
+  "canvasDag.lineage.reason.no_input_source": "No input photo",
+  "canvasDag.lineage.reason.no_image_set_target": "Not linked to image set",
+  "canvasDag.lineage.reason.both_unwired": "Unwired draft",
+  "canvasDag.lineage.reason.other_image_set": "Other image set",
+  "canvasDag.lineage.connectInput": "Link input photo",
+  "canvasDag.lineage.connectImageSet": "Link to image set",
+  "canvasDag.lineage.excludedCount": "{count} unwired excluded",
+  "canvasDag.lineage.conflictTitle": "Branch conflict · {step}",
+  "canvasDag.lineage.conflictActive": "Active",
+  "canvasDag.lineage.conflictSwitch": "Use {label}",
+  "canvasDag.lineage.ungroundedPill": "No input photo",
 } as const;
 
 export type CanvasDagKey = keyof typeof canvasDagEn;
@@ -304,6 +318,20 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   "canvasDag.sloper.windSoft": "微风",
   "canvasDag.sloper.windStrong": "强风",
   "canvasDag.sloper.resetFeel": "还原预设",
+
+  // Branch Lineage Enforcement (Input Image -> Image Set)
+  "canvasDag.lineage.notCounted": "未计入",
+  "canvasDag.lineage.reason.no_input_source": "未连输入图",
+  "canvasDag.lineage.reason.no_image_set_target": "未连至图集",
+  "canvasDag.lineage.reason.both_unwired": "未接入路径",
+  "canvasDag.lineage.reason.other_image_set": "仅接入其他图集",
+  "canvasDag.lineage.connectInput": "接入输入图",
+  "canvasDag.lineage.connectImageSet": "接入图集",
+  "canvasDag.lineage.excludedCount": "已排除 {count} 个未接入节点",
+  "canvasDag.lineage.conflictTitle": "同阶分支冲突 · {step}",
+  "canvasDag.lineage.conflictActive": "当前生效",
+  "canvasDag.lineage.conflictSwitch": "切用 {label}",
+  "canvasDag.lineage.ungroundedPill": "未连输入图",
 };
 
 export function translateCanvasDag(

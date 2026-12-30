@@ -1752,6 +1752,132 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   text-align: center;
 }
 
+/* --------------------------------------------------------------------------
+   Branch Lineage Enforcement · Calm Editorial Draft State (Experiment A1)
+   Zero outer bounding box, zero loud red borders, >= 13px floor, light/dark safe
+   -------------------------------------------------------------------------- */
+.fc-node[data-node-live="false"] {
+  display: flex;
+  flex-direction: column;
+  border: 1.5px dashed var(--border-strong);
+  box-shadow: 0 1px 2px rgba(17, 18, 20, 0.03), 0 8px 22px -14px rgba(17, 18, 20, 0.1);
+  opacity: 0.78;
+}
+
+.fc-node[data-node-live="false"][data-lineage-dim="true"] {
+  opacity: 0.5;
+}
+
+.fc-node[data-node-live="false"]:hover,
+.fc-node[data-node-live="false"]:focus-within,
+.fc-node[data-node-live="false"].is-selected {
+  opacity: 1;
+}
+
+.fc-node[data-node-live="false"].is-selected {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+
+.fc-node[data-node-live="false"] > .fc-media {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  border-radius: 0 0 16.5px 16.5px;
+}
+
+.fc-draft-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 7px 10px;
+  border-radius: 16.5px 16.5px 0 0;
+  border-bottom: 1px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-size: var(--ds-text-caption);
+  line-height: 1.35;
+}
+
+.fc-draft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.fc-draft-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink-muted);
+  background: transparent;
+  flex: none;
+}
+
+.fc-draft-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.fc-quick-wire-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fc-quick-wire-btn:hover:not(:disabled) {
+  background: var(--flora-bar-bg);
+  border-color: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+}
+
+.fc-quick-wire-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fc-lineage-pill.is-ungrounded {
+  padding: 2px 9px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+.fc-lineage-pill.is-ungrounded:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--flora-bar-bg);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.fc-lineage-pill.is-ungrounded:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
 @media (max-width: 960px) {
   .fc-inspector {
     top: auto;
