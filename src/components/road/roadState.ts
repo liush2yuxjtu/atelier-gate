@@ -18,6 +18,22 @@ export type Cloth = typeof LOCKED_COMPARE_CLOTHS[number]["id"];
 export type Fit = "fitted" | "regular" | "relaxed";
 export type Size = "S" | "M" | "L";
 export type Focus = "back" | ApprovalPresetId;
+export const VIEW_CONTROL_LOCKS = [
+  "silhouette",
+  "color",
+  "neckline_sleeve",
+  "fabric",
+  "length",
+] as const;
+export type ViewControlLock = typeof VIEW_CONTROL_LOCKS[number];
+export const TRYON_CONTROL_LOCKS = [
+  "silhouette",
+  "fabric_drape",
+  "craft_details",
+  "color",
+  "fit_ease",
+] as const;
+export type TryOnControlLock = typeof TRYON_CONTROL_LOCKS[number];
 export type Photo = { kind: "photo"; source: string; title: string; image: string };
 export type ViewSet = {
   back: string | null;
@@ -31,6 +47,14 @@ export type Views = {
   kind: "views"; focus: Focus; note: string;
   // Each front keeps its own back and close-ups, even after switching back.
   byPhoto: Record<string, ViewSet>;
+  /** Explicit generation control locks (default: all 5 active) */
+  controlLocks?: ViewControlLock[];
+  /** Explicit negative/avoid instructions */
+  avoidNote?: string;
+  /** Number of candidate images to generate per run */
+  candidateCount?: 1 | 2 | 4;
+  /** Reference image anchor mode */
+  refAnchor?: "front" | "front_back";
 };
 export type Fabric = {
   kind: "fabric"; mode: "sloper3d" | "multi" | "runway" | "single"; cloth: Cloth;
@@ -118,6 +142,14 @@ export type Output = {
   inputIds?: string[];
   /** Real async Try-On job record */
   job?: TryOnJobResult | null;
+  /** Preserved versioned history of completed Try-On runs (newest first, max 6) */
+  jobHistory?: TryOnJobResult[];
+  /** Explicit Try-On control locks */
+  controlLocks?: TryOnControlLock[];
+  /** Designer Try-On direction note */
+  controlNote?: string;
+  /** Explicit negative/avoid constraints for Try-On */
+  avoidNote?: string;
 };
 export type Content = Input | Output | Satellite;
 export type Card = {
@@ -130,6 +162,8 @@ export type Card = {
   parentIds?: string[];
   /** Explicit target image ID in the image-set (direct or indirect lineage) */
   targetImageId?: string;
+  /** When locked, accidental drag/edit mutations are prevented until unlocked */
+  locked?: boolean;
 };
 export type Road = {
   version: 1; preset: string; cards: Card[]; main: Record<Step, string>;
@@ -622,6 +656,370 @@ export function toggleTryOnInput(road: Road, tryonId: string, inputCardId: strin
         ? { ...c, parentIds: nextIds, data: { ...c.data, inputIds: nextIds } }
         : c,
     ),
+  };
+}
+
+function collectAllEdges(road: Road): Array<{ from: string; to: string }> {
+  const byId = new Map(road.cards.map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  const edges: Array<{ from: string; to: string }> = [];
+  for (let i = 0; i < STEPS.length - 1; i++) {
+    const from = road.main[STEPS[i]];
+    const to = road.main[STEPS[i + 1]];
+    if (byId.has(from) && byId.has(to)) {
+      const key = `${from}->${to}`;
+      seen.add(key);
+      edges.push({ from, to });
+    }
+  }
+  for (const card of road.cards) {
+    for (const pid of resolveParentIds(road, card)) {
+      if (!byId.has(pid) || pid === card.id) continue;
+      const key = `${pid}->${card.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push({ from: pid, to: card.id });
+    }
+  }
+  return edges;
+}
+
+export function wouldCreateCycle(road: Road, fromId: string, toId: string): boolean {
+  if (fromId === toId) return true;
+  const edges = collectAllEdges(road);
+  const adj = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    const list = adj.get(from) ?? [];
+    list.push(to);
+    adj.set(from, list);
+  }
+  // If `fromId` is reachable starting from `toId`, adding `fromId -> toId` creates a cycle.
+  const visited = new Set<string>([toId]);
+  const queue: string[] = [toId];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of adj.get(cur) ?? []) {
+      if (next === fromId) return true;
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
+}
+
+export function canConnectNodes(road: Road, fromId: string, toId: string): boolean {
+  if (!fromId || !toId || fromId === toId) return false;
+  const from = road.cards.find((c) => c.id === fromId);
+  const to = road.cards.find((c) => c.id === toId);
+  if (!from || !to) return false;
+  if (isSatellite(to.data)) return false;
+  if (to.data.kind === "photo") return false;
+  const existingParents = resolveParentIds(road, to);
+  if (existingParents.includes(fromId)) return false;
+  return !wouldCreateCycle(road, fromId, toId);
+}
+
+export function connectNodes(road: Road, fromId: string, toId: string): Road {
+  if (!canConnectNodes(road, fromId, toId)) return road;
+  const from = road.cards.find((c) => c.id === fromId)!;
+  const to = road.cards.find((c) => c.id === toId)!;
+  const baseParents = resolveParentIds(road, to);
+  const nextParents = Array.from(new Set([...baseParents, fromId]));
+  const nextTargetImageId =
+    from.data.kind === "photo"
+      ? from.id
+      : from.data.kind === "views"
+        ? resolveCardTargetImage(road, from).photoCardId
+        : to.targetImageId;
+
+  return {
+    ...road,
+    cards: road.cards.map((c) => {
+      if (c.id !== toId) return c;
+      let nextData = c.data;
+      if (c.data.kind === "tryon" && !isOutput(from.data) && !isSatellite(from.data)) {
+        const prevInputs = c.data.inputIds?.length
+          ? c.data.inputIds
+          : [road.main.photo, road.main.views, road.main.fabric, road.main.volume, road.main.details];
+        const nextInputs = Array.from(new Set([...prevInputs, fromId]));
+        nextData = { ...c.data, inputIds: nextInputs };
+      }
+      return {
+        ...c,
+        parentIds: nextParents,
+        ...(nextTargetImageId ? { targetImageId: nextTargetImageId } : {}),
+        data: nextData,
+      };
+    }),
+  };
+}
+
+export function disconnectNodes(road: Road, fromId: string, toId: string): Road {
+  const target = road.cards.find((c) => c.id === toId);
+  if (!target || isSatellite(target.data)) return road;
+  // Never disconnect the core 7-step mainline spine directly
+  if (
+    isStep(target.data.kind) &&
+    road.main[target.data.kind] === toId
+  ) {
+    const idx = STEPS.indexOf(target.data.kind);
+    if (idx > 0 && road.main[STEPS[idx - 1]] === fromId && target.data.kind !== "tryon") {
+      return road;
+    }
+  }
+  const currentParents = resolveParentIds(road, target);
+  if (!currentParents.includes(fromId)) return road;
+  const nextParents = currentParents.filter((id) => id !== fromId);
+
+  return {
+    ...road,
+    cards: road.cards.map((c) => {
+      if (c.id !== toId) return c;
+      let nextData = c.data;
+      if (c.data.kind === "tryon") {
+        const prevInputs = c.data.inputIds?.length
+          ? c.data.inputIds
+          : [road.main.photo, road.main.views, road.main.fabric, road.main.volume, road.main.details];
+        const filtered = prevInputs.filter((id) => id !== fromId);
+        if (filtered.length === 0) return c;
+        nextData = { ...c.data, inputIds: filtered };
+      }
+      return {
+        ...c,
+        parentIds: nextParents,
+        data: nextData,
+      };
+    }),
+  };
+}
+
+export function retargetCardImage(road: Road, cardId: string, photoCardId: string): Road {
+  const card = road.cards.find((c) => c.id === cardId);
+  const targetPhoto = road.cards.find(
+    (c) => c.id === photoCardId && (c.data.kind === "photo" || c.data.kind === "views"),
+  );
+  if (!card || !targetPhoto || card.data.kind === "photo" || card.id === photoCardId) return road;
+  const resolvedPhotoId =
+    targetPhoto.data.kind === "photo"
+      ? targetPhoto.id
+      : resolveCardTargetImage(road, targetPhoto).photoCardId;
+  return {
+    ...road,
+    cards: road.cards.map((c) =>
+      c.id === cardId ? { ...c, targetImageId: resolvedPhotoId } : c,
+    ),
+  };
+}
+
+export function toggleCardLock(road: Road, cardId: string): Road {
+  const card = road.cards.find((c) => c.id === cardId);
+  if (!card) return road;
+  return {
+    ...road,
+    cards: road.cards.map((c) =>
+      c.id === cardId ? { ...c, locked: !c.locked } : c,
+    ),
+  };
+}
+
+export function resolveLineageSet(
+  road: Road,
+  focusId: string | null,
+): { ancestors: Set<string>; descendants: Set<string>; nodes: Set<string>; edges: Set<string> } {
+  const ancestors = new Set<string>();
+  const descendants = new Set<string>();
+  const nodes = new Set<string>();
+  const edges = new Set<string>();
+  if (!focusId || !road.cards.some((c) => c.id === focusId)) {
+    return { ancestors, descendants, nodes, edges };
+  }
+  const allEdges = collectAllEdges(road);
+  const parentsOf = new Map<string, string[]>();
+  const childrenOf = new Map<string, string[]>();
+  for (const { from, to } of allEdges) {
+    const pList = parentsOf.get(to) ?? [];
+    pList.push(from);
+    parentsOf.set(to, pList);
+    const cList = childrenOf.get(from) ?? [];
+    cList.push(to);
+    childrenOf.set(from, cList);
+  }
+  nodes.add(focusId);
+
+  const upQueue: string[] = [focusId];
+  while (upQueue.length > 0) {
+    const cur = upQueue.shift()!;
+    for (const parent of parentsOf.get(cur) ?? []) {
+      edges.add(`${parent}->${cur}`);
+      if (!ancestors.has(parent) && parent !== focusId) {
+        ancestors.add(parent);
+        nodes.add(parent);
+        upQueue.push(parent);
+      }
+    }
+  }
+
+  const downQueue: string[] = [focusId];
+  while (downQueue.length > 0) {
+    const cur = downQueue.shift()!;
+    for (const child of childrenOf.get(cur) ?? []) {
+      edges.add(`${cur}->${child}`);
+      if (!descendants.has(child) && child !== focusId) {
+        descendants.add(child);
+        nodes.add(child);
+        downQueue.push(child);
+      }
+    }
+  }
+
+  return { ancestors, descendants, nodes, edges };
+}
+
+export function tidyRoadLayout(road: Road): Road {
+  const posById = new Map<string, Position>();
+  const mainPhoto = mainCard(road, "photo").data as Photo;
+
+  // 1. Keep locked cards anchored in place
+  for (const card of road.cards) {
+    if (card.locked) {
+      posById.set(card.id, { x: card.x, y: card.y });
+    }
+  }
+
+  // 2. Align unlocked mainline cards to clean canonical origins
+  for (const step of STEPS) {
+    const id = road.main[step];
+    if (!posById.has(id)) {
+      posById.set(id, { x: origins[step][0], y: origins[step][1] });
+    }
+  }
+
+  // 3. Stack unlocked sibling option cards cleanly below their mainline column
+  for (const step of STEPS) {
+    const mainId = road.main[step];
+    const anchor = posById.get(mainId) ?? { x: origins[step][0], y: origins[step][1] };
+    const mainCardObj = road.cards.find((c) => c.id === mainId)!;
+    let cursorY = anchor.y + cardSize(mainCardObj.data, mainPhoto.source).h + 134;
+    const siblings = road.cards
+      .filter((c) => !isSatellite(c.data) && c.data.kind === step && c.id !== mainId)
+      .sort((a, b) => a.index - b.index);
+    for (const sib of siblings) {
+      if (posById.has(sib.id)) continue;
+      posById.set(sib.id, { x: anchor.x, y: cursorY });
+      cursorY += cardSize(sib.data, mainPhoto.source).h + 134;
+    }
+  }
+
+  // 4. Place unlocked satellites cleanly beside their parent Details node
+  const satOffsets = new Map<string, number>();
+  for (const card of road.cards) {
+    if (!isSatellite(card.data) || posById.has(card.id)) continue;
+    const parentId = card.data.parentDetailsId;
+    const parentCard = road.cards.find((c) => c.id === parentId) ?? mainCard(road, "details");
+    const parentPos = posById.get(parentCard.id) ?? { x: parentCard.x, y: parentCard.y };
+    const parentSize = cardSize(parentCard.data, mainPhoto.source);
+    const offsetY = satOffsets.get(parentCard.id) ?? 0;
+    const satSize = cardSize(card.data, mainPhoto.source);
+    posById.set(card.id, {
+      x: parentPos.x + parentSize.w + 76,
+      y: parentPos.y + offsetY,
+    });
+    satOffsets.set(parentCard.id, offsetY + satSize.h + 56);
+  }
+
+  return {
+    ...road,
+    cards: road.cards.map((c) => {
+      const nextPos = posById.get(c.id);
+      if (!nextPos || (nextPos.x === c.x && nextPos.y === c.y)) return c;
+      return { ...c, x: nextPos.x, y: nextPos.y };
+    }),
+  };
+}
+
+export function recordTryOnJob(output: Output, job: TryOnJobResult | null): Output {
+  if (!job) return { ...output, job: null };
+  const prevHistory = Array.isArray(output.jobHistory) ? output.jobHistory : [];
+  if (job.stage === "ready") {
+    const nextHistory = [
+      job,
+      ...prevHistory.filter((item) => item.jobId !== job.jobId),
+    ].slice(0, 6);
+    return { ...output, job, jobHistory: nextHistory };
+  }
+  return { ...output, job };
+}
+
+export type RoadHistory = {
+  past: Road[];
+  present: Road;
+  future: Road[];
+  lastKey?: string;
+  lastAt?: number;
+};
+
+const MAX_HISTORY_STEPS = 40;
+const COALESCE_WINDOW_MS = 450;
+
+export function createHistory(initial: Road): RoadHistory {
+  return { past: [], present: initial, future: [] };
+}
+
+export function resetHistory(initial: Road): RoadHistory {
+  return { past: [], present: initial, future: [] };
+}
+
+export function pushHistory(
+  history: RoadHistory,
+  next: Road,
+  coalesceKey?: string,
+  now = Date.now(),
+): RoadHistory {
+  if (next === history.present) return history;
+  const shouldCoalesce =
+    Boolean(coalesceKey) &&
+    history.lastKey === coalesceKey &&
+    typeof history.lastAt === "number" &&
+    now - history.lastAt <= COALESCE_WINDOW_MS &&
+    history.past.length > 0;
+  if (shouldCoalesce) {
+    return {
+      ...history,
+      present: next,
+      future: [],
+      lastKey: coalesceKey,
+      lastAt: now,
+    };
+  }
+  const past = [...history.past, history.present].slice(-MAX_HISTORY_STEPS);
+  return {
+    past,
+    present: next,
+    future: [],
+    lastKey: coalesceKey,
+    lastAt: now,
+  };
+}
+
+export function undoHistory(history: RoadHistory): RoadHistory {
+  if (history.past.length === 0) return history;
+  const prev = history.past[history.past.length - 1];
+  return {
+    past: history.past.slice(0, -1),
+    present: prev,
+    future: [history.present, ...history.future].slice(0, MAX_HISTORY_STEPS),
+  };
+}
+
+export function redoHistory(history: RoadHistory): RoadHistory {
+  if (history.future.length === 0) return history;
+  const next = history.future[0];
+  return {
+    past: [...history.past, history.present].slice(-MAX_HISTORY_STEPS),
+    present: next,
+    future: history.future.slice(1),
   };
 }
 

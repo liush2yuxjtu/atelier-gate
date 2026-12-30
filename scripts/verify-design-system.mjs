@@ -281,18 +281,20 @@ console.log(`[PASS] fabricCompareRedesign i18n slice parity (${enKeys.length} ke
 // ---------------------------------------------------------------------------
 // 7. Canvas-Node-Only Law ("NO NEW WINDOW in this; just new node is allowed.")
 // ---------------------------------------------------------------------------
-const craftPinTsx = readRel("src/components/elements/CraftPinPopoverStage.tsx");
-const roadResultsTsx = readRel("src/components/road/RoadResults.tsx");
-const optionPortTsx = readRel("src/components/road/OptionPort.tsx");
-for (const [label, src] of [
-  ["CraftPinPopoverStage.tsx", craftPinTsx],
-  ["RoadResults.tsx", roadResultsTsx],
-  ["OptionPort.tsx", optionPortTsx],
-]) {
+const nodeOnlyFiles = [
+  ["CraftPinPopoverStage.tsx", readRel("src/components/elements/CraftPinPopoverStage.tsx")],
+  ["RoadResults.tsx", readRel("src/components/road/RoadResults.tsx")],
+  ["OptionPort.tsx", readRel("src/components/road/OptionPort.tsx")],
+  ["RoadMedia.tsx", readRel("src/components/road/RoadMedia.tsx")],
+  ["RoadDesign.tsx", readRel("src/components/road/RoadDesign.tsx")],
+  ["RoadVolume.tsx", readRel("src/components/road/RoadVolume.tsx")],
+  ["FloraCanvasApp.tsx", readRel("src/components/road/FloraCanvasApp.tsx")],
+];
+for (const [label, src] of nodeOnlyFiles) {
   assert.ok(!/<dialog\b/i.test(src), `${label} violates NO NEW WINDOW rule (<dialog>)`);
   assert.ok(!/\bcreatePortal\s*\(/.test(src), `${label} violates NO NEW WINDOW rule (createPortal)`);
   assert.ok(!/\bwindow\.open\s*\(/.test(src), `${label} violates NO NEW WINDOW rule (window.open)`);
 }
-console.log("[PASS] Canvas-Node-Only law (NO NEW WINDOW) verified across Details, Try-On, and + Port");
+console.log(`[PASS] Canvas-Node-Only law (NO NEW WINDOW) verified across all ${nodeOnlyFiles.length} canvas/road components`);
 
 console.log("\nALL DESIGN SYSTEM VERIFICATION CHECKS PASSED.");

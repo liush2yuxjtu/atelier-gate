@@ -173,6 +173,7 @@ export function ParametricDialCard({
   );
 
   const [draftValues, setDraftValues] = useState<Record<string, number>>({});
+  const [directText, setDirectText] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<StageViewMode>("silhouette");
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryGroup, setGalleryGroup] = useState<WardrobeGroupId | "all">("all");
@@ -242,8 +243,22 @@ export function ParametricDialCard({
 
   const handleSelectStyle = useCallback((styleId: string) => {
     setSelectedStyleId(styleId);
+    setDirectText(null);
     setGalleryOpen(false);
   }, []);
+
+  const commitDirectInput = useCallback(
+    (raw: string | null) => {
+      if (raw !== null && raw.trim() !== "") {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          setActiveValue(parsed);
+        }
+      }
+      setDirectText(null);
+    },
+    [setActiveValue],
+  );
 
   const handleConfirmLock = useCallback(() => {
     const receipt = buildParametricDialReceipt(graded, locale, "confirmed");
@@ -494,16 +509,83 @@ export function ParametricDialCard({
 
       {/* Hero Editorial Drafting Stage (>= 240px tall) */}
       <div className="pd-stage">
-        {/* Subtle top-left live identity & numeric readout */}
+        {/* Subtle top-left live identity & direct cm numeric stepper */}
         <div className="pd-stage-readout">
           <span className="pd-stage-style-name">{activeStyleTitle}</span>
-          <span className="pd-stage-metric">
-            {activeMeasureLabel}{" "}
-            <strong>{formatCmValue(graded.valueCm)} cm</strong>
+          <div
+            className="pd-stage-metric-row"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <span className="pd-stage-metric-label">{activeMeasureLabel}</span>
+            <div className="pd-direct-stepper" role="group" aria-label={txDag("canvasDag.dial.directInputAria")}>
+              <button
+                type="button"
+                className="pd-step-btn"
+                data-dial-step-down="true"
+                aria-label={txDag("canvasDag.dial.stepDown")}
+                disabled={graded.valueCm <= activeStyle.minCm}
+                onClick={() => {
+                  setDirectText(null);
+                  setActiveValue(graded.valueCm - 0.5);
+                }}
+              >
+                -0.5
+              </button>
+              <input
+                type="number"
+                className="pd-direct-input"
+                data-dial-direct-input="true"
+                aria-label={txDag("canvasDag.dial.directInputAria")}
+                min={activeStyle.minCm}
+                max={activeStyle.maxCm}
+                step={0.5}
+                inputMode="decimal"
+                value={directText ?? formatCmValue(graded.valueCm)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setDirectText(raw);
+                  if (raw.trim() === "") return;
+                  const num = Number(raw);
+                  if (!Number.isFinite(num)) return;
+                  if (num >= activeStyle.minCm && num <= activeStyle.maxCm) {
+                    setActiveValue(num);
+                  } else if (num > activeStyle.maxCm) {
+                    setActiveValue(activeStyle.maxCm);
+                    setDirectText(formatCmValue(activeStyle.maxCm));
+                  }
+                }}
+                onBlur={() => commitDirectInput(directText)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitDirectInput(directText);
+                    event.currentTarget.blur();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    setDirectText(null);
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="pd-direct-unit">cm</span>
+              <button
+                type="button"
+                className="pd-step-btn"
+                data-dial-step-up="true"
+                aria-label={txDag("canvasDag.dial.stepUp")}
+                disabled={graded.valueCm >= activeStyle.maxCm}
+                onClick={() => {
+                  setDirectText(null);
+                  setActiveValue(graded.valueCm + 0.5);
+                }}
+              >
+                +0.5
+              </button>
+            </div>
             {!isAlignedWithBaseline ? (
               <em className="pd-stage-delta">{graded.silhouette.dimension.deltaText}</em>
             ) : null}
-          </span>
+          </div>
           {stretchCheck.isWarning ? (
             <span className="pd-stretch-warn" role="status">
               <AlertTriangle size={13} aria-hidden="true" />

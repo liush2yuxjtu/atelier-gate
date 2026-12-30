@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { call, clearLiveConfig, CONFIRMED_GARMENT, PIXEL_PNG } from "./fixtures.mjs";
+import { call, clearLiveConfig, CONFIRMED_GARMENT, PIXEL_PNG, PNG_URL } from "./fixtures.mjs";
 
 const TRYON_JOBS_ROOT = "/tmp/atelier-tryon-jobs";
 const PNG_MAGIC = Buffer.from("89504e470d0a1a0a", "hex");
@@ -12,7 +12,9 @@ const realFetch = globalThis.fetch;
 
 clearLiveConfig();
 
-const { default: tryonJobsHandler, artifactHandler } = await import("../../../../api/tryon-jobs.mjs");
+const { default: tryonJobsHandler, artifactHandler, buildTryOnControlDirectives } = await import("../../../../api/tryon-jobs.mjs");
+const { default: approvalImageHandler, buildViewControlDirectives } = await import("../../../../api/generate-approval-image.mjs");
+const { TMP_GENERATED_DIR } = await import("../../../../server/core.mjs");
 
 after(async () => {
   await Promise.all(
@@ -104,6 +106,136 @@ const RICH_GARMENT = {
   },
 };
 
+test("buildViewControlDirectives defaults to all five locks and cleans an explicit subset", () => {
+  const defaults = buildViewControlDirectives();
+  assert.deepEqual(defaults.controlLocks, ["silhouette", "color", "neckline_sleeve", "fabric", "length"]);
+  assert.equal(defaults.avoidNote, "");
+  for (const constraint of ["silhouette and proportions", "base color and finish", "neckline opening", "fabric drape", "garment hem level"]) {
+    assert.ok(defaults.directiveText.includes(constraint), constraint);
+  }
+
+  const subset = buildViewControlDirectives({
+    controlLocks: ["color", "__proto__", 17, null, "length", "color"],
+    avoidNote: "   glare and jewelry. \n",
+  });
+  assert.deepEqual(subset.controlLocks, ["color", "length"]);
+  assert.equal(subset.avoidNote, "glare and jewelry.");
+  assert.match(subset.directiveText, /Strictly avoid: glare and jewelry\.$/);
+  assert.doesNotMatch(subset.directiveText, /silhouette|neckline|fabric drape/);
+  assert.deepEqual(buildViewControlDirectives({ controlLocks: ["constructor"], avoidNote: {} }), {
+    controlLocks: [], avoidNote: "", directiveText: "",
+  });
+  const capped = buildViewControlDirectives({ controlLocks: [], avoidNote: `  ${"x".repeat(240)}extra  ` });
+  assert.equal(capped.avoidNote, "x".repeat(240));
+  assert.equal(capped.directiveText, `Strictly avoid: ${capped.avoidNote}.`);
+});
+
+test("buildTryOnControlDirectives applies the selected locks and caps both notes", () => {
+  const defaults = buildTryOnControlDirectives();
+  assert.deepEqual(defaults.controlLocks, ["silhouette", "fabric_drape", "craft_details", "color", "fit_ease"]);
+  for (const constraint of ["silhouette and proportions", "fabric drape", "construction finishes", "base color", "approved fit"]) {
+    assert.ok(defaults.directiveText.includes(constraint), constraint);
+  }
+
+  const subset = buildTryOnControlDirectives({
+    controlLocks: ["fit_ease", "fabric", null, "constructor", "craft_details", "fit_ease"],
+    controlNote: "  Show the side seam.  ",
+    avoidNote: "\n props and jewelry \t",
+  });
+  assert.deepEqual(subset.controlLocks, ["fit_ease", "craft_details"]);
+  assert.equal(subset.controlNote, "Show the side seam.");
+  assert.equal(subset.avoidNote, "props and jewelry");
+  assert.match(subset.directiveText, /Director note: Show the side seam\. Strictly avoid: props and jewelry\.$/);
+  assert.match(subset.directiveText, /approved fit/);
+  assert.match(subset.directiveText, /construction finishes/);
+  assert.doesNotMatch(subset.directiveText, /silhouette|fabric drape|base color/);
+  assert.deepEqual(buildTryOnControlDirectives({ controlLocks: ["unknown"], controlNote: 123, avoidNote: [] }), {
+    controlLocks: [], controlNote: "", avoidNote: "", directiveText: "",
+  });
+  const capped = buildTryOnControlDirectives({
+    controlLocks: [], controlNote: `  ${"a".repeat(320)}extra`, avoidNote: ` ${"b".repeat(240)}extra`,
+  });
+  assert.equal(capped.controlNote, "a".repeat(320));
+  assert.equal(capped.avoidNote, "b".repeat(240));
+});
+
+test("approval generation applies reference anchors, candidate counts, and controls to the renderer", async (t) => {
+  const generatedFiles = [];
+  t.after(async () => {
+    clearLiveConfig();
+    await Promise.all(generatedFiles.map((path) => rm(path, { force: true })));
+  });
+  process.env.PI_CODEX_OAUTH_JSON = JSON.stringify({
+    access: "fixture-approval-access",
+    expires: 4_000_000_000_000,
+    accountId: "fixture-account",
+  });
+  const [front, back] = await Promise.all(["front", "back"].map(async (view) => {
+    const bytes = await readFile(`public/samples/01/${view}.jpg`);
+    return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+  }));
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, request) => {
+    assert.equal(new URL(url).pathname, "/backend-api/codex/responses");
+    const [prompt, ...images] = JSON.parse(request.body).input[0].content;
+    requests.push({ prompt: prompt.text, references: images.map((image) => image.image_url) });
+    return new Response(
+      `data: ${JSON.stringify({
+        type: "response.output_item.done",
+        item: { type: "image_generation_call", result: PIXEL_PNG, output_format: "png" },
+      })}\n\n`,
+    );
+  });
+
+  const generate = async (options) => {
+    const res = await call(approvalImageHandler, { body: { garment: CONFIRMED_GARMENT, locale: "en", ...options } });
+    assert.equal(res.code, 200, JSON.stringify(res.body));
+    for (const candidate of res.body.candidates) {
+      generatedFiles.push(join(TMP_GENERATED_DIR, `${candidate.id}.png`));
+      assert.deepEqual(candidate.appliedControls, res.body.appliedControls);
+    }
+    return res.body;
+  };
+
+  const four = await generate({
+    presetId: "back_closure_macro", refAnchor: "front_back", candidateCount: "4",
+    controlLocks: ["color", "bogus"], avoidNote: "  high contrast  ", revisionNote: "Show the zipper tape",
+  });
+  assert.deepEqual(four.appliedControls, {
+    controlLocks: ["color"], avoidNote: "high contrast", refAnchor: "front_back", candidateCount: 4,
+  });
+  assert.deepEqual(four.candidates.map(({ variantLabel }) => variantLabel), ["A", "B", "C", "D"]);
+  const fourRequests = requests.splice(0);
+  assert.equal(new Set(fourRequests.map(({ prompt }) => prompt)).size, 4);
+  for (const { prompt, references } of fourRequests) {
+    assert.deepEqual(references, [front, back]);
+    assert.match(prompt, /Show the zipper tape/);
+    assert.match(prompt, /Preserve the exact base color and finish/);
+    assert.match(prompt, /Strictly avoid: high contrast\./);
+    assert.doesNotMatch(prompt, /Preserve the exact garment hem level/);
+  }
+
+  const two = await generate({ refAnchor: "front", candidateCount: 2, controlLocks: [] });
+  assert.equal(two.candidates.length, 2);
+  assert.equal(two.appliedControls.refAnchor, "front");
+  assert.deepEqual(requests.splice(0).map(({ references }) => references), [[front], [front]]);
+
+  const backOnly = await generate({ presetId: "back_closure_macro", refAnchor: "front", candidateCount: 3 });
+  assert.equal(backOnly.candidates.length, 1);
+  assert.equal(backOnly.appliedControls.candidateCount, 1);
+  assert.deepEqual(requests.pop().references, [back]);
+
+  const frontOnly = await generate({ refAnchor: "front_back", garment: { ...CONFIRMED_GARMENT, backImage: null } });
+  assert.equal(frontOnly.appliedControls.refAnchor, "front");
+  assert.deepEqual(requests.pop().references, [front]);
+
+  const defaults = await generate({});
+  assert.equal(defaults.candidates.length, 1);
+  assert.equal(defaults.appliedControls.controlLocks.length, 5);
+  assert.equal(defaults.appliedControls.refAnchor, "front_back");
+  assert.deepEqual(requests.pop().references, [front, back]);
+});
+
 async function pollUntilTerminal(jobId, timeoutMs = 25_000) {
   const deadline = Date.now() + timeoutMs;
   let lastJob = null;
@@ -155,6 +287,11 @@ test("POST /api/tryon-jobs returns 202 immediately and completes fast_3d_only wi
   assert.equal(initialJob.fabricPresetId, "02_satin_charmeuse");
   assert.equal(initialJob.inputHash, "hash-sasha-satin-01");
   assert.deepEqual(initialJob.inputCardIds, ["photo", "views", "fabric", "volume", "details"]);
+  assert.deepEqual(initialJob.appliedControls, {
+    controlLocks: ["silhouette", "fabric_drape", "craft_details", "color", "fit_ease"],
+    controlNote: "Verify full flared satin hem sweep.",
+    avoidNote: "",
+  });
 
   createdJobIds.add(initialJob.jobId);
   completedJobId = initialJob.jobId;
@@ -353,7 +490,9 @@ test("fast_3d_plus_photo falls back cleanly without OAuth and saves generated ph
       stretchTier: "none",
       engineTier: "fast_3d_plus_photo",
       locale: "en",
-      upstreamNotes: "Preserve boat neckline and concealed center-back zip.",
+      controlLocks: ["silhouette", "craft_details", "fit_ease"],
+      controlNote: "  Preserve boat neckline and concealed center-back zip. ",
+      avoidNote: "  metallic hardware and wind  ",
     },
   });
   assert.equal(photoStart.code, 202);
@@ -368,6 +507,12 @@ test("fast_3d_plus_photo falls back cleanly without OAuth and saves generated ph
   assert.match(capturedPrompt, /Hem Sweep=148cm/);
   assert.match(capturedPrompt, /Center-Back Concealed Zipper/);
   assert.match(capturedPrompt, /full_lined/);
+  assert.match(capturedPrompt, /Preserve the exact garment silhouette and proportions/);
+  assert.match(capturedPrompt, /Preserve the exact neckline, sleeves, seams, closures, and construction finishes/);
+  assert.match(capturedPrompt, /Preserve the approved fit/);
+  assert.match(capturedPrompt, /Director note: Preserve boat neckline and concealed center-back zip\./);
+  assert.match(capturedPrompt, /Strictly avoid: metallic hardware and wind\./);
+  assert.doesNotMatch(capturedPrompt, /Preserve the exact fabric drape|Preserve the exact base color/);
 
   const servedPhoto = await call(artifactHandler, {
     method: "GET",
@@ -411,6 +556,10 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
       grainDeg: 0,
       stretchTier: "none",
       engineTier: "fast_3d_only",
+      inputCardIds: ["photo", "views", ""],
+      controlLocks: ["fabric_drape", "fabric", "fit_ease"],
+      controlNote: "  Show the hem at rest.  ",
+      avoidNote: "  shadows  ",
     }),
   });
   assert.equal(postRes.status, 202);
@@ -418,6 +567,15 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
   assert.equal(started.ok, true);
   const { jobId } = started.job;
   createdJobIds.add(jobId);
+  const controls = {
+    controlLocks: ["fabric_drape", "fit_ease"], controlNote: "Show the hem at rest.", avoidNote: "shadows",
+  };
+  const manifest = {
+    sloperId: "sasha", fabricPresetId: "02_satin_charmeuse", erpStretchTier: "4", grainDeg: 0,
+    inputCardCount: 2, lockedConstraintsCount: 2, hasFront: true, hasBack: true,
+  };
+  assert.deepEqual(started.job.appliedControls, controls);
+  assert.deepEqual(started.job.controlManifest, manifest);
 
   let readyJob = null;
   for (let i = 0; i < 100; i++) {
@@ -432,6 +590,8 @@ test("server/local-studio.mjs routes /api/tryon-jobs and /api/tryon-artifact ove
   }
   assert.ok(readyJob, "Expected loopback Try-On job to reach ready");
   assert.equal(readyJob.metrics.intersections, 0);
+  assert.deepEqual(readyJob.appliedControls, controls);
+  assert.deepEqual(readyJob.controlManifest, manifest);
 
   const pngRes = await realFetch(`${origin}${readyJob.sloperPngUrl}`);
   assert.equal(pngRes.status, 200);
@@ -473,4 +633,49 @@ test("gracefully falls back without crashing when check-garment is unavailable (
   assert.equal(done.sloperPngUrl, undefined);
   assert.equal(done.sloperGlbUrl, undefined);
   assert.match(done.photoNote || "", /unavailable/i);
+});
+
+test("fallback inputHash tracks applied controls and the persisted manifest records the legacy front reference", async (t) => {
+  const previousVercel = process.env.VERCEL;
+  process.env.VERCEL = "1";
+  t.after(() => {
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+  });
+  const body = {
+    garment: { ...RICH_GARMENT, frontImage: null, backImage: null },
+    referenceImageDataUrl: PNG_URL,
+    engineTier: "fast_3d_only",
+    grainDeg: 45,
+    controlLocks: ["color"],
+    controlNote: "Show the seam.",
+    avoidNote: "glare",
+  };
+  const submit = async (overrides) => {
+    const res = await call(tryonJobsHandler, { body: { ...body, ...overrides } });
+    assert.equal(res.code, 202);
+    const { job } = res.body;
+    createdJobIds.add(job.jobId);
+    const cancelled = await call(tryonJobsHandler, { method: "DELETE", query: { id: job.jobId } });
+    assert.equal(cancelled.code, 200);
+    return job;
+  };
+
+  const baseline = await submit({});
+  assert.match(baseline.inputHash, /^[a-f0-9]{16}$/);
+  assert.equal(baseline.controlManifest.hasFront, true);
+  assert.equal(baseline.controlManifest.hasBack, false);
+  assert.equal(baseline.controlManifest.grainDeg, 45);
+  const persisted = JSON.parse(await readFile(join(TRYON_JOBS_ROOT, baseline.jobId, "job.json"), "utf8"));
+  assert.deepEqual(persisted.appliedControls, baseline.appliedControls);
+  assert.deepEqual(persisted.controlManifest, baseline.controlManifest);
+
+  const equivalent = await submit({ controlLocks: ["invalid", {}, "color", "color"], controlNote: "  Show the seam. " });
+  assert.deepEqual(equivalent.appliedControls, baseline.appliedControls);
+  assert.equal(equivalent.inputHash, baseline.inputHash);
+  for (const overrides of [
+    { controlLocks: [] }, { controlLocks: ["fit_ease"] }, { controlNote: "Change the angle." }, { avoidNote: "jewelry" },
+  ]) {
+    assert.notEqual((await submit(overrides)).inputHash, baseline.inputHash, JSON.stringify(overrides));
+  }
 });

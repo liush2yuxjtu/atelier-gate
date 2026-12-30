@@ -1,6 +1,6 @@
 import {
-  ArrowRight, ArrowLeft, Check, Columns2, Download, Image as ImageIcon, Layers, Loader2,
-  Maximize2, Minus, Plus, Send, SlidersHorizontal, Sparkles, Undo2, Upload, User, Wind, X,
+  ArrowRight, ArrowLeft, Check, Columns2, Download, Image as ImageIcon, Layers, LayoutGrid, Loader2,
+  Lock, Maximize2, Minus, Plus, Redo2, Send, SlidersHorizontal, Sparkles, Undo2, Unlock, Upload, User, Wind, X,
 } from "lucide-react";
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -10,7 +10,7 @@ import { LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
 import { LOCAL_CRAFT_CATALOG } from "../../../shared/local-craft-families.mjs";
 import { mapEvaluateToStepProbs, predictNextNodes } from "../../lib/canvasDecisions";
 import { useI18n, type MessageKey } from "../../lib/i18n";
-import { translateCanvasDag } from "../../lib/i18n/slices/canvasDag";
+import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
 import { SAMPLE_PRESETS, type SamplePreset } from "../../lib/samples";
 import { getTelemetryHeaders, trackWorkspace } from "../../lib/telemetry";
 import type { LocalCraftSelection } from "../../lib/types";
@@ -21,12 +21,14 @@ import { DetailsCard, FabricCard } from "./RoadDesign";
 import { VolumeCard } from "./RoadVolume";
 import { SendCard, TryOnCard, useExport } from "./RoadResults";
 import {
-  STEPS, addLinkedNode, adopt, choices, compose, duplicate, editCard, fabricTier, forCard,
-  isOutput, isSatellite, isStep, mainCard, removeOption, resolveCardTargetImage,
-  resolveParentIds, resolveTryOnInputs, sameLook, spawnCraftDetailNode, spawnPattern2dNode,
-  spawnVolumeDialNode, toggleTryOnInput, variantLetter,
-  type Card, type Choices, type Content, type Details, type NodeKind, type Position, type Road,
-  type Step, type TryOnJobResult, type Zone,
+  STEPS, addLinkedNode, adopt, choices, compose, connectNodes, createHistory, disconnectNodes,
+  duplicate, editCard, fabricTier, forCard, isOutput, isSatellite, isStep, mainCard, pushHistory,
+  recordTryOnJob, redoHistory, removeOption, resetHistory, resolveCardTargetImage, resolveLineageSet,
+  resolveParentIds, resolveTryOnInputs, retargetCardImage, sameLook, spawnCraftDetailNode,
+  spawnPattern2dNode, spawnVolumeDialNode, tidyRoadLayout, toggleCardLock, toggleTryOnInput,
+  undoHistory, variantLetter,
+  type Card, type Choices, type Content, type Details, type NodeKind, type Photo, type Position,
+  type Road, type RoadHistory, type Step, type TryOnControlLock, type TryOnJobResult, type Zone,
 } from "./roadState";
 import { useBoard } from "./roadStorage";
 import { bounds, clamp, hasInspector, place, toolbarPosition, useRoadCanvas, type Placed } from "./useRoadCanvas";
@@ -62,6 +64,7 @@ function NodeBody({
   onOpen2dNode,
   onToggleTryOnInput,
   onUpdateTryOnJob,
+  onUpdateTryOnConfig,
   onAddAnyNode,
 }: {
   node: Card;
@@ -82,6 +85,7 @@ function NodeBody({
   onOpen2dNode: (parentDetailsId: string, entry: { id: string; atlasRefId: string; label: string; labelEn: string }) => void;
   onToggleTryOnInput: (inputCardId: string) => void;
   onUpdateTryOnJob: (job: TryOnJobResult | null) => void;
+  onUpdateTryOnConfig: (patch: { controlLocks?: TryOnControlLock[]; controlNote?: string; avoidNote?: string }) => void;
   onAddAnyNode: (kind: Step) => void;
 }) {
   const { data } = node;
@@ -184,6 +188,7 @@ function NodeBody({
           road={road}
           onToggleInput={onToggleTryOnInput}
           onUpdateJob={onUpdateTryOnJob}
+          onUpdateTryOnConfig={onUpdateTryOnConfig}
           onAddInputNode={onAddAnyNode}
         />
       );
@@ -237,8 +242,34 @@ function OptionLabel({ data, main }: { data: Content; main: Choices }) {
   return label && !label.startsWith("road.") ? <span className="fc-option-label" title={label}>{label}</span> : null;
 }
 
-function Connections({ cards, road, selected, done }: {
-  cards: Placed[]; road: Road; selected: string | null; done: Record<Step, boolean>;
+function isEdgeRemovable(road: Road, fromId: string, toId: string): boolean {
+  const before = road.cards.find(c => c.id === toId);
+  if (!before) return false;
+  const afterRoad = disconnectNodes(road, fromId, toId);
+  if (afterRoad === road) return false;
+  const after = afterRoad.cards.find(c => c.id === toId);
+  if (!after || after === before) return false;
+  return !resolveParentIds(afterRoad, after).includes(fromId);
+}
+
+function Connections({
+  cards,
+  road,
+  selected,
+  done,
+  lineage,
+  counter,
+  disconnectLabel,
+  onDisconnect,
+}: {
+  cards: Placed[];
+  road: Road;
+  selected: string | null;
+  done: Record<Step, boolean>;
+  lineage: ReturnType<typeof resolveLineageSet>;
+  counter: number;
+  disconnectLabel: string;
+  onDisconnect: (fromId: string, toId: string) => void;
 }) {
   const byId = new Map(cards.map(c => [c.id, c]));
   const mainIds = new Set(Object.values(road.main));
@@ -283,13 +314,18 @@ function Connections({ cards, road, selected, done }: {
   }
 
   return (
-    <svg className="fc-wires" width="1" height="1" aria-hidden="true">
+    <svg className="fc-wires" width="1" height="1">
       {edges.map(({ key, from, to, isMainRoad, isTryOnFanIn, isSatelliteEdge }) => {
-        const active = selected === from.id || selected === to.id;
+        const inLineage = lineage.edges.has(key);
+        const endpointSelected = selected === from.id || selected === to.id;
+        const active = inLineage || endpointSelected;
+        const dimmed = Boolean(selected) && !inLineage;
         const fromReady = isStep(from.data.kind) ? done[from.data.kind] : true;
         const sameColumn = Math.abs(from.x - to.x) < 40 && !isMainRoad && !isSatelliteEdge && !isTryOnFanIn;
 
         let pathD: string;
+        let midX: number;
+        let midY: number;
         if (sameColumn) {
           const x = from.x;
           const y = from.y + from.h * 0.5;
@@ -297,6 +333,8 @@ function Connections({ cards, road, selected, done }: {
           const v = to.y + to.h * 0.5;
           const elbow = Math.min(x, u) - 58;
           pathD = `M ${x} ${y} C ${elbow} ${y}, ${elbow} ${v}, ${u} ${v}`;
+          midX = (x + 6 * elbow + u) / 8;
+          midY = (y + v) / 2;
         } else {
           const x = from.x + from.w;
           const y = from.y + from.h / 2;
@@ -304,27 +342,35 @@ function Connections({ cards, road, selected, done }: {
           const v = to.y + to.h / 2;
           const delta = Math.max(54, Math.abs(u - x) * 0.48);
           pathD = `M ${x} ${y} C ${x + delta} ${y}, ${u - delta} ${v}, ${u} ${v}`;
+          midX = (x + u) / 2;
+          midY = (y + v) / 2;
         }
 
         const isOptionLink = !isMainRoad && !mainIds.has(to.id);
-        return (
+        const removable = !isMainRoad && isEdgeRemovable(road, from.id, to.id);
+        const wirePath = (
           <path
-            key={key}
+            key={removable ? undefined : key}
+            aria-hidden="true"
             data-road-link={isMainRoad && isStep(from.data.kind) ? from.data.kind : undefined}
             data-option-link={isOptionLink ? to.id : undefined}
             data-dag-link={key}
             data-from={from.id}
             data-to={to.id}
+            data-lineage-edge={inLineage ? "true" : undefined}
             d={pathD}
             fill="none"
+            opacity={dimmed ? 0.26 : 1}
             stroke={
-              active
+              inLineage
                 ? "var(--flora-wire-active)"
-                : isMainRoad || isTryOnFanIn || isSatelliteEdge
-                  ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
-                  : "var(--flora-wire)"
+                : active
+                  ? "var(--flora-wire-active)"
+                  : isMainRoad || isTryOnFanIn || isSatelliteEdge
+                    ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
+                    : "var(--flora-wire)"
             }
-            strokeWidth={active ? 2.25 : isMainRoad || isSatelliteEdge || isTryOnFanIn ? 1.75 : 1.4}
+            strokeWidth={inLineage || active ? 2.25 : isMainRoad || isSatelliteEdge || isTryOnFanIn ? 1.75 : 1.4}
             strokeDasharray={
               isSatelliteEdge || (isMainRoad && fromReady && !active)
                 ? undefined
@@ -335,6 +381,46 @@ function Connections({ cards, road, selected, done }: {
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
           />
+        );
+
+        if (!removable) return wirePath;
+
+        return (
+          <g key={key} className={`fc-wire-hit${endpointSelected ? " is-active" : ""}`}>
+            <path
+              aria-hidden="true"
+              d={pathD}
+              fill="none"
+              stroke="transparent"
+              strokeWidth={18}
+              className="fc-wire-hover-target"
+            />
+            {wirePath}
+            <g
+              className="fc-wire-disconnect"
+              data-disconnect-edge={key}
+              transform={`translate(${midX}, ${midY}) scale(${counter})`}
+              role="button"
+              tabIndex={0}
+              aria-label={disconnectLabel}
+              onPointerDown={e => e.stopPropagation()}
+              onClick={e => {
+                e.stopPropagation();
+                onDisconnect(from.id, to.id);
+              }}
+              onKeyDown={e => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onDisconnect(from.id, to.id);
+                }
+              }}
+            >
+              <title>{disconnectLabel}</title>
+              <circle r={11} className="fc-wire-disconnect-bg" />
+              <path d="M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5" className="fc-wire-disconnect-x" />
+            </g>
+          </g>
         );
       })}
     </svg>
@@ -354,21 +440,89 @@ export function FloraCanvasApp() {
 
 function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSample: (id: string) => void }) {
   const { t, locale, setLocale } = useI18n();
+  const tx = useCallback(
+    (key: CanvasDagKey, params?: Record<string, string | number>) =>
+      translateCanvasDag(t, locale, key, params),
+    [t, locale],
+  );
   const [dragging, setDragging] = useState<string | null>(null);
   const { road, setRoad, ready, saveFailed } = useBoard(preset.garment, dragging !== null);
+  const latest = useRef(road);
+  latest.current = road;
+  const historyRef = useRef<RoadHistory>(createHistory(road));
+  const historyInit = useRef(false);
+  const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false });
   const [selected, select] = useState<string | null>("views");
   const [comparing, compare] = useState<Step | null>(null);
   const [removed, remember] = useState<{ card: Card; index: number } | null>(null);
+  const [retargetCardId, setRetargetCardId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState(false);
   const [remoteStepProbs, setRemoteStepProbs] = useState<Partial<Record<Step, number>>>({});
   const upload = useRef<HTMLInputElement>(null);
+
+  const syncHistoryMeta = useCallback((h: RoadHistory) => {
+    const canUndo = h.past.length > 0;
+    const canRedo = h.future.length > 0;
+    setHistoryMeta(prev =>
+      prev.canUndo === canUndo && prev.canRedo === canRedo ? prev : { canUndo, canRedo },
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!ready || historyInit.current) return;
+    historyInit.current = true;
+    const fresh = resetHistory(road);
+    historyRef.current = fresh;
+    syncHistoryMeta(fresh);
+  }, [ready, road, syncHistoryMeta]);
+
+  const commitRoad = useCallback(
+    (updater: Road | ((prev: Road) => Road), coalesceKey?: string) => {
+      const prev = latest.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next === prev) return prev;
+      latest.current = next;
+      const base =
+        historyRef.current.present === prev
+          ? historyRef.current
+          : { ...historyRef.current, present: prev };
+      const nextHistory = pushHistory(base, next, coalesceKey);
+      historyRef.current = nextHistory;
+      setRoad(next);
+      syncHistoryMeta(nextHistory);
+      remember(null);
+      return next;
+    },
+    [setRoad, syncHistoryMeta],
+  );
+
+  const updateRoadSilent = useCallback(
+    (updater: (prev: Road) => Road) => {
+      const prev = latest.current;
+      const next = updater(prev);
+      if (next === prev) return;
+      latest.current = next;
+      historyRef.current = { ...historyRef.current, present: next };
+      setRoad(next);
+    },
+    [setRoad],
+  );
+
   const main = useMemo(() => choices(road), [road]);
   const garment = useMemo(() => compose(preset.garment, main), [preset, main]);
   const delivery = useExport(garment, main);
   const { viewport, vpSize, camera, animated, panning, begin, events, frame, zoom } = useRoadCanvas(
     setDragging,
-    (id, x, y) => setRoad(old => ({ ...old, cards: old.cards.map(c => c.id === id ? { ...c, x, y } : c) })),
-    () => select(null),
+    (id, x, y) =>
+      commitRoad(old => {
+        const card = old.cards.find(c => c.id === id);
+        if (!card || card.locked || (card.x === x && card.y === y)) return old;
+        return { ...old, cards: old.cards.map(c => c.id === id ? { ...c, x, y } : c) };
+      }, `move:${id}`),
+    () => {
+      setRetargetCardId(null);
+      select(null);
+    },
   );
   const spatial = useMemo(() => place(road.cards, main.photo.source, null, vpSize.width), [road.cards, main.photo.source, vpSize.width]);
   const phone = vpSize.width <= 540;
@@ -377,6 +531,23 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     [spatial, road.cards, comparing, main.photo.source, vpSize.width],
   );
   const active = shown.find(c => c.id === selected);
+  const lineage = useMemo(() => resolveLineageSet(road, selected), [road, selected]);
+  const photoCards = useMemo(() => road.cards.filter(c => c.data.kind === "photo"), [road.cards]);
+
+  useEffect(() => {
+    if (!retargetCardId) return;
+    if (comparing || photoCards.length < 2) {
+      setRetargetCardId(null);
+      return;
+    }
+    function onPointerDownOutside(e: globalThis.PointerEvent) {
+      const target = e.target as Element | null;
+      if (target?.closest("[data-retarget-wrap]")) return;
+      setRetargetCardId(null);
+    }
+    window.addEventListener("pointerdown", onPointerDownOutside, true);
+    return () => window.removeEventListener("pointerdown", onPointerDownOutside, true);
+  }, [retargetCardId, comparing, photoCards.length]);
   const done: Record<Step, boolean> = useMemo(() => {
     const tryonMainData = mainCard(road, "tryon").data;
     return {
@@ -429,13 +600,90 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   }, [frame, spatial, vpSize.width]);
   function navigate(kind: Step) { focus(road.main[kind]); }
   function review() {
-    setRoad(old => ({ ...old, reviewed: choices(old) }));
+    commitRoad(old => ({ ...old, reviewed: choices(old) }));
     navigate("send");
   }
   function overview() {
     compare(null);
     select(null);
     frame(spatial, 1);
+  }
+  function tidyLayout() {
+    const tidied = tidyRoadLayout(latest.current);
+    commitRoad(tidied);
+    compare(null);
+    setRetargetCardId(null);
+    const placed = place(tidied.cards, choices(tidied).photo.source, null, vpSize.width);
+    frame(placed, 1, true);
+  }
+  const applyHistoryTransition = useCallback(
+    (nextHistory: RoadHistory, focusRestored: boolean) => {
+      const prevRoad = latest.current;
+      if (nextHistory.present === prevRoad) return;
+      historyRef.current = nextHistory;
+      latest.current = nextHistory.present;
+      setRoad(nextHistory.present);
+      syncHistoryMeta(nextHistory);
+      remember(null);
+      setRetargetCardId(null);
+
+      const prevIds = new Set(prevRoad.cards.map(c => c.id));
+      const nextRoad = nextHistory.present;
+      const addedCard = nextRoad.cards.find(c => !prevIds.has(c.id));
+      if (addedCard) {
+        compare(null);
+        select(addedCard.id);
+        if (focusRestored) {
+          frame(
+            place([addedCard], choices(nextRoad).photo.source, null, vpSize.width),
+            1,
+            true,
+            hasInspector(addedCard, null, vpSize.width),
+          );
+        }
+        return;
+      }
+      if (selected && !nextRoad.cards.some(c => c.id === selected)) {
+        select(nextRoad.main.views ?? nextRoad.cards[0]?.id ?? null);
+      }
+    },
+    [setRoad, syncHistoryMeta, selected, frame, vpSize.width],
+  );
+  const undoBoard = useCallback(() => {
+    if (historyRef.current.past.length === 0) return;
+    applyHistoryTransition(undoHistory(historyRef.current), false);
+  }, [applyHistoryTransition]);
+  const redoBoard = useCallback(() => {
+    if (historyRef.current.future.length === 0) return;
+    applyHistoryTransition(redoHistory(historyRef.current), false);
+  }, [applyHistoryTransition]);
+  const editUnlocked = useCallback(
+    (targetId: string, nextData: Content) => {
+      commitRoad(old => {
+        const card = old.cards.find(c => c.id === targetId);
+        if (!card || card.locked) return old;
+        return editCard(old, targetId, nextData);
+      }, `edit:${targetId}`);
+    },
+    [commitRoad],
+  );
+  function toggleLock(cardId: string) {
+    commitRoad(old => toggleCardLock(old, cardId));
+  }
+  function connectAndRecord(fromId: string, toId: string) {
+    commitRoad(old => connectNodes(old, fromId, toId));
+    select(toId);
+  }
+  function disconnectAndRecord(fromId: string, toId: string) {
+    commitRoad(old => disconnectNodes(old, fromId, toId));
+  }
+  function retargetImage(cardId: string, photoCardId: string) {
+    commitRoad(old => {
+      const card = old.cards.find(c => c.id === cardId);
+      if (!card || card.locked) return old;
+      return retargetCardImage(old, cardId, photoCardId);
+    });
+    setRetargetCardId(null);
   }
   function compareOptions(card: Card) {
     if (!isStep(card.data.kind)) return;
@@ -497,21 +745,21 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   }
   function add(from: Card, position?: Position) {
     if (isSatellite(from.data)) return;
-    const next = duplicate(road, from, position);
-    setRoad(next);
+    const next = duplicate(latest.current, from, position);
+    commitRoad(next);
     if (position) select(next.cards.at(-1)!.id);
     else revealPair(next, from);
   }
   function addAnyNode(from: Card, targetKind: Step, position?: Position) {
-    const { road: next, nodeId } = addLinkedNode(road, from, targetKind, { position });
-    setRoad(next);
+    const { road: next, nodeId } = addLinkedNode(latest.current, from, targetKind, { position });
+    commitRoad(next);
     compare(null);
     if (position) select(nodeId);
     else revealPair(next, from, nodeId);
   }
   function openCraftNode(detailsCard: Card, zone: Details["dot"] | "all") {
-    const { road: next, nodeId } = spawnCraftDetailNode(road, detailsCard, zone);
-    setRoad(next);
+    const { road: next, nodeId } = spawnCraftDetailNode(latest.current, detailsCard, zone);
+    commitRoad(next);
     compare(null);
     const list = place(next.cards, choices(next).photo.source, null);
     const spawned = list.find(c => c.id === nodeId);
@@ -527,8 +775,8 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     parentDetailsId: string,
     entry: { id: string; atlasRefId: string; label: string; labelEn: string },
   ) {
-    const { road: next, nodeId } = spawnPattern2dNode(road, sourceCard, parentDetailsId, entry);
-    setRoad(next);
+    const { road: next, nodeId } = spawnPattern2dNode(latest.current, sourceCard, parentDetailsId, entry);
+    commitRoad(next);
     compare(null);
     const list = place(next.cards, choices(next).photo.source, null);
     const spawned = list.find(c => c.id === nodeId);
@@ -536,8 +784,8 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     if (spawned) frame([spawned], 1.02, true, false, spawned);
   }
   function branchVolumeStyle(fromCard: Card, styleId: string) {
-    const { road: next, nodeId } = spawnVolumeDialNode(road, fromCard, styleId);
-    setRoad(next);
+    const { road: next, nodeId } = spawnVolumeDialNode(latest.current, fromCard, styleId);
+    commitRoad(next);
     compare(null);
     const list = place(next.cards, choices(next).photo.source, null);
     const spawned = list.find(c => c.id === nodeId);
@@ -546,30 +794,36 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   }
   function useOption(card: Card) {
     if (isSatellite(card.data)) return;
-    setRoad(old => adopt(old, card.id));
+    commitRoad(old => adopt(old, card.id));
     select(card.id);
   }
   function discard(card: Card) {
-    if (isStep(card.data.kind) && road.main[card.data.kind] === card.id) return;
-    const next = removeOption(road, card.id);
-    const index = road.cards.findIndex(c => c.id === card.id);
-    remember({ card: road.cards[index], index });
-    setRoad(next);
+    const current = latest.current;
+    const liveCard = current.cards.find(c => c.id === card.id);
+    if (!liveCard || liveCard.locked) return;
+    if (isStep(liveCard.data.kind) && current.main[liveCard.data.kind] === liveCard.id) return;
+    const index = current.cards.findIndex(c => c.id === liveCard.id);
+    const next = removeOption(current, liveCard.id);
+    commitRoad(next);
+    remember({ card: liveCard, index });
     if (comparing && shown.length > 2) {
       select(next.main[comparing]);
       frame(place(next.cards, main.photo.source, comparing), 1, true, hasInspector(mainCard(next, comparing), comparing));
-    } else if (isSatellite(card.data)) {
-      focus(card.data.parentDetailsId);
+    } else if (isSatellite(liveCard.data)) {
+      focus(liveCard.data.parentDetailsId);
     } else {
-      navigate(card.data.kind);
+      navigate(liveCard.data.kind);
     }
   }
   function undo() {
+    if (removed && historyRef.current.past.length > 0) {
+      applyHistoryTransition(undoHistory(historyRef.current), true);
+      return;
+    }
     if (!removed) return;
-    const cards = [...road.cards];
+    const cards = [...latest.current.cards];
     cards.splice(removed.index, 0, removed.card);
-    setRoad({ ...road, cards });
-    remember(null);
+    commitRoad({ ...latest.current, cards });
     compare(null);
     select(removed.card.id);
     frame(place([removed.card], main.photo.source, null), 1, true, hasInspector(removed.card));
@@ -585,7 +839,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
       const created = duplicate(current, mainCard(current, "photo"));
       const id = created.cards[created.cards.length - 1].id;
       const next = editCard(created, id, photo);
-      setRoad(next);
+      commitRoad(next);
       compare(null);
       select(id);
       const pair = place(next.cards.filter(c => c.id === id || c.id === current.main.photo), main.photo.source, null);
@@ -593,16 +847,18 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
       setUploadError(false);
     } catch { setUploadError(true); }
   }
-  const latest = useRef(road);
-  latest.current = road;
 
   function launchVolume(zone: string, fromMain: boolean) {
     if (!(LOCAL_CHECK_ZONES as readonly string[]).includes(zone)) return;
-    const source = mainCard(road, "volume");
-    const target = fromMain ? source : duplicate(road, source).cards.at(-1)!;
+    const current = latest.current;
+    const source = mainCard(current, "volume");
+    if (fromMain && source.locked) return;
+    const target = fromMain ? source : duplicate(current, source).cards.at(-1)!;
     const data = { ...main.volume, mode: "local3d" as const, zone: zone as Zone };
-    setRoad(r => {
+    commitRoad(r => {
       const next = fromMain ? r : duplicate(r, mainCard(r, "volume"));
+      const liveTarget = next.cards.find(c => c.id === target.id);
+      if (liveTarget?.locked) return r;
       return editCard(next, target.id, data);
     });
     select(target.id);
@@ -615,18 +871,43 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
       if (!ready || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       const target = e.target as HTMLElement;
       if (target.closest("input,textarea,select,[contenteditable=true]")) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && active && !isSatellite(active.data)) {
-        e.preventDefault();
-        add(active);
-        return;
+      const mod = e.metaKey || e.ctrlKey;
+      const lower = e.key.toLowerCase();
+      if (mod && !e.altKey) {
+        if (lower === "z" && !e.shiftKey) {
+          e.preventDefault();
+          undoBoard();
+          return;
+        }
+        if ((lower === "z" && e.shiftKey) || (lower === "y" && !e.shiftKey)) {
+          e.preventDefault();
+          redoBoard();
+          return;
+        }
+        if (lower === "l" && e.shiftKey) {
+          e.preventDefault();
+          tidyLayout();
+          return;
+        }
+        if (lower === "d" && !e.shiftKey && active && !isSatellite(active.data)) {
+          e.preventDefault();
+          add(active);
+          return;
+        }
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      if (e.key === "Escape") { if (comparing) exitCompare(); else select(null); return; }
+      if (e.key === "Escape") {
+        if (retargetCardId) { setRetargetCardId(null); return; }
+        if (comparing) exitCompare();
+        else select(null);
+        return;
+      }
       if (/^[1-7]$/.test(e.key)) { navigate(STEPS[Number(e.key) - 1]); return; }
       if (!active) return;
       const kind = active.data.kind;
-      if (e.key.toLowerCase() === "f") { focus(active.id); return; }
+      if (lower === "f") { focus(active.id); return; }
       if (e.key === "Delete" || e.key === "Backspace") {
+        if (active.locked) return;
         if (isSatellite(active.data) || active.id !== road.main[kind as Step]) {
           e.preventDefault();
           discard(active);
@@ -734,6 +1015,36 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         <button type="button" className="fc-rail-btn" aria-label={t("road.overview")} onClick={overview}>
           <Maximize2 size={16} /><span className="fc-rail-tooltip">{t("road.overview")}</span>
         </button>
+        <button
+          type="button"
+          className="fc-rail-btn"
+          data-canvas-tidy="true"
+          aria-label={tx("canvasDag.ctrl.tidy")}
+          onClick={tidyLayout}
+        >
+          <LayoutGrid size={16} /><span className="fc-rail-tooltip">{tx("canvasDag.ctrl.tidy")}</span>
+        </button>
+        <span className="fc-rail-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className="fc-rail-btn"
+          data-canvas-undo="true"
+          disabled={!historyMeta.canUndo}
+          aria-label={tx("canvasDag.ctrl.undo")}
+          onClick={undoBoard}
+        >
+          <Undo2 size={16} /><span className="fc-rail-tooltip">{tx("canvasDag.ctrl.undo")}</span>
+        </button>
+        <button
+          type="button"
+          className="fc-rail-btn"
+          data-canvas-redo="true"
+          disabled={!historyMeta.canRedo}
+          aria-label={tx("canvasDag.ctrl.redo")}
+          onClick={redoBoard}
+        >
+          <Redo2 size={16} /><span className="fc-rail-tooltip">{tx("canvasDag.ctrl.redo")}</span>
+        </button>
       </aside>
       {(removed || uploadError || saveFailed || delivery.failed) && (
         <div className="fc-notices" role="status">
@@ -764,17 +1075,28 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         }}
         {...events}
         onPointerDown={e => {
-          if (!(e.target as Element).closest("[data-flora-node]")) begin(e);
+          if (!(e.target as Element).closest("[data-flora-node], [data-disconnect-edge]")) begin(e);
         }}
         onDoubleClick={e => {
-          if (!(e.target as Element).closest("[data-flora-node]")) overview();
+          if (!(e.target as Element).closest("[data-flora-node], [data-disconnect-edge]")) overview();
         }}
       >
         <div
           className={`fc-world${animated ? " is-animating" : ""}`}
           style={{ transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${scale})` }}
         >
-          {!comparing && <Connections cards={shown} road={road} selected={selected} done={done} />}
+          {!comparing && (
+            <Connections
+              cards={shown}
+              road={road}
+              selected={selected}
+              done={done}
+              lineage={lineage}
+              counter={counter}
+              disconnectLabel={tx("canvasDag.ctrl.disconnectEdge")}
+              onDisconnect={disconnectAndRecord}
+            />
+          )}
           {spatial.map(original => {
             const node = visibleMap.get(original.id) ?? original;
             const { id, data } = node;
@@ -795,6 +1117,9 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
             const headerWidth = node.w / counter;
             const targetImage = kind !== "photo" ? resolveCardTargetImage(road, node) : null;
             const predictions = predictNextNodes(road, original, done, remoteStepProbs).top3;
+            const isLocked = Boolean(node.locked);
+            const lineageDim = Boolean(selected) && !comparing && lineage.nodes.size > 0 && !lineage.nodes.has(id);
+            const retargetOpen = retargetCardId === id && photoCards.length >= 2;
             const style = {
               left: node.x,
               top: node.y,
@@ -814,19 +1139,21 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                 data-step={kind}
                 data-on-road={onRoad}
                 data-letter={letter}
+                data-locked={isLocked ? "true" : undefined}
+                data-lineage-dim={lineageDim ? "true" : undefined}
                 data-compact={multi && headerWidth < 305 ? "true" : undefined}
                 hidden={!visible}
-                className={`fc-node${picked ? " is-selected" : ""}${dragging === id ? " is-dragging" : ""}`}
+                className={`fc-node${picked ? " is-selected" : ""}${dragging === id ? " is-dragging" : ""}${retargetOpen ? " is-popover-open" : ""}`}
                 style={style}
                 onPointerDownCapture={e => {
                   if (!(e.target as Element).closest("[data-option-action]")) select(id);
                 }}
                 onPointerDown={e => {
-                  if (comparing || (e.target as Element).closest(".fc-media-panel, .fc-media-3d, .fc-details-crafts-bar, .fc-add-menu")) return;
+                  if (comparing || isLocked || (e.target as Element).closest(".fc-media-panel, .fc-media-3d, .fc-details-crafts-bar, .fc-add-menu, .fc-retarget-menu")) return;
                   begin(e, node);
                 }}
                 onDoubleClick={e => {
-                  if (!(e.target as Element).closest("button,input,select,canvas,dialog,.fc-add-menu")) focus(id);
+                  if (!(e.target as Element).closest("button,input,select,canvas,dialog,.fc-add-menu,.fc-retarget-menu")) focus(id);
                 }}
               >
                 <div className="fc-node-head">
@@ -839,26 +1166,102 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     <span className={`fc-status-dot${onRoad && isStep(kind) && done[kind] ? " is-done" : ""}`} />
                     <span>{multi && headerWidth < (locale === "en" ? 230 : 180) ? letter : label + (multi ? " " + letter : "")}</span>
                   </button>
+                  {isLocked && (
+                    <span className="fc-locked-badge" data-locked-badge="true">
+                      <Lock size={13} aria-hidden="true" />
+                      <span>{tx("canvasDag.ctrl.lockedBadge")}</span>
+                    </span>
+                  )}
                   {targetImage && (
-                    <button
-                      type="button"
-                      className="fc-lineage-pill"
-                      data-option-action=""
-                      data-lineage-target={targetImage.photoCardId}
-                      title={translateCanvasDag(
-                        t,
-                        locale,
-                        targetImage.isBack ? "canvasDag.lineage.backImage" : "canvasDag.lineage.targetImage",
-                        { title: targetImage.title },
+                    <div className="fc-lineage-wrap" data-retarget-wrap="true" data-option-action="">
+                      <button
+                        type="button"
+                        className="fc-lineage-pill"
+                        data-option-action=""
+                        data-lineage-target={targetImage.photoCardId}
+                        aria-expanded={photoCards.length >= 2 ? retargetOpen : undefined}
+                        aria-haspopup={photoCards.length >= 2 ? "menu" : undefined}
+                        title={
+                          photoCards.length >= 2
+                            ? tx("canvasDag.ctrl.retargetImage")
+                            : tx(
+                                targetImage.isBack ? "canvasDag.lineage.backImage" : "canvasDag.lineage.targetImage",
+                                { title: targetImage.title },
+                              )
+                        }
+                        onClick={() => {
+                          if (photoCards.length >= 2) {
+                            setRetargetCardId(prev => (prev === id ? null : id));
+                          } else {
+                            focus(targetImage.photoCardId);
+                          }
+                        }}
+                      >
+                        <img src={targetImage.image} alt="" className="fc-lineage-thumb" draggable={false} />
+                        <span>{targetImage.isBack ? t("road.views.back") : t("road.views.front")}</span>
+                      </button>
+                      {retargetOpen && (
+                        <div
+                          className="fc-retarget-menu"
+                          data-retarget-picker="true"
+                          data-option-action=""
+                          role="menu"
+                          onPointerDown={e => e.stopPropagation()}
+                          onWheel={e => e.stopPropagation()}
+                        >
+                          <div className="fc-retarget-title">{tx("canvasDag.ctrl.retargetImage")}</div>
+                          {photoCards.map(photoCard => {
+                            const pData = photoCard.data as Photo;
+                            const isCurrent = targetImage.photoCardId === photoCard.id;
+                            const pTitle =
+                              pData.title ||
+                              `${t("road.step.photo")} ${variantLetter(photoCard.index)}`;
+                            return (
+                              <button
+                                key={photoCard.id}
+                                type="button"
+                                role="menuitemradio"
+                                className="fc-retarget-item"
+                                data-retarget-option={photoCard.id}
+                                aria-checked={isCurrent}
+                                disabled={isLocked}
+                                onClick={() => retargetImage(id, photoCard.id)}
+                              >
+                                <img src={pData.image} alt="" className="fc-retarget-thumb" draggable={false} />
+                                <span className="fc-retarget-name">{pTitle}</span>
+                                {isCurrent && <Check size={14} className="fc-retarget-check" aria-hidden="true" />}
+                              </button>
+                            );
+                          })}
+                          <div className="fc-retarget-sep" aria-hidden="true" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="fc-retarget-jump"
+                            data-retarget-jump="true"
+                            onClick={() => {
+                              setRetargetCardId(null);
+                              focus(targetImage.photoCardId);
+                            }}
+                          >
+                            <span>{tx("canvasDag.ctrl.jumpToImage")}</span>
+                          </button>
+                        </div>
                       )}
-                      onClick={() => focus(targetImage.photoCardId)}
-                    >
-                      <img src={targetImage.image} alt="" className="fc-lineage-thumb" draggable={false} />
-                      <span>{targetImage.isBack ? t("road.views.back") : t("road.views.front")}</span>
-                    </button>
+                    </div>
                   )}
                   <OptionLabel data={data} main={main} />
                   <div className="fc-node-tools" data-option-action="">
+                    <button
+                      type="button"
+                      data-lock-node=""
+                      aria-pressed={isLocked}
+                      aria-label={tx(isLocked ? "canvasDag.ctrl.unlock" : "canvasDag.ctrl.lock")}
+                      title={tx(isLocked ? "canvasDag.ctrl.unlock" : "canvasDag.ctrl.lock")}
+                      onClick={() => toggleLock(id)}
+                    >
+                      {isLocked ? <Lock size={14} aria-hidden="true" /> : <Unlock size={14} aria-hidden="true" />}
+                    </button>
                     {multi && !comparing && (picked || onRoad) && (
                       <button
                         type="button"
@@ -883,7 +1286,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                         {t(output ? "road.option.restore" : "road.option.use")}
                       </button>
                     ))}
-                    {!onRoad && (
+                    {!onRoad && !isLocked && (
                       <button
                         type="button"
                         data-remove-option=""
@@ -900,11 +1303,14 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                 <OptionPort
                   source={original}
                   cards={spatial}
+                  road={road}
                   label={addLabel}
                   comparing={!!comparing}
                   predictions={predictions}
+                  stepTitleFor={nodeStepTitle}
                   add={position => add(original, position)}
                   onAddNode={(targetKind, position) => addAnyNode(original, targetKind, position)}
+                  onConnectNode={targetId => connectAndRecord(original.id, targetId)}
                   onDuplicate={sat ? undefined : position => add(original, position)}
                 />
                 {next && onRoad && !comparing && (
@@ -927,21 +1333,34 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                   preset={preset}
                   done={done}
                   navigate={navigate}
-                  edit={nextData => setRoad(old => editCard(old, id, nextData))}
-                  editById={(targetId, nextData) => setRoad(old => editCard(old, targetId, nextData))}
+                  edit={nextData => editUnlocked(id, nextData)}
+                  editById={(targetId, nextData) => editUnlocked(targetId, nextData)}
                   delivery={delivery}
                   launch={zone => launchVolume(zone, onRoad)}
                   review={review}
                   onBranchVolume={styleId => branchVolumeStyle(node, styleId)}
                   onOpenCraftNode={zone => openCraftNode(node, zone)}
                   onOpen2dNode={(parentDetailsId, entry) => open2dNode(node, parentDetailsId, entry)}
-                  onToggleTryOnInput={inputCardId => setRoad(old => toggleTryOnInput(old, id, inputCardId))}
+                  onToggleTryOnInput={inputCardId =>
+                    commitRoad(old => {
+                      const currentCard = old.cards.find(c => c.id === id);
+                      if (!currentCard || currentCard.locked) return old;
+                      return toggleTryOnInput(old, id, inputCardId);
+                    })
+                  }
                   onUpdateTryOnJob={job =>
-                    setRoad(old => {
+                    updateRoadSilent(old => {
                       const currentCard = old.cards.find(c => c.id === id);
                       if (!currentCard || currentCard.data.kind !== "tryon") return old;
-                      return editCard(old, id, { ...currentCard.data, job });
+                      return editCard(old, id, recordTryOnJob(currentCard.data, job));
                     })
+                  }
+                  onUpdateTryOnConfig={patch =>
+                    commitRoad(old => {
+                      const currentCard = old.cards.find(c => c.id === id);
+                      if (!currentCard || currentCard.locked || currentCard.data.kind !== "tryon") return old;
+                      return editCard(old, id, { ...currentCard.data, ...patch });
+                    }, `edit:${id}`)
                   }
                   onAddAnyNode={targetKind => addAnyNode(node, targetKind)}
                 />

@@ -161,9 +161,14 @@
   transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
 
-.fc-rail-btn:hover {
+.fc-rail-btn:hover:not(:disabled) {
   background: var(--surface-subtle);
   color: var(--ink);
+}
+
+.fc-rail-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
 }
 
 .fc-rail-btn.is-add {
@@ -273,7 +278,7 @@
   background: var(--surface);
   border: 1.5px solid var(--border);
   box-shadow: var(--shadow-node);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
 }
 
 .fc-node:hover {
@@ -891,13 +896,20 @@
   border: 1px solid var(--border);
   color: var(--ink);
 }
-.fc-node-tools [data-remove-option] { padding: 0; width: 28px; justify-content: center; }
+.fc-node-tools [data-remove-option],
+.fc-node-tools [data-lock-node] { padding: 0; width: 28px; justify-content: center; }
+.fc-node-tools [data-lock-node][aria-pressed="true"] {
+  background: var(--flora-bar-bg);
+  border-color: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+}
 .fc-node-tools > .fc-use { color: var(--flora-bar-ink); background: var(--flora-bar-bg); }
 .fc-main-mark { color: var(--accent); }
 .fc-node-tools button:hover { color: var(--selected-ink); background: var(--accent); border-color: var(--accent); }
 .fc-node[data-compact] .fc-node-tools { gap: 2px; }
 .fc-node[data-compact] [data-compare-options] span { display: none; }
-.fc-node[data-compact] .fc-node-tools > :not([data-remove-option]) { padding-inline: 5px; }
+.fc-node[data-compact] .fc-node-tools > :not([data-remove-option]):not([data-lock-node]) { padding-inline: 5px; }
+.fc-node[data-compact] .fc-locked-badge span { display: none; }
 .fc-node-label:active { cursor: grabbing; }
 .fc-ctx-btn, .fc-ctx-sep { flex: none; }
 .fc-ctx-btn { min-height: 30px; }
@@ -1404,6 +1416,340 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   font-size: var(--ds-text-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   100x Controllability: Per-Node Lock, Lineage Focus, Edge Disconnect,
+   Magnetic Drag-to-Connect, Retarget Switcher & D2 Threshold Picker (>= 13px)
+   -------------------------------------------------------------------------- */
+.fc-node.is-popover-open {
+  z-index: 32;
+}
+
+.fc-node[data-locked="true"] {
+  border-color: var(--border-strong);
+}
+
+.fc-node[data-locked="true"].is-selected {
+  border-color: var(--accent);
+}
+
+.fc-node[data-locked="true"] .fc-node-head,
+.fc-node[data-locked="true"] .fc-node-label,
+.fc-node[data-locked="true"] .fc-node-label:active {
+  cursor: default;
+}
+
+.fc-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+}
+
+.fc-node[data-lineage-dim="true"] {
+  opacity: 0.56;
+}
+
+.fc-node[data-lineage-dim="true"]:hover,
+.fc-node[data-lineage-dim="true"]:focus-within {
+  opacity: 1;
+}
+
+/* Interactive DAG Wire Hit & Midpoint Disconnect Pill */
+.fc-wire-hit {
+  pointer-events: none;
+}
+
+.fc-wire-hover-target {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.fc-wire-disconnect {
+  pointer-events: all;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  outline: none;
+}
+
+.fc-wire-hit:hover .fc-wire-disconnect,
+.fc-wire-hit.is-active .fc-wire-disconnect,
+.fc-wire-disconnect:hover,
+.fc-wire-disconnect:focus-visible {
+  opacity: 1;
+}
+
+.fc-wire-disconnect-bg {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  transition: fill 130ms ease, stroke 130ms ease;
+}
+
+.fc-wire-disconnect-x {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  transition: stroke 130ms ease;
+}
+
+.fc-wire-disconnect:hover .fc-wire-disconnect-bg,
+.fc-wire-disconnect:focus-visible .fc-wire-disconnect-bg {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.fc-wire-disconnect:hover .fc-wire-disconnect-x,
+.fc-wire-disconnect:focus-visible .fc-wire-disconnect-x {
+  stroke: var(--selected-ink);
+}
+
+/* Magnetic Drag-to-Connect Snap Ring & Pill */
+.fc-snap-tether {
+  z-index: 44;
+  pointer-events: none;
+}
+
+.fc-snap-target {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) scale(var(--counter, 1));
+  border: 2.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 46;
+}
+
+.fc-snap-pill {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 18px)) scale(var(--counter, 1));
+  transform-origin: 50% 100%;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--shadow-float);
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 47;
+}
+
+/* In-Node Target Image Retarget Switcher (Zero Portals / Zero Modals) */
+.fc-lineage-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.fc-lineage-pill {
+  cursor: pointer;
+  transition: border-color 130ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.fc-lineage-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.fc-retarget-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 48;
+  min-width: 212px;
+  max-width: 268px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--flora-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  white-space: normal;
+  font-size: var(--ds-text-caption);
+}
+
+.fc-retarget-title {
+  padding: 2px 6px 4px;
+  font-size: var(--ds-text-caption);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.fc-retarget-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.fc-retarget-item:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+}
+
+.fc-retarget-item[aria-checked="true"] {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.fc-retarget-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fc-retarget-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.fc-retarget-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc-retarget-check {
+  flex: none;
+  color: var(--accent);
+}
+
+.fc-retarget-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 2px;
+}
+
+.fc-retarget-jump {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fc-retarget-jump:hover {
+  background: var(--flora-bar-bg);
+  border-color: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+}
+
+/* Decision-UX D2 Recommendation Threshold Bar inside .fc-add-menu */
+.fc-threshold-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.fc-threshold-label {
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.fc-threshold-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fc-threshold-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fc-threshold-btn:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.fc-threshold-btn.is-active,
+.fc-threshold-btn[aria-pressed="true"] {
+  background: var(--hint-soft);
+  border-color: var(--hint-border);
+  color: var(--hint);
+}
+
+.fc-add-empty {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  font-size: var(--ds-text-caption);
+  line-height: 1.4;
+  text-align: center;
 }
 
 @media (max-width: 960px) {

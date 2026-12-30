@@ -93,11 +93,31 @@ const ERP_STRETCH_LABEL = Object.freeze({
   "1": "high stretch (ERP tier 1)",
 });
 
+const TRYON_CONTROL_CLAUSES = Object.freeze({
+  silhouette: "Preserve the exact garment silhouette and proportions.",
+  fabric_drape: "Preserve the exact fabric drape, weight, texture, and sheen.",
+  craft_details: "Preserve the exact neckline, sleeves, seams, closures, and construction finishes.",
+  color: "Preserve the exact base color and finish without color shift.",
+  fit_ease: "Preserve the approved fit, size proportions, and ease at each measured point.",
+});
+
 const TERMINAL_STAGES = new Set(["ready", "failed", "cancelled"]);
 
 const jobsMap = new Map();
 const runtimeMap = new Map();
 const persistChains = new Map();
+
+export function buildTryOnControlDirectives({ controlLocks, controlNote, avoidNote } = {}) {
+  const locks = Array.isArray(controlLocks)
+    ? [...new Set(controlLocks.filter((lock) => typeof lock === "string" && Object.hasOwn(TRYON_CONTROL_CLAUSES, lock)))]
+    : Object.keys(TRYON_CONTROL_CLAUSES);
+  const note = typeof controlNote === "string" ? controlNote.trim().slice(0, 320).trimEnd() : "";
+  const avoid = typeof avoidNote === "string" ? avoidNote.trim().slice(0, 240).trimEnd() : "";
+  const clauses = locks.map((lock) => TRYON_CONTROL_CLAUSES[lock]);
+  if (note) clauses.push(`Director note: ${note}${note.endsWith(".") ? "" : "."}`);
+  if (avoid) clauses.push(`Strictly avoid: ${avoid}${avoid.endsWith(".") ? "" : "."}`);
+  return { controlLocks: locks, controlNote: note, avoidNote: avoid, directiveText: clauses.join(" ") };
+}
 
 function getQuery(req) {
   if (req?.query && typeof req.query === "object") return req.query;
@@ -131,10 +151,13 @@ function artifactUrlFor(jobId, filename) {
 }
 
 function cloneJob(job) {
+  const { appliedControls, controlManifest } = job;
   return {
     ...job,
     inputCardIds: Array.isArray(job.inputCardIds) ? [...job.inputCardIds] : [],
     ...(job.metrics ? { metrics: { ...job.metrics } } : {}),
+    ...(appliedControls ? { appliedControls: { ...appliedControls, controlLocks: [...appliedControls.controlLocks] } } : {}),
+    ...(controlManifest ? { controlManifest: { ...controlManifest } } : {}),
   };
 }
 
@@ -244,7 +267,7 @@ function resolveGrainDeg(rawGrainDeg) {
   return Number(rawGrainDeg) === 45 ? 45 : 0;
 }
 
-function computeFallbackInputHash({ garment, sloperId, fabricPresetId, grainDeg, erpStretchTier, inputCardIds }) {
+function computeFallbackInputHash({ garment, sloperId, fabricPresetId, grainDeg, erpStretchTier, inputCardIds, appliedControls }) {
   return createHash("sha256")
     .update(
       JSON.stringify({
@@ -255,6 +278,7 @@ function computeFallbackInputHash({ garment, sloperId, fabricPresetId, grainDeg,
         grainDeg,
         erpStretchTier,
         inputCardIds,
+        appliedControls,
         fabric: garment?.fabric ?? null,
         lining: garment?.lining ?? null,
         silhouette: garment?.silhouette ?? null,
@@ -277,9 +301,9 @@ function buildUpstreamSummary({
   fabricPresetId,
   erpStretchTier,
   grainDeg,
-  upstreamNotes,
   hasFront,
   hasBack,
+  directiveText,
 }) {
   const spec = isPlainObject(garment?.garmentSpec) ? garment.garmentSpec : null;
   const lines = [];
@@ -355,7 +379,7 @@ function buildUpstreamSummary({
     }
   }
   if (volumeParts.length > 0) {
-    lines.push(`Locked silhouette & volume: ${volumeParts.join(", ")}.`);
+    lines.push(`Selected silhouette & volume: ${volumeParts.join(", ")}.`);
   }
 
   const craftParts = [
@@ -408,9 +432,7 @@ function buildUpstreamSummary({
 
   lines.push(`Reference views attached: front=${hasFront ? "yes" : "no"}, back=${hasBack ? "yes" : "no"}.`);
 
-  if (typeof upstreamNotes === "string" && upstreamNotes.trim()) {
-    lines.push(`Designer upstream notes: ${upstreamNotes.trim()}.`);
-  }
+  if (directiveText) lines.push(directiveText);
 
   return lines.join(" ");
 }
@@ -418,12 +440,12 @@ function buildUpstreamSummary({
 function buildTryOnPrompt({ garment, upstreamSummary, metrics }) {
   const scopeGuard =
     garment?.scopeTarget === "top_only"
-      ? "Strictly preserve the exact separate upper-body top hem and waist boundary from the reference photo; never merge or lengthen the top into a dress."
+      ? "Keep the upper-body garment as a separate top with a visible hem and waist boundary."
       : garment?.scopeTarget === "dress_only"
-        ? "Preserve the one-piece dress silhouette cleanly from shoulder to hem without adding outerwear or distracting props."
+        ? "Show the one-piece dress clearly from shoulder to hem without adding outerwear or distracting props."
         : garment?.scopeTarget === "full_set"
           ? "Strictly preserve the coordinated two-piece set separation shown in the reference photo."
-          : "Faithfully preserve the exact garment silhouette, category, and proportion shown in the attached reference photograph.";
+          : "Keep the garment category shown in the attached reference photograph.";
 
   const drapeCue = metrics
     ? `Physical 3D drape reference: reflect natural gravity drop and hem sweep consistent with drape ratio ${metrics.drapeRatio.toFixed(2)}, ${metrics.foldCount} soft natural hem folds, and clean body clearance with zero awkward stiffness or distortion.`
@@ -431,7 +453,7 @@ function buildTryOnPrompt({ garment, upstreamSummary, metrics }) {
 
   return [
     "Photorealistic full-length couture studio Try-On photograph on a neutral standing fashion fit model in an alabaster studio backdrop with soft even diffused lighting.",
-    "Synthesize all locked upstream garment decisions seamlessly onto the reference garment while preserving the exact garment identity, color, and proportions from the attached front/back reference photo(s).",
+    "Use the attached reference images and upstream decisions to preserve the garment identity. Follow the preservation and avoid requirements when applying the director note.",
     scopeGuard,
     upstreamSummary,
     drapeCue,
@@ -610,29 +632,14 @@ async function runTryOnJob(jobId, payload) {
     // Stage 1: assembling_inputs (15%)
     if (!(await updateJob({ stage: "assembling_inputs", progressPct: 15 }))) return;
 
-    const { garment, body, sloperId, fabricPresetId, erpStretchTier, grainDeg, locale, upstreamNotes } = payload;
+    const { garment, locale, referenceDataUrls, directiveText } = payload;
+    const { sloperId, fabricPresetId, erpStretchTier, grainDeg } = job.controlManifest;
     const isEn = locale === "en";
-
-    const { front: frontDataUrl, back: backDataUrl } = await resolveReferenceViews(body, garment);
-    const legacyRefDataUrl = await resolveSampleImageDataUrl(body.referenceImageDataUrl);
-    if (isCancelled()) return;
-
-    const referenceDataUrls = [];
-    for (const url of [frontDataUrl || legacyRefDataUrl, backDataUrl]) {
-      if (url && !referenceDataUrls.includes(url)) {
-        referenceDataUrls.push(url);
-      }
-    }
 
     const upstreamSummary = buildUpstreamSummary({
       garment,
-      sloperId,
-      fabricPresetId,
-      erpStretchTier,
-      grainDeg,
-      upstreamNotes,
-      hasFront: Boolean(frontDataUrl || legacyRefDataUrl),
-      hasBack: Boolean(backDataUrl),
+      ...job.controlManifest,
+      directiveText,
     });
 
     if (isCancelled()) return;
@@ -947,6 +954,28 @@ export default async function handler(req, res) {
   const inputCardIds = Array.isArray(body.inputCardIds)
     ? body.inputCardIds.filter((id) => typeof id === "string" && id.trim().length > 0).slice(0, 64)
     : [];
+  const { controlLocks, controlNote, avoidNote, directiveText } = buildTryOnControlDirectives({
+    controlLocks: body.controlLocks,
+    controlNote: typeof body.controlNote === "string" ? body.controlNote : body.upstreamNotes,
+    avoidNote: body.avoidNote,
+  });
+  const appliedControls = { controlLocks, controlNote, avoidNote };
+  const [{ front: frontDataUrl, back: backDataUrl }, legacyRefDataUrl] = await Promise.all([
+    resolveReferenceViews(body, garment),
+    resolveSampleImageDataUrl(body.referenceImageDataUrl),
+  ]);
+  const frontReference = frontDataUrl || legacyRefDataUrl;
+  const referenceDataUrls = [...new Set([frontReference, backDataUrl].filter(Boolean))];
+  const controlManifest = {
+    sloperId,
+    fabricPresetId,
+    erpStretchTier,
+    grainDeg,
+    inputCardCount: inputCardIds.length,
+    lockedConstraintsCount: controlLocks.length,
+    hasFront: Boolean(frontReference),
+    hasBack: Boolean(backDataUrl),
+  };
   const inputHash =
     typeof body.inputHash === "string" && body.inputHash.trim()
       ? body.inputHash.trim().slice(0, 128)
@@ -957,8 +986,8 @@ export default async function handler(req, res) {
           grainDeg,
           erpStretchTier,
           inputCardIds,
+          appliedControls,
         });
-  const upstreamNotes = typeof body.upstreamNotes === "string" ? body.upstreamNotes.trim().slice(0, 2000) : "";
 
   const now = Date.now();
   const jobId = generateJobId();
@@ -971,6 +1000,8 @@ export default async function handler(req, res) {
     inputCardIds,
     sloperId,
     fabricPresetId,
+    appliedControls,
+    controlManifest,
     startedAt: now,
     updatedAt: now,
   };
@@ -985,13 +1016,9 @@ export default async function handler(req, res) {
   setImmediate(() => {
     void runTryOnJob(jobId, {
       garment,
-      body,
-      sloperId,
-      fabricPresetId,
-      erpStretchTier,
-      grainDeg,
       locale,
-      upstreamNotes,
+      referenceDataUrls,
+      directiveText,
     });
   });
 

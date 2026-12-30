@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import { ERP_STRETCH_TIERS, getDefaultClothForTier } from "../../../shared/fabric-stretch-tiers.mjs";
 import { findCompanyFabric, toFabricSelection } from "../../lib/fabricCatalog";
 import { useI18n, type MessageKey } from "../../lib/i18n";
@@ -10,6 +9,7 @@ import { DesignerFabricCompare } from "../elements/DesignerFabricCompare";
 import { MultiFabricDrapeStage } from "../elements/MultiFabricDrapeStage";
 import { SloperFabric3DNode, type SloperFabricApplyPayload } from "../elements/SloperFabric3DNode";
 import { applyReference, fabricTier, type Cloth, type Details, type Fabric } from "./roadState";
+import "../../styles/parametric-dial.css";
 
 type Editor<T> = { selected: boolean; data: T; garment: GarmentPackage; edit: (value: T) => void };
 
@@ -87,17 +87,6 @@ export function FabricCard({ data, edit, selected, garment }: Editor<Fabric>) {
         <option value="unlined_sheer">{t("road.fabric.unlined")}</option>
       </select>
     </div>}
-    {selected && data.mode === "single" && createPortal(
-      <div className="fc-inspector fc-swatches">
-        <div className="fc-swatch-grid">
-          {swatches.map(sw =>
-            <button className="fc-swatch-btn" key={sw.skuId} data-swatch={sw.skuId}
-              aria-pressed={data.swatch?.skuId === sw.skuId} onClick={() => apply(sw)}>
-              <span className="fc-swatch-dot" style={{ backgroundColor: sw.color }}/>
-              <span>{sw.name[locale]}</span>
-            </button>)}
-        </div>
-      </div>, document.body)}
     {data.mode === "single" ? <div className="fc-media">
       <img src={fabricUrl(data)} alt={t("road.step.fabric")} className="fc-img-contain" draggable={false} />
     </div> : <div className="fc-media fc-media-panel">
@@ -118,6 +107,23 @@ export function FabricCard({ data, edit, selected, garment }: Editor<Fabric>) {
             setup={data.runwaySetup} onSetupChange={runwaySetup => edit({ ...data, runwaySetup })}
             onApplyStretchTier={stretch}/>}
     </div>}
+    {selected && data.mode === "single" && (
+      <div
+        className="fc-dock-panel fc-dock-swatches"
+        data-fabric-swatch-dock="true"
+        onPointerDown={e => e.stopPropagation()}
+        onWheel={e => e.stopPropagation()}
+      >
+        <div className="fc-swatch-grid fc-dock-swatch-grid">
+          {swatches.map(sw =>
+            <button type="button" className="fc-swatch-btn" key={sw.skuId} data-swatch={sw.skuId}
+              aria-pressed={data.swatch?.skuId === sw.skuId} onClick={() => apply(sw)}>
+              <span className="fc-swatch-dot" style={{ backgroundColor: sw.color }}/>
+              <span>{sw.name[locale]}</span>
+            </button>)}
+        </div>
+      </div>
+    )}
   </>;
 }
 

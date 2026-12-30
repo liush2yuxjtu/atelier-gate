@@ -14,7 +14,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import type { PredictedNodeChoice } from "../../lib/canvasDecisions";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
-import { STEPS, isSatellite, type Position, type Step } from "./roadState";
+import {
+  STEPS,
+  canConnectNodes,
+  isSatellite,
+  variantLetter,
+  type NodeKind,
+  type Position,
+  type Road,
+  type Step,
+} from "./roadState";
 import type { Placed } from "./useRoadCanvas";
 import "../../styles/parametric-dial.css";
 
@@ -28,7 +37,9 @@ const STEP_ICONS = {
   send: Send,
 } as const;
 
-type Drop = Position & { blocked: boolean };
+const THRESHOLD_PRESETS = [65, 75, 85] as const;
+
+type Drop = Position & { blocked: boolean; snapTarget?: Placed };
 
 type PortProps = {
   source: Placed;
@@ -36,9 +47,12 @@ type PortProps = {
   label: string;
   comparing: boolean;
   add: (at?: Position) => void;
+  road?: Road;
   predictions?: PredictedNodeChoice[];
   onAddNode?: (kind: Step, at?: Position) => void;
+  onConnectNode?: (targetId: string) => void;
   onDuplicate?: (at?: Position) => void;
+  stepTitleFor?: (kind: NodeKind) => string;
 };
 
 function buildFallbackPredictions(source: Placed): PredictedNodeChoice[] {
@@ -65,9 +79,12 @@ export function OptionPort({
   label,
   comparing,
   add,
+  road,
   predictions,
   onAddNode,
+  onConnectNode,
   onDuplicate,
+  stepTitleFor,
 }: PortProps) {
   const { t, locale } = useI18n();
   const start = useRef<{ pointer: number; x: number; y: number } | null>(null);
@@ -77,6 +94,7 @@ export function OptionPort({
   const [drop, preview] = useState<Drop | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropAnchor, setDropAnchor] = useState<Position | null>(null);
+  const [threshold, setThreshold] = useState<number>(65);
   const { w, h } = source;
 
   const tx = useCallback(
@@ -98,6 +116,26 @@ export function OptionPort({
   const topPredictions = useMemo<PredictedNodeChoice[]>(
     () => (predictions && predictions.length > 0 ? predictions.slice(0, 3) : buildFallbackPredictions(source)),
     [predictions, source],
+  );
+
+  const visiblePredictions = useMemo(
+    () => topPredictions.filter((pred) => Math.round(pred.probability * 100) >= threshold),
+    [topPredictions, threshold],
+  );
+
+  const targetTitle = useCallback(
+    (card: Placed) => {
+      const baseTitle = stepTitleFor
+        ? stepTitleFor(card.data.kind)
+        : isSatellite(card.data)
+          ? card.data.kind === "craft_detail"
+            ? tx("canvasDag.satellite.craftDetailTitle")
+            : tx("canvasDag.satellite.pattern2dTitle")
+          : stepLabel(card.data.kind);
+      const sameKindCount = cards.filter((c) => c.data.kind === card.data.kind).length;
+      return sameKindCount > 1 ? `${baseTitle} ${variantLetter(card.index)}` : baseTitle;
+    },
+    [cards, stepLabel, stepTitleFor, tx],
   );
 
   const closeMenu = useCallback(() => {
@@ -156,9 +194,38 @@ export function OptionPort({
     const box = e.currentTarget.parentElement!.getBoundingClientRect();
     const x = source.x + ((e.clientX - box.left) * w) / box.width;
     const y = source.y + ((e.clientY - box.top) * h) / box.height;
+    const inViewport = Boolean(
+      document.elementFromPoint(e.clientX, e.clientY)?.closest(".fc-viewport"),
+    );
+    const onSelf =
+      x >= source.x && x <= source.x + source.w && y >= source.y && y <= source.y + source.h;
+    const hitCard =
+      inViewport && !onSelf
+        ? cards.find(
+            (c) =>
+              c.id !== source.id && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h,
+          ) ??
+          cards.find(
+            (c) =>
+              c.id !== source.id &&
+              x >= c.x - 28 &&
+              x <= c.x + 36 &&
+              y >= c.y + c.h / 2 - 48 &&
+              y <= c.y + c.h / 2 + 48,
+          )
+        : undefined;
+
+    if (hitCard && road && onConnectNode && canConnectNodes(road, source.id, hitCard.id)) {
+      return {
+        x: hitCard.x,
+        y: hitCard.y + hitCard.h / 2,
+        blocked: false,
+        snapTarget: hitCard,
+      };
+    }
+
     const blocked =
-      cards.some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) ||
-      !document.elementFromPoint(e.clientX, e.clientY)?.closest(".fc-viewport");
+      cards.some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) || !inViewport;
     return { x: Math.round(x - w / 2), y: Math.round(y - h / 2), blocked };
   }
 
@@ -223,13 +290,17 @@ export function OptionPort({
           if (start.current?.pointer !== e.pointerId) return;
           cancelDrag();
           if (!moved.current) return;
-          const { x, y, blocked } = point(e);
-          if (!blocked) {
+          const nextDrop = point(e);
+          if (nextDrop.snapTarget && onConnectNode) {
+            onConnectNode(nextDrop.snapTarget.id);
+            return;
+          }
+          if (!nextDrop.blocked) {
             if (onAddNode) {
-              setDropAnchor({ x, y });
+              setDropAnchor({ x: nextDrop.x, y: nextDrop.y });
               setMenuOpen(true);
             } else {
-              add({ x, y });
+              add({ x: nextDrop.x, y: nextDrop.y });
             }
           }
         }}
@@ -249,7 +320,42 @@ export function OptionPort({
         <Plus size={17} />
       </button>
 
-      {drop && (
+      {drop && drop.snapTarget && (() => {
+        const snapX = drop.snapTarget.x - source.x;
+        const snapY = drop.snapTarget.y + drop.snapTarget.h / 2 - source.y;
+        const delta = Math.max(54, Math.abs(snapX - w) * 0.48);
+        const snapPath = `M ${w} ${h / 2} C ${w + delta} ${h / 2}, ${snapX - delta} ${snapY}, ${snapX} ${snapY}`;
+        return (
+          <>
+            <svg aria-hidden="true" width="1" height="1" className="fc-wires fc-snap-tether">
+              <path
+                d={snapPath}
+                fill="none"
+                stroke="var(--flora-wire-active, var(--accent))"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <div
+              aria-hidden="true"
+              className="fc-snap-target"
+              data-snap-target={drop.snapTarget.id}
+              style={{ left: snapX, top: snapY }}
+            />
+            <div
+              aria-hidden="true"
+              className="fc-snap-pill"
+              data-snap-pill="true"
+              style={{ left: snapX, top: snapY }}
+            >
+              {tx("canvasDag.ctrl.connectTo", { target: targetTitle(drop.snapTarget) })}
+            </div>
+          </>
+        );
+      })()}
+
+      {drop && !drop.snapTarget && (
         <div
           aria-hidden="true"
           className="fc-drop"
@@ -308,37 +414,66 @@ export function OptionPort({
             </button>
           </div>
 
-          <div className="fc-add-pred-list" data-add-predictions="true">
-            {topPredictions.map((pred) => {
-              const Icon = STEP_ICONS[pred.kind];
-              const pct = Math.max(0, Math.min(100, Math.round(pred.probability * 100)));
-              return (
+          <div
+            className="fc-threshold-bar"
+            data-threshold-picker="true"
+            role="group"
+            aria-label={tx("canvasDag.ctrl.threshold")}
+          >
+            <span className="fc-threshold-label">{tx("canvasDag.ctrl.threshold")}</span>
+            <div className="fc-threshold-pills">
+              {THRESHOLD_PRESETS.map((pct) => (
                 <button
-                  key={pred.kind}
+                  key={pct}
                   type="button"
-                  role="menuitem"
-                  className="fc-add-pred-btn"
-                  data-add-predicted={pred.kind}
-                  onClick={() => handleSelectStep(pred.kind)}
+                  className={`fc-threshold-btn${threshold === pct ? " is-active" : ""}`}
+                  data-threshold-btn={String(pct)}
+                  aria-pressed={threshold === pct}
+                  onClick={() => setThreshold(pct)}
                 >
-                  <span
-                    className="fc-add-pred-fill"
-                    aria-hidden="true"
-                    style={{ width: `${pct}%` }}
-                  />
-                  <span className="fc-add-pred-body">
-                    <span className="fc-add-pred-left">
-                      <Icon size={15} className="fc-add-step-icon" aria-hidden="true" />
-                      <span className="fc-add-pred-text">
-                        <span className="fc-add-step-name">{stepLabel(pred.kind)}</span>
-                        <span className="fc-add-step-cue">{tx(pred.reasonKey)}</span>
-                      </span>
-                    </span>
-                    <span className="fc-add-pred-pct">{pred.percentText}</span>
-                  </span>
+                  {pct}%
                 </button>
-              );
-            })}
+              ))}
+            </div>
+          </div>
+
+          <div className="fc-add-pred-list" data-add-predictions="true">
+            {visiblePredictions.length === 0 ? (
+              <p className="fc-add-empty" data-add-below-threshold="true">
+                {tx("canvasDag.ctrl.belowThreshold", { pct: threshold })}
+              </p>
+            ) : (
+              visiblePredictions.map((pred) => {
+                const Icon = STEP_ICONS[pred.kind];
+                const pct = Math.max(0, Math.min(100, Math.round(pred.probability * 100)));
+                return (
+                  <button
+                    key={pred.kind}
+                    type="button"
+                    role="menuitem"
+                    className="fc-add-pred-btn"
+                    data-add-predicted={pred.kind}
+                    onClick={() => handleSelectStep(pred.kind)}
+                  >
+                    <span
+                      className="fc-add-pred-fill"
+                      aria-hidden="true"
+                      style={{ width: `${pct}%` }}
+                    />
+                    <span className="fc-add-pred-body">
+                      <span className="fc-add-pred-left">
+                        <Icon size={15} className="fc-add-step-icon" aria-hidden="true" />
+                        <span className="fc-add-pred-text">
+                          <span className="fc-add-step-name">{stepLabel(pred.kind)}</span>
+                          <span className="fc-add-step-cue">{tx(pred.reasonKey)}</span>
+                        </span>
+                      </span>
+                      <span className="fc-add-pred-pct">{pred.percentText}</span>
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </div>
 
           <div className="fc-add-divider" aria-hidden="true" />

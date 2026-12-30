@@ -1,10 +1,21 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { createPortal } from "react-dom";
-import { Loader2, Sparkles, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Check, Loader2, Lock, Sparkles, Upload } from "lucide-react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
+import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
 import { getTelemetryHeaders } from "../../lib/telemetry";
 import type { ApprovalArtifact, GarmentPackage } from "../../lib/types";
-import { currentViews, type Choices, type Focus, type Photo, type Step, type Views, type ViewSet } from "./roadState";
+import {
+  VIEW_CONTROL_LOCKS,
+  currentViews,
+  type Choices,
+  type Focus,
+  type Photo,
+  type Step,
+  type ViewControlLock,
+  type Views,
+  type ViewSet,
+} from "./roadState";
+import "../../styles/parametric-dial.css";
 
 type Props = { selected: boolean; navigate: (kind: Step) => void };
 
@@ -88,15 +99,53 @@ const presets = [
   ["untucked_hem_angle", "road.views.presetHem"],
 ] as const;
 
+const AVOID_CHIP_SPECS = [
+  { id: "no_props", key: "canvasDag.views.avoidChipNoProps" },
+  { id: "keep_color", key: "canvasDag.views.avoidChipKeepColor" },
+  { id: "keep_hem", key: "canvasDag.views.avoidChipKeepHem" },
+] as const;
+
+function splitAvoidPhrases(raw: string): string[] {
+  return raw
+    .split(/[,;\u3001\uff0c\uff1b]/)
+    .map(part => part.trim())
+    .filter(Boolean);
+}
+
+function hasAvoidPhrase(raw: string, phrase: string): boolean {
+  const needle = phrase.trim().toLowerCase();
+  return splitAvoidPhrases(raw).some(part => part.toLowerCase() === needle);
+}
+
+function toggleAvoidPhraseText(raw: string, phrase: string): string {
+  const needle = phrase.trim().toLowerCase();
+  const parts = splitAvoidPhrases(raw);
+  const exists = parts.some(part => part.toLowerCase() === needle);
+  const next = exists
+    ? parts.filter(part => part.toLowerCase() !== needle)
+    : [...parts, phrase.trim()];
+  return next.join(", ");
+}
+
 export function ViewsCard({ selected, inputs, garment, sampleBack, edit }: {
   selected: boolean; inputs: Choices; garment: GarmentPackage; sampleBack?: string;
   edit: (value: Views) => void;
 }) {
   const { t, locale } = useI18n();
+  const tx = useCallback(
+    (key: CanvasDagKey, params?: Record<string, string | number>) =>
+      translateCanvasDag(t, locale, key, params),
+    [t, locale],
+  );
   const { views, photo } = inputs;
   const { focus } = views;
   const current = currentViews(inputs);
   const note = current.note ?? (sampleBack ? views.note : "");
+  const activeLocks: readonly ViewControlLock[] = views.controlLocks ?? VIEW_CONTROL_LOCKS;
+  const avoidNote = views.avoidNote ?? "";
+  const candidateCount: 2 | 4 = views.candidateCount === 4 ? 4 : 2;
+  const canToggleRefAnchor = Boolean(current.back && focus !== "back");
+  const refAnchor: "front" | "front_back" = views.refAnchor ?? "front_back";
   const options = current.options[focus] ?? [];
   const active = focus === "back" ? current.back : current.plates.find(p => p.presetId === focus)?.imageUrl;
   const suggested = focus === "back" && sampleBack && !active && !options.length;
@@ -112,6 +161,15 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit }: {
     edit({ ...prev.views, byPhoto: {
       ...prev.views.byPhoto, [photo.source]: { ...prev.current, ...patch },
     } });
+  }
+  function toggleLock(lock: ViewControlLock) {
+    const prevViews = latest.current.views;
+    const prevLocks = prevViews.controlLocks ?? VIEW_CONTROL_LOCKS;
+    const isLocked = prevLocks.includes(lock);
+    const nextLocks = VIEW_CONTROL_LOCKS.filter(item =>
+      item === lock ? !isLocked : prevLocks.includes(item),
+    );
+    edit({ ...prevViews, controlLocks: nextLocks });
   }
   function useBack(back: string) {
     request.current?.abort();
@@ -147,12 +205,25 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit }: {
     setGenerating(true);
     setError(null);
     try {
+      const curViews = latest.current.views;
+      const curSet = latest.current.current;
+      const reqLocks = curViews.controlLocks ?? [...VIEW_CONTROL_LOCKS];
+      const reqAvoid = (curViews.avoidNote ?? "").trim();
+      const reqCount = curViews.candidateCount ?? 2;
+      const reqAnchor = focus !== "back" && curSet.back ? (curViews.refAnchor ?? "front_back") : "front";
       const response = await fetch("/api/generate-approval-image", {
         method: "POST", headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
         signal: controller.signal,
-        body: JSON.stringify({ garment: { ...garment, specBlindSpots: undefined, approvalGallery: undefined },
+        body: JSON.stringify({
+          garment: { ...garment, specBlindSpots: undefined, approvalGallery: undefined },
           presetId: focus === "back" ? "missing_back" : focus,
-          revisionNote: note.trim(), candidateCount: 2, locale }),
+          revisionNote: note.trim(),
+          candidateCount: reqCount,
+          controlLocks: reqLocks,
+          avoidNote: reqAvoid,
+          refAnchor: reqAnchor,
+          locale,
+        }),
       });
       if (!response.ok) throw new Error("Generation unavailable");
       const json = await response.json();
@@ -171,36 +242,35 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit }: {
     }
   }
   const generateText = focus === "back" ? "road.views.generateBack" : "road.views.generateDetail";
+  const gridCols = options.length > 2 ? 2 : Math.max(1, options.length);
   return <>
     <input ref={upload} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={uploadBack} />
-    {selected && <>
+    {selected && (
       <div className="fc-context-bar">
         <select className="fc-ctx-btn" value={focus} aria-label={t("road.step.views")}
           onChange={e => { edit({ ...views, focus: e.target.value as Focus }); setError(null); }}>
           {presets.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
         </select>
         {focus === "back" && <>
-          <button className="fc-ctx-btn" onClick={() => upload.current?.click()}>{t("road.views.uploadBack")}</button>
-          {sampleBack && !suggested && <button className="fc-ctx-btn" onClick={() => useBack(sampleBack)}>{t("road.views.useSample")}</button>}
+          <button type="button" className="fc-ctx-btn" onClick={() => upload.current?.click()}>{t("road.views.uploadBack")}</button>
+          {sampleBack && !suggested && <button type="button" className="fc-ctx-btn" onClick={() => useBack(sampleBack)}>{t("road.views.useSample")}</button>}
         </>}
-        <button className="fc-ctx-btn is-cta" disabled={generating} onClick={generate}>
+        <button type="button" className="fc-ctx-btn is-cta" disabled={generating} onClick={generate}>
           <Sparkles size={15}/>{t(generating ? "road.views.generating" : generateText)}
         </button>
       </div>
-      {createPortal(<div className="fc-inspector fc-note">
-        <input type="text" className="fc-input" value={note} aria-label={t("road.views.notePlaceholder")}
-          placeholder={t("road.views.notePlaceholder")} onChange={e => update({ note: e.target.value })} />
-      </div>, document.body)}
-    </>}
+    )}
     <div className="fc-media">
       {generating ? <div className="fc-empty-media" role="status">
         <Loader2 className="animate-spin" size={26}/>{t("road.views.generating")}
       </div> : options.length ? (
-        <div className="fc-ab-grid" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+        <div className="fc-ab-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, 1fr)` }}>
           {options.map((art, i) => <button type="button" key={art.id} aria-pressed={current.picks[focus] === art.id}
             className={`fc-ab-card${current.picks[focus] === art.id ? " is-picked" : ""}`} onClick={() => choose(art)}>
             <img src={art.imageUrl} className="fc-img" alt={t("road.views.detail")} draggable={false}/>
-            <span className="fc-ab-badge">{t(i ? "road.views.optionB" : "road.views.optionA")}</span>
+            <span className="fc-ab-badge">
+              {i === 0 ? t("road.views.optionA") : i === 1 ? t("road.views.optionB") : String.fromCharCode(65 + i)}
+            </span>
           </button>)}
           {!current.picks[focus] && <span className="fc-await-pick">{t("road.option.viewPick")}</span>}
         </div>
@@ -217,5 +287,117 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit }: {
         </div>}
       {error && <div className="fc-error fc-media-error" role="alert">{t(error)}</div>}
     </div>
+    {selected && (
+      <div
+        className="fc-dock-panel fc-dock-views"
+        data-views-control-dock="true"
+        onPointerDown={e => e.stopPropagation()}
+        onWheel={e => e.stopPropagation()}
+      >
+        <div className="fc-dock-lock-row" role="group" aria-label={tx("canvasDag.views.locksLabel")}>
+          <span className="fc-dock-label">
+            <Lock size={13} aria-hidden="true" />
+            <span>{tx("canvasDag.views.locksLabel")}</span>
+          </span>
+          <div className="fc-dock-chips">
+            {VIEW_CONTROL_LOCKS.map(lock => {
+              const locked = activeLocks.includes(lock);
+              return (
+                <button
+                  key={lock}
+                  type="button"
+                  className={`fc-lock-chip${locked ? " is-active" : ""}`}
+                  data-view-lock={lock}
+                  aria-pressed={locked}
+                  onClick={() => toggleLock(lock)}
+                >
+                  {locked ? <Check size={12} aria-hidden="true" /> : null}
+                  <span>{tx(`canvasDag.views.lock.${lock}` as CanvasDagKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="fc-dock-meta-row">
+          <div className="fc-dock-seg" role="group" aria-label={tx("canvasDag.views.candidates", { count: candidateCount })}>
+            {([2, 4] as const).map(count => (
+              <button
+                key={count}
+                type="button"
+                className={`fc-dock-seg-btn${candidateCount === count ? " is-active" : ""}`}
+                data-view-candidates={String(count)}
+                aria-pressed={candidateCount === count}
+                onClick={() => edit({ ...views, candidateCount: count })}
+              >
+                {tx("canvasDag.views.candidates", { count })}
+              </button>
+            ))}
+          </div>
+
+          {canToggleRefAnchor ? (
+            <div className="fc-dock-seg" role="group" aria-label={tx("canvasDag.views.refBoth")}>
+              <button
+                type="button"
+                className={`fc-dock-seg-btn${refAnchor === "front" ? " is-active" : ""}`}
+                data-view-ref-anchor="front"
+                aria-pressed={refAnchor === "front"}
+                onClick={() => edit({ ...views, refAnchor: "front" })}
+              >
+                {tx("canvasDag.views.refFront")}
+              </button>
+              <button
+                type="button"
+                className={`fc-dock-seg-btn${refAnchor === "front_back" ? " is-active" : ""}`}
+                data-view-ref-anchor="front_back"
+                aria-pressed={refAnchor === "front_back"}
+                onClick={() => edit({ ...views, refAnchor: "front_back" })}
+              >
+                {tx("canvasDag.views.refBoth")}
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        <input
+          type="text"
+          className="fc-input fc-dock-input"
+          value={note}
+          aria-label={t("road.views.notePlaceholder")}
+          placeholder={t("road.views.notePlaceholder")}
+          onChange={e => update({ note: e.target.value })}
+        />
+
+        <div className="fc-dock-avoid-block">
+          <input
+            type="text"
+            className="fc-input fc-dock-input"
+            value={avoidNote}
+            data-view-avoid-input="true"
+            aria-label={tx("canvasDag.views.avoidPlaceholder")}
+            placeholder={tx("canvasDag.views.avoidPlaceholder")}
+            onChange={e => edit({ ...views, avoidNote: e.target.value })}
+          />
+          <div className="fc-dock-avoid-chips">
+            {AVOID_CHIP_SPECS.map(spec => {
+              const phrase = tx(spec.key);
+              const activeChip = hasAvoidPhrase(avoidNote, phrase);
+              return (
+                <button
+                  key={spec.id}
+                  type="button"
+                  className={`fc-avoid-chip${activeChip ? " is-active" : ""}`}
+                  data-view-avoid-chip={spec.id}
+                  aria-pressed={activeChip}
+                  onClick={() => edit({ ...views, avoidNote: toggleAvoidPhraseText(avoidNote, phrase) })}
+                >
+                  {phrase}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    )}
   </>;
 }

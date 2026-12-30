@@ -3,12 +3,16 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Columns2,
   Download,
   ExternalLink,
+  ListChecks,
   Loader2,
+  Lock,
   Play,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   Square,
   X,
 } from "lucide-react";
@@ -58,6 +62,7 @@ import type {
   HandoffPackReceipt,
 } from "../../lib/types";
 import {
+  TRYON_CONTROL_LOCKS,
   currentViews,
   fabricTier,
   isOutput,
@@ -69,6 +74,7 @@ import {
   type Choices,
   type Road,
   type Step,
+  type TryOnControlLock,
   type TryOnEngineTier,
   type TryOnJobResult,
   type TryOnJobStage,
@@ -129,6 +135,9 @@ function computeTryOnInputHash(params: {
   tier: FabricElasticityTier;
   grainDeg: SloperGrainDeg;
   engineTier: TryOnEngineTier;
+  controlLocks: readonly TryOnControlLock[];
+  controlNote: string;
+  avoidNote: string;
 }): string {
   const viewSet = currentViews(params.choices);
   const sig = JSON.stringify({
@@ -151,6 +160,9 @@ function computeTryOnInputHash(params: {
       params.choices.details.crafts.map((c) => c.id),
     ],
     engineTier: params.engineTier,
+    controlLocks: [...params.controlLocks].sort(),
+    controlNote: params.controlNote.trim(),
+    avoidNote: params.avoidNote.trim(),
   });
   return fnv1aHex(sig);
 }
@@ -503,8 +515,35 @@ type TryOnCardProps = ResultProps & {
   road?: Road;
   onToggleInput?: (inputCardId: string) => void;
   onUpdateJob?: (job: TryOnJobResult | null) => void;
+  onUpdateTryOnConfig?: (patch: {
+    controlLocks?: TryOnControlLock[];
+    controlNote?: string;
+    avoidNote?: string;
+  }) => void;
   onAddInputNode?: (kind: Step) => void;
 };
+
+type TryOnDrawerKind = "wire" | "controls" | "manifest" | null;
+type TryOnSplitBase = "reference" | "previous";
+
+function mergeReadyHistory(
+  lists: Array<readonly TryOnJobResult[] | undefined>,
+  single?: TryOnJobResult | null,
+): TryOnJobResult[] {
+  const seen = new Set<string>();
+  const combined: TryOnJobResult[] = [];
+  const pushIfReady = (item: TryOnJobResult | null | undefined) => {
+    if (!item || item.stage !== "ready" || seen.has(item.jobId)) return;
+    seen.add(item.jobId);
+    combined.push(item);
+  };
+  pushIfReady(single);
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) pushIfReady(item);
+  }
+  return combined.slice(0, 6);
+}
 
 export function TryOnCard({
   selected,
@@ -517,6 +556,7 @@ export function TryOnCard({
   road,
   onToggleInput,
   onUpdateJob,
+  onUpdateTryOnConfig,
   onAddInputNode,
 }: TryOnCardProps) {
   const { t, locale } = useI18n();
@@ -596,21 +636,106 @@ export function TryOnCard({
 
   const persistedJob: TryOnJobResult | null =
     node?.data.kind === "tryon" ? (node.data.job ?? null) : null;
+  const persistedHistory: readonly TryOnJobResult[] =
+    node?.data.kind === "tryon" && Array.isArray(node.data.jobHistory)
+      ? node.data.jobHistory
+      : [];
+  const persistedControlLocks: readonly TryOnControlLock[] | undefined =
+    node?.data.kind === "tryon" ? node.data.controlLocks : undefined;
+  const persistedControlNote: string | undefined =
+    node?.data.kind === "tryon" ? node.data.controlNote : undefined;
+  const persistedAvoidNote: string | undefined =
+    node?.data.kind === "tryon" ? node.data.avoidNote : undefined;
+
   const [localJob, setLocalJob] = useState<TryOnJobResult | null>(persistedJob);
+  const [localReadyHistory, setLocalReadyHistory] = useState<TryOnJobResult[]>(() =>
+    mergeReadyHistory([persistedHistory], persistedJob),
+  );
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+  const [localControlLocks, setLocalControlLocks] = useState<TryOnControlLock[]>(() =>
+    persistedControlLocks ? [...persistedControlLocks] : [...TRYON_CONTROL_LOCKS],
+  );
+  const [localControlNote, setLocalControlNote] = useState<string>(
+    () => persistedControlNote ?? "",
+  );
+  const [localAvoidNote, setLocalAvoidNote] = useState<string>(() => persistedAvoidNote ?? "");
 
   useEffect(() => {
     setLocalJob(persistedJob);
-  }, [persistedJob]);
+    if (persistedJob?.stage === "ready") {
+      setLocalReadyHistory((prev) => mergeReadyHistory([persistedHistory, prev], persistedJob));
+    }
+  }, [persistedJob, persistedHistory]);
+
+  useEffect(() => {
+    if (persistedControlLocks !== undefined) {
+      setLocalControlLocks([...persistedControlLocks]);
+    }
+  }, [persistedControlLocks]);
+
+  useEffect(() => {
+    if (persistedControlNote !== undefined) {
+      setLocalControlNote(persistedControlNote);
+    }
+  }, [persistedControlNote]);
+
+  useEffect(() => {
+    if (persistedAvoidNote !== undefined) {
+      setLocalAvoidNote(persistedAvoidNote);
+    }
+  }, [persistedAvoidNote]);
 
   const activeJob = persistedJob ?? localJob;
+  const activeControlLocks: readonly TryOnControlLock[] =
+    persistedControlLocks ?? localControlLocks;
+  const activeControlNote = persistedControlNote ?? localControlNote;
+  const activeAvoidNote = persistedAvoidNote ?? localAvoidNote;
+
+  const jobHistory = useMemo(
+    () => mergeReadyHistory([persistedHistory, localReadyHistory], activeJob),
+    [persistedHistory, localReadyHistory, activeJob],
+  );
 
   const [engineTier, setEngineTier] = useState<TryOnEngineTier>(
     () => activeJob?.engineTier ?? "fast_3d_plus_photo",
   );
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [openDrawer, setOpenDrawer] = useState<TryOnDrawerKind>(null);
+  const pickerOpen = openDrawer === "wire";
+  const controlsOpen = openDrawer === "controls";
+  const manifestOpen = openDrawer === "manifest";
   const [outputView, setOutputView] = useState<TryOnOutputView>("live3d");
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitPct, setSplitPct] = useState(50);
+  const [splitBase, setSplitBase] = useState<TryOnSplitBase>("reference");
+  const splitStageRef = useRef<HTMLDivElement>(null);
+  const splitDraggingRef = useRef<number | null>(null);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
   const [starting, setStarting] = useState(false);
+
+  const updateTryOnConfig = useCallback(
+    (patch: {
+      controlLocks?: TryOnControlLock[];
+      controlNote?: string;
+      avoidNote?: string;
+    }) => {
+      if (patch.controlLocks !== undefined) setLocalControlLocks(patch.controlLocks);
+      if (patch.controlNote !== undefined) setLocalControlNote(patch.controlNote);
+      if (patch.avoidNote !== undefined) setLocalAvoidNote(patch.avoidNote);
+      onUpdateTryOnConfig?.(patch);
+    },
+    [onUpdateTryOnConfig],
+  );
+
+  const toggleTryOnLock = useCallback(
+    (lock: TryOnControlLock) => {
+      const exists = activeControlLocks.includes(lock);
+      const next = TRYON_CONTROL_LOCKS.filter((item) =>
+        item === lock ? !exists : activeControlLocks.includes(item),
+      );
+      updateTryOnConfig({ controlLocks: next });
+    },
+    [activeControlLocks, updateTryOnConfig],
+  );
 
   const inputCardIds = useMemo(
     () =>
@@ -630,13 +755,31 @@ export function TryOnCard({
         tier: effectiveTier,
         grainDeg,
         engineTier,
+        controlLocks: activeControlLocks,
+        controlNote: activeControlNote,
+        avoidNote: activeAvoidNote,
       }),
-    [inputCardIds, effectiveChoices, sloperId, fabricPresetId, effectiveTier, grainDeg, engineTier],
+    [
+      inputCardIds,
+      effectiveChoices,
+      sloperId,
+      fabricPresetId,
+      effectiveTier,
+      grainDeg,
+      engineTier,
+      activeControlLocks,
+      activeControlNote,
+      activeAvoidNote,
+    ],
   );
 
   const commitJob = useCallback(
     (next: TryOnJobResult | null) => {
       setLocalJob(next);
+      if (next?.stage === "ready") {
+        setLocalReadyHistory((prev) => mergeReadyHistory([prev], next));
+        setSelectedVersionId(null);
+      }
       onUpdateJob?.(next);
     },
     [onUpdateJob],
@@ -644,7 +787,20 @@ export function TryOnCard({
 
   const isRunning = Boolean(activeJob && RUNNING_STAGES.has(activeJob.stage));
   const isReady = activeJob?.stage === "ready";
-  const isOutdated = Boolean(isReady && activeJob && activeJob.inputHash !== currentInputHash);
+  const latestReadyJob: TryOnJobResult | null =
+    activeJob?.stage === "ready" ? activeJob : (jobHistory[0] ?? null);
+  const displayedJob: TryOnJobResult | null = useMemo(() => {
+    if (selectedVersionId) {
+      const matched = jobHistory.find((item) => item.jobId === selectedVersionId);
+      if (matched) return matched;
+    }
+    return latestReadyJob;
+  }, [selectedVersionId, jobHistory, latestReadyJob]);
+
+  const isDisplayedReady = displayedJob?.stage === "ready";
+  const isOutdated = Boolean(
+    latestReadyJob && latestReadyJob.inputHash !== currentInputHash,
+  );
 
   // Auto-select richest real output view when a job transitions to ready
   const lastReadyIdRef = useRef<string | null>(null);
@@ -652,19 +808,20 @@ export function TryOnCard({
     if (!activeJob || activeJob.stage !== "ready") return;
     if (lastReadyIdRef.current === activeJob.jobId) return;
     lastReadyIdRef.current = activeJob.jobId;
+    setSelectedVersionId(null);
     if (activeJob.tryonPhotoUrl) setOutputView("photo");
     else if (activeJob.sloperPngUrl) setOutputView("triview");
     else setOutputView("live3d");
   }, [activeJob]);
 
-  // If selected view no longer has a real asset, fall back gracefully to live3d
+  // If selected view no longer has a real asset on the displayed run, fall back gracefully
   useEffect(() => {
-    if (outputView === "photo" && !activeJob?.tryonPhotoUrl) {
-      setOutputView(activeJob?.sloperPngUrl ? "triview" : "live3d");
-    } else if (outputView === "triview" && !activeJob?.sloperPngUrl) {
+    if (outputView === "photo" && !displayedJob?.tryonPhotoUrl) {
+      setOutputView(displayedJob?.sloperPngUrl ? "triview" : "live3d");
+    } else if (outputView === "triview" && !displayedJob?.sloperPngUrl) {
       setOutputView("live3d");
     }
-  }, [outputView, activeJob?.tryonPhotoUrl, activeJob?.sloperPngUrl]);
+  }, [outputView, displayedJob?.tryonPhotoUrl, displayedJob?.sloperPngUrl]);
 
   // Poll GET /api/tryon-jobs?id=<jobId> every 800ms while job is in-flight
   const activeJobId = activeJob?.jobId ?? null;
@@ -759,6 +916,9 @@ export function TryOnCard({
           fabricPresetId,
           fabricTier: effectiveTier,
           grainDeg,
+          controlLocks: [...activeControlLocks],
+          controlNote: activeControlNote.trim(),
+          avoidNote: activeAvoidNote.trim(),
           inputs: {
             photo: effectiveChoices.photo,
             views: currentViews(effectiveChoices),
@@ -797,6 +957,9 @@ export function TryOnCard({
       setStarting(false);
     }
   }, [
+    activeAvoidNote,
+    activeControlLocks,
+    activeControlNote,
     commitJob,
     currentInputHash,
     effectiveChoices,
@@ -838,9 +1001,14 @@ export function TryOnCard({
     `sf3d.fabric.${fabricPresetId}.name` as SloperFabric3dKey,
   );
 
-  const displayMetrics = isReady && activeJob?.metrics ? activeJob.metrics : liveRestDeformed.metrics;
+  const displayMetrics =
+    isDisplayedReady && displayedJob?.metrics
+      ? displayedJob.metrics
+      : liveRestDeformed.metrics;
   const elapsedMs = activeJob
-    ? (isRunning ? Math.max(0, nowTs - activeJob.startedAt) : (activeJob.elapsedMs ?? Math.max(0, activeJob.updatedAt - activeJob.startedAt)))
+    ? (isRunning
+        ? Math.max(0, nowTs - activeJob.startedAt)
+        : (activeJob.elapsedMs ?? Math.max(0, activeJob.updatedAt - activeJob.startedAt)))
     : 0;
   const elapsedSec = (elapsedMs / 1000).toFixed(1);
 
@@ -853,9 +1021,112 @@ export function TryOnCard({
   const showProgressStrip =
     isRunning || activeJob?.stage === "failed" || activeJob?.stage === "cancelled";
 
-  const hasPhotoOutput = Boolean(isReady && activeJob?.tryonPhotoUrl);
-  const hasTriViewOutput = Boolean(isReady && activeJob?.sloperPngUrl);
-  const showOutputCapsule = Boolean(isReady && (hasPhotoOutput || hasTriViewOutput));
+  const hasPhotoOutput = Boolean(isDisplayedReady && displayedJob?.tryonPhotoUrl);
+  const hasTriViewOutput = Boolean(isDisplayedReady && displayedJob?.sloperPngUrl);
+  const showOutputCapsule = Boolean(isDisplayedReady && (hasPhotoOutput || hasTriViewOutput));
+
+  const activeOutputUrl =
+    outputView === "photo" && hasPhotoOutput
+      ? displayedJob?.tryonPhotoUrl
+      : outputView === "triview" && hasTriViewOutput
+        ? displayedJob?.sloperPngUrl
+        : undefined;
+  const canSplitCompare = Boolean(
+    isDisplayedReady && activeOutputUrl && (outputView === "photo" || outputView === "triview"),
+  );
+  const isSplitActive = splitOpen && canSplitCompare && Boolean(activeOutputUrl);
+
+  const prevRunImageUrl = useMemo(() => {
+    if (!displayedJob || jobHistory.length < 2) return undefined;
+    const idx = jobHistory.findIndex((item) => item.jobId === displayedJob.jobId);
+    const orderedOthers =
+      idx >= 0
+        ? [...jobHistory.slice(idx + 1), ...jobHistory.slice(0, idx).reverse()]
+        : jobHistory.filter((item) => item.jobId !== displayedJob.jobId);
+    for (const candidate of orderedOthers) {
+      const img =
+        outputView === "triview"
+          ? (candidate.sloperPngUrl ?? candidate.tryonPhotoUrl)
+          : (candidate.tryonPhotoUrl ?? candidate.sloperPngUrl);
+      if (img) return img;
+    }
+    return undefined;
+  }, [displayedJob, jobHistory, outputView]);
+
+  const effectiveSplitBase: TryOnSplitBase =
+    splitBase === "previous" && prevRunImageUrl ? "previous" : "reference";
+  const compareBaseUrl =
+    effectiveSplitBase === "previous" && prevRunImageUrl
+      ? prevRunImageUrl
+      : garment.frontImage;
+
+  const updateSplitFromClientX = useCallback((clientX: number) => {
+    const rect = splitStageRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    setSplitPct(pct);
+  }, []);
+
+  const handleSelectVersion = useCallback((job: TryOnJobResult) => {
+    setSelectedVersionId(job.jobId);
+    setOutputView((prev) => {
+      if (prev === "photo" && job.tryonPhotoUrl) return "photo";
+      if (prev === "triview" && job.sloperPngUrl) return "triview";
+      if (job.tryonPhotoUrl) return "photo";
+      if (job.sloperPngUrl) return "triview";
+      return "live3d";
+    });
+  }, []);
+
+  const volumeManifestSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (effectiveChoices.volume.dials.length > 0) {
+      parts.push(
+        ...effectiveChoices.volume.dials
+          .slice(0, 2)
+          .map((d) => `${d.label} ${d.valueCm}cm`),
+      );
+    }
+    const ratioEntries = Object.entries(effectiveChoices.volume.ratios);
+    if (ratioEntries.length > 0) {
+      parts.push(
+        ...ratioEntries
+          .slice(0, 2)
+          .map(([zone, val]) => `${t(`road.volume.zone.${zone}` as MessageKey)} ×${val}`),
+      );
+    }
+    if (parts.length === 0) {
+      parts.push(t(`road.volume.zone.${effectiveChoices.volume.zone}` as MessageKey));
+    }
+    return parts.join(" · ");
+  }, [effectiveChoices.volume, t]);
+
+  const detailsManifestSummary = useMemo(() => {
+    const d = effectiveChoices.details;
+    const parts: string[] = [];
+    if (d.sized) {
+      parts.push(`${t(`road.details.fit.${d.fit}` as MessageKey)} ${d.size}`);
+    }
+    if (d.closure) {
+      parts.push(t(`closure.${d.closure}` as MessageKey));
+    }
+    if (d.crafts.length > 0) {
+      parts.push(`${t("road.details.modeCrafts")} ×${d.crafts.length}`);
+    }
+    if (parts.length === 0) {
+      parts.push(t(`road.details.finish.${d.quality}` as MessageKey));
+    }
+    return parts.join(" · ");
+  }, [effectiveChoices.details, t]);
+
+  const locksManifestSummary = useMemo(() => {
+    const countLabel = `${activeControlLocks.length}/${TRYON_CONTROL_LOCKS.length}`;
+    if (activeControlLocks.length === 0) return countLabel;
+    const labels = activeControlLocks
+      .map((lock) => tx(`canvasDag.tryon.lock.${lock}` as CanvasDagKey))
+      .join(" · ");
+    return `${countLabel} · ${labels}`;
+  }, [activeControlLocks, tx]);
 
   const formatCardPill = (card: Card) => {
     if (isSatellite(card.data)) return card.id;
@@ -872,16 +1143,16 @@ export function TryOnCard({
           {main && (
             <>
               <span className="fc-ctx-sep" />
-              <button className="fc-ctx-btn" onClick={() => navigate("fabric")}>
+              <button type="button" className="fc-ctx-btn" onClick={() => navigate("fabric")}>
                 {t("road.tryon.adjustFabric")}
               </button>
-              <button className="fc-ctx-btn" onClick={() => navigate("volume")}>
+              <button type="button" className="fc-ctx-btn" onClick={() => navigate("volume")}>
                 {t("road.tryon.adjustVolume")}
               </button>
-              <button className="fc-ctx-btn" onClick={() => navigate("details")}>
+              <button type="button" className="fc-ctx-btn" onClick={() => navigate("details")}>
                 {t("road.tryon.adjustDetails")}
               </button>
-              <button className="fc-ctx-btn is-cta" data-review-look="" onClick={review}>
+              <button type="button" className="fc-ctx-btn is-cta" data-review-look="" onClick={review}>
                 {t("road.tryon.approve")}
               </button>
             </>
@@ -894,12 +1165,16 @@ export function TryOnCard({
         data-fit-preview="true"
         data-tryon-stage={activeJob?.stage ?? "idle"}
         onPointerDown={(e) => {
-          if ((e.target as Element).closest(".fc-tryon-inputs, .fc-tryon-runner, .fc-tryon-capsule")) {
+          if (
+            (e.target as Element).closest(
+              ".fc-tryon-inputs, .fc-tryon-wire-drawer, .fc-tryon-controls-drawer, .fc-tryon-manifest-drawer, .fc-tryon-history, .fc-tryon-split, .fc-tryon-runner, .fc-tryon-capsule",
+            )
+          ) {
             e.stopPropagation();
           }
         }}
       >
-        {/* Upstream Multi-Input Bar */}
+        {/* Upstream Multi-Input Bar + Connect / Controls / Manifest Drawers */}
         <div className="fc-tryon-inputs" data-tryon-inputs="true">
           <div className="fc-tryon-input-pills">
             {inputCards.length > 0
@@ -925,19 +1200,43 @@ export function TryOnCard({
                 ))}
           </div>
 
-          {(road && onToggleInput) || onAddInputNode ? (
+          <div className="fc-tryon-toolbar-actions">
+            {(road && onToggleInput) || onAddInputNode ? (
+              <button
+                type="button"
+                className={`fc-tryon-wire-toggle${pickerOpen ? " is-open" : ""}`}
+                data-tryon-wire-toggle="true"
+                aria-expanded={pickerOpen}
+                onClick={() => setOpenDrawer((prev) => (prev === "wire" ? null : "wire"))}
+              >
+                <Plus size={13} aria-hidden="true" />
+                <span>{tx("canvasDag.tryon.wireToggle")}</span>
+                {pickerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            ) : null}
+
             <button
               type="button"
-              className={`fc-tryon-wire-toggle${pickerOpen ? " is-open" : ""}`}
-              data-tryon-wire-toggle="true"
-              aria-expanded={pickerOpen}
-              onClick={() => setPickerOpen((prev) => !prev)}
+              className={`fc-tryon-wire-toggle${controlsOpen ? " is-open" : ""}`}
+              data-tryon-controls-toggle="true"
+              aria-expanded={controlsOpen}
+              onClick={() => setOpenDrawer((prev) => (prev === "controls" ? null : "controls"))}
             >
-              <Plus size={13} aria-hidden="true" />
-              <span>{tx("canvasDag.tryon.wireToggle")}</span>
-              {pickerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              <span>{tx("canvasDag.tryon.controlsToggle")}</span>
             </button>
-          ) : null}
+
+            <button
+              type="button"
+              className={`fc-tryon-wire-toggle${manifestOpen ? " is-open" : ""}`}
+              data-tryon-manifest-toggle="true"
+              aria-expanded={manifestOpen}
+              onClick={() => setOpenDrawer((prev) => (prev === "manifest" ? null : "manifest"))}
+            >
+              <ListChecks size={13} aria-hidden="true" />
+              <span>{tx("canvasDag.tryon.manifestToggle")}</span>
+            </button>
+          </div>
         </div>
 
         {/* Inline Collapsible Upstream Multi-Input Picker (in-card, zero portals) */}
@@ -979,7 +1278,7 @@ export function TryOnCard({
                     className="fc-tryon-quick-add"
                     data-tryon-add-step={step}
                     onClick={() => {
-                      setPickerOpen(false);
+                      setOpenDrawer(null);
                       onAddInputNode(step);
                     }}
                   >
@@ -992,22 +1291,205 @@ export function TryOnCard({
           </div>
         )}
 
-        {/* Hero Visual Stage: Real Photo Try-On / Real 3D Tri-View / Immediate 0ms Interactive 3D Sloper */}
-        <div className="fc-tryon-stage">
-          <div className="fc-tryon-live-tag">
-            <span>{tx("canvasDag.tryon.liveBadge", { sloper: sloperLabel, fabric: fabricLabel })}</span>
+        {/* Inline Collapsible Control Locks & Director Note Drawer */}
+        {controlsOpen && (
+          <div
+            className="fc-tryon-controls-drawer"
+            data-tryon-controls-drawer="true"
+            role="group"
+            aria-label={tx("canvasDag.tryon.controlsToggle")}
+            onWheel={(e) => e.stopPropagation()}
+          >
+            <div className="fc-tryon-lock-grid">
+              {TRYON_CONTROL_LOCKS.map((lock) => {
+                const locked = activeControlLocks.includes(lock);
+                return (
+                  <button
+                    key={lock}
+                    type="button"
+                    className={`fc-lock-chip${locked ? " is-active" : ""}`}
+                    data-tryon-lock={lock}
+                    aria-pressed={locked}
+                    onClick={() => toggleTryOnLock(lock)}
+                  >
+                    {locked ? <Lock size={12} aria-hidden="true" /> : null}
+                    <span>{tx(`canvasDag.tryon.lock.${lock}` as CanvasDagKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              className="fc-input fc-dock-input"
+              data-tryon-note-input="true"
+              value={activeControlNote}
+              aria-label={tx("canvasDag.tryon.notePlaceholder")}
+              placeholder={tx("canvasDag.tryon.notePlaceholder")}
+              onChange={(e) => updateTryOnConfig({ controlNote: e.target.value })}
+            />
+            <input
+              type="text"
+              className="fc-input fc-dock-input"
+              data-tryon-avoid-input="true"
+              value={activeAvoidNote}
+              aria-label={tx("canvasDag.tryon.avoidPlaceholder")}
+              placeholder={tx("canvasDag.tryon.avoidPlaceholder")}
+              onChange={(e) => updateTryOnConfig({ avoidNote: e.target.value })}
+            />
           </div>
+        )}
 
-          {outputView === "photo" && hasPhotoOutput && activeJob?.tryonPhotoUrl ? (
+        {/* Inline Collapsible Live Control Manifest Drawer */}
+        {manifestOpen && (
+          <div
+            className="fc-tryon-manifest-drawer"
+            data-tryon-manifest-drawer="true"
+            onWheel={(e) => e.stopPropagation()}
+          >
+            <div className="fc-tryon-manifest-row">
+              <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestSloper")}</span>
+              <span className="fc-tryon-manifest-v">
+                {`${sloperLabel} · ${fabricLabel} · ${grainDeg}°`}
+              </span>
+              <button
+                type="button"
+                className="fc-tryon-manifest-edit"
+                onClick={() => navigate("fabric")}
+              >
+                {tx("canvasDag.tryon.jumpEdit")}
+              </button>
+            </div>
+            <div className="fc-tryon-manifest-row">
+              <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestVolume")}</span>
+              <span className="fc-tryon-manifest-v">{volumeManifestSummary}</span>
+              <button
+                type="button"
+                className="fc-tryon-manifest-edit"
+                onClick={() => navigate("volume")}
+              >
+                {tx("canvasDag.tryon.jumpEdit")}
+              </button>
+            </div>
+            <div className="fc-tryon-manifest-row">
+              <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestDetails")}</span>
+              <span className="fc-tryon-manifest-v">{detailsManifestSummary}</span>
+              <button
+                type="button"
+                className="fc-tryon-manifest-edit"
+                onClick={() => navigate("details")}
+              >
+                {tx("canvasDag.tryon.jumpEdit")}
+              </button>
+            </div>
+            <div className="fc-tryon-manifest-row">
+              <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestLocks")}</span>
+              <span className="fc-tryon-manifest-v">{locksManifestSummary}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Hero Visual Stage: Split Compare / Photo Try-On / 3D Tri-View / Immediate 0ms Interactive 3D Sloper */}
+        <div className="fc-tryon-stage">
+          {!isSplitActive ? (
+            <div className="fc-tryon-live-tag">
+              <span>{tx("canvasDag.tryon.liveBadge", { sloper: sloperLabel, fabric: fabricLabel })}</span>
+            </div>
+          ) : null}
+
+          {isSplitActive && activeOutputUrl ? (
+            <div
+              ref={splitStageRef}
+              className="fc-tryon-split"
+              data-tryon-split="true"
+              onPointerDown={(e) => {
+                if ((e.target as Element).closest("input")) return;
+                e.stopPropagation();
+                splitDraggingRef.current = e.pointerId;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                updateSplitFromClientX(e.clientX);
+              }}
+              onPointerMove={(e) => {
+                if (splitDraggingRef.current !== e.pointerId) return;
+                e.stopPropagation();
+                updateSplitFromClientX(e.clientX);
+              }}
+              onPointerUp={(e) => {
+                if (splitDraggingRef.current === e.pointerId) {
+                  splitDraggingRef.current = null;
+                }
+              }}
+              onPointerCancel={(e) => {
+                if (splitDraggingRef.current === e.pointerId) {
+                  splitDraggingRef.current = null;
+                }
+              }}
+              onLostPointerCapture={() => {
+                splitDraggingRef.current = null;
+              }}
+            >
+              <img
+                src={activeOutputUrl}
+                alt={tx("canvasDag.tryon.compareCurrent")}
+                className={`fc-tryon-output-img${outputView === "triview" ? " is-contain" : ""}`}
+                data-tryon-output={outputView}
+                draggable={false}
+              />
+              <div
+                className="fc-tryon-split-overlay"
+                style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+              >
+                <img
+                  src={compareBaseUrl}
+                  alt={tx(
+                    effectiveSplitBase === "previous"
+                      ? "canvasDag.tryon.comparePrev"
+                      : "canvasDag.tryon.compareRef",
+                  )}
+                  className={`fc-tryon-output-img${outputView === "triview" && effectiveSplitBase === "previous" ? " is-contain" : ""}`}
+                  draggable={false}
+                />
+              </div>
+              <span className="fc-tryon-split-tag is-left">
+                {tx(
+                  effectiveSplitBase === "previous"
+                    ? "canvasDag.tryon.comparePrev"
+                    : "canvasDag.tryon.compareRef",
+                )}
+              </span>
+              <span className="fc-tryon-split-tag is-right">
+                {tx("canvasDag.tryon.compareCurrent")}
+              </span>
+              <div
+                className="fc-tryon-split-divider"
+                style={{ left: `${splitPct}%` }}
+                aria-hidden="true"
+              >
+                <span className="fc-tryon-split-handle">
+                  <Columns2 size={14} />
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(splitPct)}
+                className="fc-tryon-split-range"
+                data-tryon-split-slider="true"
+                aria-label={tx("canvasDag.tryon.compareSplit")}
+                onChange={(e) => setSplitPct(Number(e.target.value))}
+              />
+            </div>
+          ) : outputView === "photo" && hasPhotoOutput && displayedJob?.tryonPhotoUrl ? (
             <img
-              src={activeJob.tryonPhotoUrl}
+              src={displayedJob.tryonPhotoUrl}
               alt={tx("canvasDag.tryon.viewPhoto")}
               className="fc-tryon-output-img"
               data-tryon-output="photo"
             />
-          ) : outputView === "triview" && hasTriViewOutput && activeJob?.sloperPngUrl ? (
+          ) : outputView === "triview" && hasTriViewOutput && displayedJob?.sloperPngUrl ? (
             <img
-              src={activeJob.sloperPngUrl}
+              src={displayedJob.sloperPngUrl}
               alt={tx("canvasDag.tryon.viewTriView")}
               className="fc-tryon-output-img is-contain"
               data-tryon-output="triview"
@@ -1058,10 +1540,30 @@ export function TryOnCard({
                 type="button"
                 className={`fc-tryon-cap-btn${outputView === "live3d" ? " is-active" : ""}`}
                 data-tryon-view="live3d"
-                onClick={() => setOutputView("live3d")}
+                onClick={() => {
+                  setOutputView("live3d");
+                  setSplitOpen(false);
+                }}
               >
                 {tx("canvasDag.tryon.viewInteractive3d")}
               </button>
+              {canSplitCompare ? (
+                <>
+                  <span className="fc-tryon-cap-div" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={`fc-tryon-cap-btn${isSplitActive ? " is-active" : ""}`}
+                    data-tryon-split-toggle="true"
+                    aria-pressed={isSplitActive}
+                    onClick={() => setSplitOpen((prev) => !prev)}
+                  >
+                    <Columns2 size={13} aria-hidden="true" />
+                    <span>
+                      {tx(isSplitActive ? "canvasDag.tryon.compareExit" : "canvasDag.tryon.compareSplit")}
+                    </span>
+                  </button>
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1122,6 +1624,56 @@ export function TryOnCard({
           </div>
         ) : null}
 
+        {/* Non-Destructive Version History & Inline Split Baseline Switcher */}
+        {(jobHistory.length >= 1 || (isSplitActive && prevRunImageUrl)) ? (
+          <div className="fc-tryon-history" data-tryon-history="true">
+            {jobHistory.length >= 1 ? (
+              <div className="fc-tryon-version-strip" role="group" aria-label={tx("canvasDag.tryon.historyLabel")}>
+                <span className="fc-tryon-history-label">{tx("canvasDag.tryon.historyLabel")}</span>
+                {jobHistory.map((job, idx) => {
+                  const isCurrent = displayedJob?.jobId === job.jobId;
+                  const versionNum = jobHistory.length - idx;
+                  return (
+                    <button
+                      key={job.jobId}
+                      type="button"
+                      className={`fc-tryon-ver-chip${isCurrent ? " is-active" : ""}`}
+                      data-tryon-version={job.jobId}
+                      aria-pressed={isCurrent}
+                      onClick={() => handleSelectVersion(job)}
+                    >
+                      {tx("canvasDag.tryon.runVersion", { n: versionNum })}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {isSplitActive && prevRunImageUrl ? (
+              <div className="fc-tryon-split-base-bar" role="group" aria-label={tx("canvasDag.tryon.compareSplit")}>
+                <button
+                  type="button"
+                  className={`fc-dock-seg-btn${effectiveSplitBase === "reference" ? " is-active" : ""}`}
+                  data-tryon-split-base="reference"
+                  aria-pressed={effectiveSplitBase === "reference"}
+                  onClick={() => setSplitBase("reference")}
+                >
+                  {tx("canvasDag.tryon.compareRef")}
+                </button>
+                <button
+                  type="button"
+                  className={`fc-dock-seg-btn${effectiveSplitBase === "previous" ? " is-active" : ""}`}
+                  data-tryon-split-base="previous"
+                  aria-pressed={effectiveSplitBase === "previous"}
+                  onClick={() => setSplitBase("previous")}
+                >
+                  {tx("canvasDag.tryon.comparePrev")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* Engine Toggle + Run CTA + Quiet Measured Metrics Footer */}
         <div className="fc-tryon-runner">
           <div className="fc-tryon-runner-row">
@@ -1155,7 +1707,7 @@ export function TryOnCard({
             >
               {starting || isRunning ? (
                 <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-              ) : isReady ? (
+              ) : isReady || jobHistory.length > 0 ? (
                 <RefreshCw size={14} aria-hidden="true" />
               ) : (
                 <Play size={14} aria-hidden="true" />
@@ -1163,7 +1715,7 @@ export function TryOnCard({
               <span>
                 {isOutdated
                   ? tx("canvasDag.tryon.runOutdated")
-                  : isReady
+                  : isReady || jobHistory.length > 0
                     ? tx("canvasDag.tryon.runRerun")
                     : tx("canvasDag.tryon.runStart")}
               </span>

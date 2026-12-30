@@ -159,12 +159,167 @@
    -------------------------------------------------------------------------- */
 .sf3d-swatch-rail {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 7px 12px;
   background: var(--ds-paper-muted, #f7f5f0);
   border-bottom: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
   min-width: 0;
+}
+
+.sf3d-swatch-rail-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sf3d-finetune-toggle {
+  appearance: none;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.1));
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink, #171614);
+  border-radius: var(--ds-radius-pill, 999px);
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ds-ease, ease), border-color 150ms var(--ds-ease, ease), color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-finetune-toggle:hover {
+  border-color: var(--ds-hairline-strong, rgba(23, 22, 20, 0.2));
+}
+
+.sf3d-finetune-toggle.has-tuning {
+  border-color: var(--ds-accent, #d9381e);
+  color: var(--ds-accent, #d9381e);
+}
+
+.sf3d-finetune-toggle.is-open {
+  background: var(--ds-ink, #171614);
+  border-color: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+}
+
+.sf3d-finetune-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--ds-paper, #ffffff);
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.09));
+  font-size: 13px;
+}
+
+.sf3d-finetune-slider {
+  flex: 1 1 150px;
+  min-width: 136px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ds-ink-muted, #5c5b57);
+}
+
+.sf3d-finetune-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.sf3d-finetune-val {
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink, #171614);
+}
+
+.sf3d-finetune-slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--ds-ink, #171614);
+  cursor: pointer;
+}
+
+.sf3d-finetune-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sf3d-finetune-wind-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-ink-muted, #5c5b57);
+}
+
+.sf3d-wind-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--ds-radius-pill, 999px);
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.1));
+  background: var(--ds-paper-muted, #f7f5f0);
+}
+
+.sf3d-wind-btn {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: transparent;
+  color: var(--ds-ink-muted, #5c5b57);
+  height: 27px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--ds-ease, ease), color 140ms var(--ds-ease, ease);
+}
+
+.sf3d-wind-btn.is-active,
+.sf3d-wind-btn[aria-pressed="true"] {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+}
+
+.sf3d-reset-feel {
+  appearance: none;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.12));
+  background: var(--ds-paper-muted, #f7f5f0);
+  color: var(--ds-ink, #171614);
+  border-radius: var(--ds-radius-pill, 999px);
+  height: 30px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.sf3d-reset-feel:hover:not(:disabled) {
+  border-color: var(--ds-hairline-strong, rgba(23, 22, 20, 0.24));
+  background: var(--ds-paper, #ffffff);
+}
+
+.sf3d-reset-feel:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .sf3d-slot-bar {

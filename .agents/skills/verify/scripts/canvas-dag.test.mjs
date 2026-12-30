@@ -5,17 +5,31 @@ import {
   STEPS,
   addLinkedNode,
   adjustZone,
+  canConnectNodes,
   choices,
+  connectNodes,
+  createHistory,
+  disconnectNodes,
+  duplicate,
   editCard,
   initialRoad,
   mainCard,
+  pushHistory,
+  recordTryOnJob,
+  redoHistory,
   resolveCardTargetImage,
+  resolveLineageSet,
   resolveTryOnInputs,
+  retargetCardImage,
   spawnCraftDetailNode,
   spawnPattern2dNode,
   spawnVolumeDialNode,
+  tidyRoadLayout,
+  toggleCardLock,
   toggleTryOnInput,
+  undoHistory,
   validRoad,
+  wouldCreateCycle,
 } from "../../../../src/components/road/roadState.ts";
 import {
   mapEvaluateToStepProbs,
@@ -409,4 +423,135 @@ test("responsive viewport layout adapts cleanly between portrait (460x840) and w
     "utf8",
   );
   assert.match(floraCss, /\.fc-shell\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100%;/s);
+});
+
+test("controllability graph primitives: acyclic connect/disconnect, retarget, lock, tidy, lineage, undo/redo, and Try-On version history", async () => {
+  const base = SAMPLE_PRESETS[0].garment;
+  let road = initialRoad(base);
+
+  // 1. Acyclic drag-to-connect + cycle rejection + Try-On multi-input wiring
+  assert.equal(canConnectNodes(road, "fabric", "fabric"), false, "self-loop must be rejected");
+  assert.equal(canConnectNodes(road, "tryon", "photo"), false, "cycle into photo must be rejected");
+  assert.equal(wouldCreateCycle(road, "send", "views"), true, "reverse mainline edge must detect cycle");
+
+  const dupFab = duplicate(road, mainCard(road, "fabric"));
+  const fab2Id = dupFab.cards[dupFab.cards.length - 1].id;
+  assert.equal(canConnectNodes(dupFab, fab2Id, "tryon"), true);
+  let wired = connectNodes(dupFab, fab2Id, "tryon");
+  const tryonWired = wired.cards.find((c) => c.id === "tryon");
+  assert.ok(tryonWired.data.inputIds.includes(fab2Id), "connectNodes into tryon wires inputIds");
+  assert.equal(canConnectNodes(wired, fab2Id, "tryon"), false, "duplicate edge rejected");
+
+  // 2. Lineage focus resolves exact upstream ancestors + downstream descendants + edges
+  const lineage = resolveLineageSet(wired, fab2Id);
+  assert.ok(lineage.nodes.has(fab2Id));
+  assert.ok(lineage.descendants.has("tryon"));
+  assert.ok(lineage.descendants.has("send"));
+  assert.ok(lineage.edges.has(`${fab2Id}->tryon`));
+
+  // 3. Disconnect removes custom wire cleanly without breaking mainline spine
+  const unwired = disconnectNodes(wired, fab2Id, "tryon");
+  assert.ok(!unwired.cards.find((c) => c.id === "tryon").data.inputIds.includes(fab2Id));
+  const spineSafe = disconnectNodes(unwired, "photo", "views");
+  assert.equal(spineSafe, unwired, "mainline spine photo->views cannot be severed");
+
+  // 4. Multi-photo retargetCardImage
+  let withPhoto2 = duplicate(unwired, mainCard(unwired, "photo"));
+  const photo2Id = withPhoto2.cards[withPhoto2.cards.length - 1].id;
+  withPhoto2 = editCard(withPhoto2, photo2Id, {
+    kind: "photo",
+    source: "custom-photo-2",
+    title: "Custom Photo B",
+    image: "/samples/01/back.jpg",
+  });
+  const retargeted = retargetCardImage(withPhoto2, fab2Id, photo2Id);
+  const resolvedImg = resolveCardTargetImage(
+    retargeted,
+    retargeted.cards.find((c) => c.id === fab2Id),
+  );
+  assert.equal(resolvedImg.photoCardId, photo2Id);
+  assert.equal(resolvedImg.title, "Custom Photo B");
+
+  // 5. Per-node lock + tidyRoadLayout preserves locked node position while aligning unlocked nodes
+  const messy = {
+    ...retargeted,
+    cards: retargeted.cards.map((c) =>
+      c.id === "views"
+        ? { ...c, x: 999, y: 777 }
+        : c.id === "fabric"
+          ? { ...c, x: 1888, y: 420 }
+          : c,
+    ),
+  };
+  const withLockedViews = toggleCardLock(messy, "views");
+  assert.equal(withLockedViews.cards.find((c) => c.id === "views").locked, true);
+  const tidied = tidyRoadLayout(withLockedViews);
+  assert.deepEqual(
+    { x: tidied.cards.find((c) => c.id === "views").x, y: tidied.cards.find((c) => c.id === "views").y },
+    { x: 999, y: 777 },
+    "locked node must stay pinned during tidyRoadLayout",
+  );
+  assert.notEqual(
+    tidied.cards.find((c) => c.id === "fabric").x,
+    1888,
+    "unlocked node must snap cleanly back to canonical column",
+  );
+  assert.equal(validRoad(tidied, base.id), true);
+
+  // 6. 40-step coalesced Undo / Redo history stack
+  let hist = createHistory(road);
+  const move1 = { ...road, cards: road.cards.map((c) => (c.id === "views" ? { ...c, x: 610 } : c)) };
+  const move2 = { ...road, cards: road.cards.map((c) => (c.id === "views" ? { ...c, x: 640 } : c)) };
+  hist = pushHistory(hist, move1, "move:views", 1000);
+  hist = pushHistory(hist, move2, "move:views", 1200);
+  assert.equal(hist.past.length, 1, "rapid same-key moves within coalesce window collapse to 1 undo step");
+  assert.equal(hist.present.cards.find((c) => c.id === "views").x, 640);
+  hist = undoHistory(hist);
+  assert.equal(hist.present.cards.find((c) => c.id === "views").x, road.cards.find((c) => c.id === "views").x);
+  hist = redoHistory(hist);
+  assert.equal(hist.present.cards.find((c) => c.id === "views").x, 640);
+
+  // 7. Non-destructive Try-On version history (cap 6, deduplicated, preserved across running jobs)
+  let tryonOut = { kind: "tryon" };
+  for (let i = 1; i <= 7; i++) {
+    tryonOut = recordTryOnJob(tryonOut, {
+      jobId: `job-${i}`,
+      stage: "ready",
+      progressPct: 100,
+      engineTier: "fast_3d_only",
+      inputHash: `h${i}`,
+      inputCardIds: ["photo", "fabric"],
+      sloperId: "sophie",
+      fabricPresetId: "01_chiffon_sheer",
+      startedAt: i * 1000,
+      updatedAt: i * 1000 + 400,
+    });
+  }
+  assert.equal(tryonOut.jobHistory.length, 6, "jobHistory caps at 6 versions");
+  assert.equal(tryonOut.jobHistory[0].jobId, "job-7");
+  // Starting a new queued job must not erase previous ready versions
+  const runningOut = recordTryOnJob(tryonOut, {
+    ...tryonOut.job,
+    jobId: "job-8",
+    stage: "solving_3d",
+    progressPct: 45,
+  });
+  assert.equal(runningOut.job.stage, "solving_3d");
+  assert.equal(runningOut.jobHistory.length, 6);
+  assert.equal(runningOut.jobHistory[0].jobId, "job-7");
+
+  // 8. Zero createPortal / <dialog> / window.open across ALL road files
+  for (const rel of [
+    "../../../../src/components/road/FloraCanvasApp.tsx",
+    "../../../../src/components/road/OptionPort.tsx",
+    "../../../../src/components/road/RoadMedia.tsx",
+    "../../../../src/components/road/RoadDesign.tsx",
+    "../../../../src/components/road/RoadVolume.tsx",
+    "../../../../src/components/road/RoadResults.tsx",
+  ]) {
+    const src = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.ok(!src.includes("createPortal"), `${rel} must not use createPortal`);
+    assert.ok(!src.includes("<dialog"), `${rel} must not render <dialog>`);
+    assert.ok(!src.includes("window.open"), `${rel} must not call window.open`);
+  }
 });

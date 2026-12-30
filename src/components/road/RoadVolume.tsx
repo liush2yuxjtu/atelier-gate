@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { LOCAL_CHECK_ZONE_PRESETS, LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
 import { useI18n } from "../../lib/i18n";
 import { initLocal3dEngine, renderLocal3dThumbnailDataUrl, renderLocal3dToCanvas, type Local3dRenderParams } from "../../lib/local3dEngine";
 import type { FabricElasticityTier, GarmentPackage, LocalCheckReceipt } from "../../lib/types";
 import { ParametricDialCard } from "../elements/ParametricDialCard";
 import { adjustZone, ratioFor, type Volume, type Zone } from "./roadState";
+import "../../styles/parametric-dial.css";
 
 const camera: Record<Zone, [number, number]> = {
   "flare-sleeve": [0.3, 0.24], "pleated-collar": [0.34, 0.42], "local-pleat": [0.35, 0.2],
@@ -119,18 +119,25 @@ function VolumeControls({ data, tier, edit }: Pick<Props, "data" | "tier" | "edi
     }).catch(() => { if (!disposed) setThumbs([]); });
     return () => { disposed = true; };
   }, [settings, tier, zone]);
-  return createPortal(<div className="fc-inspector fc-ratios">
-    <div className="fc-thumb-row">
-      {settings.sweeps.map((value, i) => <button key={value} type="button" className="fc-thumb"
-        aria-pressed={Math.abs(value - ratio) < 0.05} onClick={() => edit(adjustZone(data, zone, value))}>
-        {thumbs[i] && <img src={thumbs[i]} alt="" />}
-        <span className="fc-thumb-tag">{t((["road.volume.subtle","road.volume.natural","road.volume.full","road.volume.dramatic"] as const)[i])}</span>
-      </button>)}
+  return (
+    <div
+      className="fc-dock-panel fc-dock-ratios"
+      data-volume-ratio-dock="true"
+      onPointerDown={e => e.stopPropagation()}
+      onWheel={e => e.stopPropagation()}
+    >
+      <div className="fc-thumb-row fc-dock-thumb-row">
+        {settings.sweeps.map((value, i) => <button key={value} type="button" className="fc-thumb"
+          aria-pressed={Math.abs(value - ratio) < 0.05} onClick={() => edit(adjustZone(data, zone, value))}>
+          {thumbs[i] && <img src={thumbs[i]} alt="" />}
+          <span className="fc-thumb-tag">{t((["road.volume.subtle","road.volume.natural","road.volume.full","road.volume.dramatic"] as const)[i])}</span>
+        </button>)}
+      </div>
+      <input type="range" className="fc-slider" aria-label={t("road.volume.feel")} min={settings.min} max={settings.max}
+        step={settings.step} value={ratio} onChange={e => edit(adjustZone(data, zone, Number(e.target.value)))}/>
+      <div className="fc-slider-labels"><span>{t("road.volume.less")}</span><span>{t("road.volume.more")}</span></div>
     </div>
-    <input type="range" className="fc-slider" aria-label={t("road.volume.feel")} min={settings.min} max={settings.max}
-      step={settings.step} value={ratio} onChange={e => edit(adjustZone(data, zone, Number(e.target.value)))}/>
-    <div className="fc-slider-labels"><span>{t("road.volume.less")}</span><span>{t("road.volume.more")}</span></div>
-  </div>, document.body);
+  );
 }
 
 export function VolumeCard({ selected, garment, data, edit, tier, onBranchStyle }: Props) {

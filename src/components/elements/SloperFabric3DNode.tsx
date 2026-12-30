@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Columns2,
   Hand,
+  RotateCcw,
+  SlidersHorizontal,
   Square,
   Wind,
 } from "lucide-react";
@@ -16,6 +18,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useI18n } from "../../lib/i18n";
+import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
 import {
   translateSloperFabric3d,
   type SloperFabric3dKey,
@@ -103,11 +106,16 @@ export function SloperFabric3DNode({
   initialPresetId,
   onApplyFabric,
 }: SloperFabric3DNodeProps) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const tr = useCallback(
     (key: SloperFabric3dKey, params?: Record<string, string | number>) =>
       translateSloperFabric3d(locale, key, params),
     [locale],
+  );
+  const txDag = useCallback(
+    (key: CanvasDagKey, params?: Record<string, string | number>) =>
+      translateCanvasDag(t, locale, key, params),
+    [t, locale],
   );
 
   const autoSloper = useMemo(() => initialSloperId ?? matchSloperForGarment(garment), [garment, initialSloperId]);
@@ -124,9 +132,16 @@ export function SloperFabric3DNode({
   const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
   const [grainDeg, setGrainDeg] = useState<SloperGrainDeg>(0);
   const [camPreset, setCamPreset] = useState<SloperCameraPreset>("front");
-  const [windOn, setWindOn] = useState<boolean>(false);
+  const [windLevel, setWindLevel] = useState<0 | 1 | 2>(0);
+  const [fineTuneOpen, setFineTuneOpen] = useState<boolean>(false);
+  const [stiffnessBias, setStiffnessBias] = useState<number>(0);
+  const [gravityBias, setGravityBias] = useState<number>(0);
   const [appliedSig, setAppliedSig] = useState<string | null>(null);
   const [avatarMesh, setAvatarMesh] = useState<MeshGeometry>(() => buildProceduralMiaFallback());
+
+  const windOn = windLevel > 0;
+  const windLevelRef = useRef<0 | 1 | 2>(windLevel);
+  windLevelRef.current = windLevel;
 
   // Sync sloper & preset when user switches garments
   const garmentIdRef = useRef<string>(garment.id);
@@ -160,14 +175,37 @@ export function SloperFabric3DNode({
   }, []);
 
   const primaryFabric = useMemo(() => getFabricCatalogItem(primaryPresetId), [primaryPresetId]);
+  const tunedPrimaryFabric = useMemo(() => {
+    if (stiffnessBias === 0 && gravityBias === 0) return primaryFabric;
+    const p = primaryFabric.physics;
+    const sNorm = stiffnessBias / 30;
+    const bendingFactor = Math.pow(3.2, sNorm);
+    const gravityScale = 1 + gravityBias / 100;
+    const stretchScale = 1 / Math.pow(gravityScale, 1.4);
+    const gsm = Math.round(clamp(p.weight * gravityScale, 45, 760));
+    return {
+      ...primaryFabric,
+      physics: {
+        ...p,
+        bendingWarpRatio: clamp(p.bendingWarpRatio * bendingFactor, 25, 28000),
+        bendingWeftRatio: clamp(p.bendingWeftRatio * bendingFactor, 25, 26000),
+        bendingBiasRatio: clamp(p.bendingBiasRatio * bendingFactor, 25, 27000),
+        bucklingRatio: clamp(p.bucklingRatio * (1 + sNorm * 0.3), 0.05, 0.95),
+        weight: gsm,
+        stretchWarpRatio: clamp(p.stretchWarpRatio * stretchScale, 8000, 950000),
+        stretchWeftRatio: clamp(p.stretchWeftRatio * stretchScale, 6000, 900000),
+        shearing: clamp(p.shearing * stretchScale, 7000, 420000),
+      },
+    };
+  }, [primaryFabric, stiffnessBias, gravityBias]);
   const compareFabric = useMemo(() => getFabricCatalogItem(comparePresetId), [comparePresetId]);
   const visibleFabrics = useMemo(() => getFabricsByTier(tierFilter), [tierFilter]);
   const sloperDef = SLOPER_DEFINITIONS[sloperId];
 
   // Rest-pose metrics for quiet readout & receipt
   const primaryRest = useMemo(
-    () => deformSloperForFabric(sloperId, primaryFabric, grainDeg),
-    [sloperId, primaryFabric, grainDeg],
+    () => deformSloperForFabric(sloperId, tunedPrimaryFabric, grainDeg),
+    [sloperId, tunedPrimaryFabric, grainDeg],
   );
   const compareRest = useMemo(
     () => deformSloperForFabric(sloperId, compareFabric, grainDeg),
@@ -175,8 +213,8 @@ export function SloperFabric3DNode({
   );
 
   const bookAdvice = useMemo(
-    () => evaluateSloperBookAdvice(sloperId, dualMode ? [primaryFabric, compareFabric] : [primaryFabric]),
-    [sloperId, primaryFabric, compareFabric, dualMode],
+    () => evaluateSloperBookAdvice(sloperId, dualMode ? [tunedPrimaryFabric, compareFabric] : [tunedPrimaryFabric]),
+    [sloperId, tunedPrimaryFabric, compareFabric, dualMode],
   );
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -267,7 +305,7 @@ export function SloperFabric3DNode({
     renderSlot(
       primaryCanvasRef.current,
       primaryRendererRef.current,
-      primaryFabric,
+      tunedPrimaryFabric,
       dynPrimaryRef.current,
       primaryRest,
     );
@@ -300,9 +338,19 @@ export function SloperFabric3DNode({
       const dt = Math.min(1 / 24, Math.max(1 / 240, (now - lastFrameTsRef.current) / 1000));
       lastFrameTsRef.current = now;
 
-      const activeA = stepSloperDynamics(dynPrimaryRef.current, primaryFabric.physics, dt);
+      const level = windLevelRef.current;
+      const primaryDynPhysics =
+        level === 2
+          ? { ...tunedPrimaryFabric.physics, weight: Math.max(55, tunedPrimaryFabric.physics.weight * 0.42) }
+          : tunedPrimaryFabric.physics;
+      const compareDynPhysics =
+        level === 2
+          ? { ...compareFabric.physics, weight: Math.max(55, compareFabric.physics.weight * 0.42) }
+          : compareFabric.physics;
+
+      const activeA = stepSloperDynamics(dynPrimaryRef.current, primaryDynPhysics, dt);
       const activeB = dualMode
-        ? stepSloperDynamics(dynCompareRef.current, compareFabric.physics, dt)
+        ? stepSloperDynamics(dynCompareRef.current, compareDynPhysics, dt)
         : false;
       renderFrameRef.current();
 
@@ -312,7 +360,7 @@ export function SloperFabric3DNode({
     };
 
     rafIdRef.current = requestAnimationFrame(tick);
-  }, [compareFabric.physics, dualMode, primaryFabric.physics]);
+  }, [compareFabric.physics, dualMode, tunedPrimaryFabric.physics]);
 
   // Mount & dispose WebGL renderers cleanly
   useEffect(() => {
@@ -412,16 +460,36 @@ export function SloperFabric3DNode({
     renderFrameRef.current();
   }
 
-  function handleToggleWind() {
-    const next = !windOn;
-    setWindOn(next);
-    triggerSloperWind(dynPrimaryRef.current, next);
-    triggerSloperWind(dynCompareRef.current, next);
+  function handleSetWindLevel(nextLevel: 0 | 1 | 2) {
+    setWindLevel(nextLevel);
+    windLevelRef.current = nextLevel;
+    const active = nextLevel > 0;
+    triggerSloperWind(dynPrimaryRef.current, active);
+    triggerSloperWind(dynCompareRef.current, active);
+    if (nextLevel === 2) {
+      dynPrimaryRef.current.velX += 0.14;
+      dynPrimaryRef.current.velZ += 0.18;
+      if (dualMode) {
+        dynCompareRef.current.velX += 0.14;
+        dynCompareRef.current.velZ += 0.18;
+      }
+    }
     wakeLoop();
   }
 
+  function handleToggleWind() {
+    handleSetWindLevel(windLevel > 0 ? 0 : 1);
+  }
+
+  function handleResetFeel() {
+    setStiffnessBias(0);
+    setGravityBias(0);
+    setAppliedSig(null);
+    handleSetWindLevel(0);
+  }
+
   function handlePoke(angle = Math.PI * 0.48, vPos = 0.74) {
-    triggerSloperPoke(dynPrimaryRef.current, primaryFabric.physics, angle, vPos);
+    triggerSloperPoke(dynPrimaryRef.current, tunedPrimaryFabric.physics, angle, vPos);
     if (dualMode) {
       triggerSloperPoke(dynCompareRef.current, compareFabric.physics, angle, vPos);
     }
@@ -456,7 +524,7 @@ export function SloperFabric3DNode({
       compareMetrics: dualMode ? compareRest.metrics : null,
       grainDeg,
     });
-    const sig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}`;
+    const sig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}:${stiffnessBias}:${gravityBias}`;
     setAppliedSig(sig);
     onApplyFabric({
       sloperId,
@@ -516,8 +584,9 @@ export function SloperFabric3DNode({
     }
   }
 
-  const currentSig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}`;
+  const currentSig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}:${stiffnessBias}:${gravityBias}`;
   const isApplied = appliedSig === currentSig;
+  const hasFeelTuning = stiffnessBias !== 0 || gravityBias !== 0 || windLevel > 0;
   const activeSwatchId = dualMode && activeSlot === 1 ? comparePresetId : primaryPresetId;
 
   const deltaFolds = Math.abs(primaryRest.metrics.foldCount - compareRest.metrics.foldCount);
@@ -589,78 +658,172 @@ export function SloperFabric3DNode({
         </button>
       </header>
 
-      {/* Scrollable Horizontal Fabric Swatch Strip */}
+      {/* Scrollable Horizontal Fabric Swatch Strip + Collapsible Fine-Tune Feel */}
       <div className="sf3d-swatch-rail">
-        {dualMode ? (
-          <div className="sf3d-slot-bar" role="group">
+        <div className="sf3d-swatch-rail-row">
+          {dualMode ? (
+            <div className="sf3d-slot-bar" role="group">
+              <button
+                type="button"
+                className="sf3d-slot-pill"
+                aria-pressed={activeSlot === 0}
+                onClick={() => setActiveSlot(0)}
+              >
+                {tr("sf3d.slotPrimary")}
+              </button>
+              <button
+                type="button"
+                className="sf3d-slot-pill"
+                aria-pressed={activeSlot === 1}
+                onClick={() => setActiveSlot(1)}
+              >
+                {tr("sf3d.slotCompare")}
+              </button>
+              <button
+                type="button"
+                className="sf3d-slot-swap"
+                onClick={handleSwapSlots}
+                aria-label={tr("sf3d.swapSlots")}
+                title={tr("sf3d.swapSlots")}
+              >
+                <ArrowLeftRight className="sf3d-icon" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="sf3d-swatch-strip" role="listbox" aria-label={tr("sf3d.swatchGroupLabel")}>
+            {visibleFabrics.map((item) => {
+              const isSelected = item.presetId === activeSwatchId;
+              const opticalKind =
+                item.optical.alpha < 0.85
+                  ? "sheer"
+                  : item.optical.sheen >= 0.7
+                    ? "satin"
+                    : item.optical.fuzz >= 0.7
+                      ? "plush"
+                      : "matte";
+              return (
+                <button
+                  key={item.presetId}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-fabric-swatch={item.presetId}
+                  className={`sf3d-swatch-pill${isSelected ? " is-active" : ""}`}
+                  onClick={() => handleSelectSwatch(item.presetId)}
+                >
+                  <span
+                    className="sf3d-swatch-dot"
+                    data-optical={opticalKind}
+                    style={{ backgroundColor: item.swatchHex }}
+                    aria-hidden="true"
+                  />
+                  <span className="sf3d-swatch-name">
+                    {tr(`sf3d.fabric.${item.presetId}.name` as SloperFabric3dKey)}
+                  </span>
+                  <span
+                    className="sf3d-swatch-stock"
+                    title={tr("sf3d.stockCount", { count: item.stockCount })}
+                  >
+                    {tr("sf3d.stockCompact", { count: item.stockCount })}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className={`sf3d-finetune-toggle${fineTuneOpen ? " is-open" : ""}${hasFeelTuning ? " has-tuning" : ""}`}
+            data-sloper-finetune-toggle="true"
+            aria-expanded={fineTuneOpen}
+            onClick={() => setFineTuneOpen((prev) => !prev)}
+          >
+            <SlidersHorizontal className="sf3d-icon" aria-hidden="true" />
+            <span>{txDag("canvasDag.sloper.fineTune")}</span>
+          </button>
+        </div>
+
+        {fineTuneOpen ? (
+          <div className="sf3d-finetune-panel" data-sloper-finetune-panel="true">
+            <label className="sf3d-finetune-slider">
+              <span className="sf3d-finetune-head">
+                <span>{txDag("canvasDag.sloper.stiffness")}</span>
+                <strong className="sf3d-finetune-val">
+                  {stiffnessBias > 0 ? `+${stiffnessBias}%` : `${stiffnessBias}%`}
+                </strong>
+              </span>
+              <input
+                type="range"
+                min={-30}
+                max={30}
+                step={5}
+                value={stiffnessBias}
+                data-sloper-stiffness-slider="true"
+                aria-label={txDag("canvasDag.sloper.stiffness")}
+                onChange={(e) => {
+                  setStiffnessBias(Number(e.target.value));
+                  setAppliedSig(null);
+                }}
+              />
+            </label>
+
+            <label className="sf3d-finetune-slider">
+              <span className="sf3d-finetune-head">
+                <span>{txDag("canvasDag.sloper.gravity")}</span>
+                <strong className="sf3d-finetune-val">
+                  {gravityBias > 0 ? `+${gravityBias}%` : `${gravityBias}%`}
+                </strong>
+              </span>
+              <input
+                type="range"
+                min={-30}
+                max={30}
+                step={5}
+                value={gravityBias}
+                data-sloper-gravity-slider="true"
+                aria-label={txDag("canvasDag.sloper.gravity")}
+                onChange={(e) => {
+                  setGravityBias(Number(e.target.value));
+                  setAppliedSig(null);
+                }}
+              />
+            </label>
+
+            <div className="sf3d-finetune-wind">
+              <span className="sf3d-finetune-wind-label">{txDag("canvasDag.sloper.windLevel")}</span>
+              <div className="sf3d-wind-seg" role="group" aria-label={txDag("canvasDag.sloper.windLevel")}>
+                {([
+                  [0, "canvasDag.sloper.windOff"],
+                  [1, "canvasDag.sloper.windSoft"],
+                  [2, "canvasDag.sloper.windStrong"],
+                ] as const).map(([lvl, key]) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    className={`sf3d-wind-btn${windLevel === lvl ? " is-active" : ""}`}
+                    data-sloper-wind-level={String(lvl)}
+                    aria-pressed={windLevel === lvl}
+                    onClick={() => handleSetWindLevel(lvl)}
+                  >
+                    {txDag(key)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <button
               type="button"
-              className="sf3d-slot-pill"
-              aria-pressed={activeSlot === 0}
-              onClick={() => setActiveSlot(0)}
+              className="sf3d-reset-feel"
+              data-sloper-reset-feel="true"
+              disabled={!hasFeelTuning}
+              onClick={handleResetFeel}
             >
-              {tr("sf3d.slotPrimary")}
-            </button>
-            <button
-              type="button"
-              className="sf3d-slot-pill"
-              aria-pressed={activeSlot === 1}
-              onClick={() => setActiveSlot(1)}
-            >
-              {tr("sf3d.slotCompare")}
-            </button>
-            <button
-              type="button"
-              className="sf3d-slot-swap"
-              onClick={handleSwapSlots}
-              aria-label={tr("sf3d.swapSlots")}
-              title={tr("sf3d.swapSlots")}
-            >
-              <ArrowLeftRight className="sf3d-icon" aria-hidden="true" />
+              <RotateCcw className="sf3d-icon" aria-hidden="true" />
+              <span>{txDag("canvasDag.sloper.resetFeel")}</span>
             </button>
           </div>
         ) : null}
-
-        <div className="sf3d-swatch-strip" role="listbox" aria-label={tr("sf3d.swatchGroupLabel")}>
-          {visibleFabrics.map((item) => {
-            const isSelected = item.presetId === activeSwatchId;
-            const opticalKind =
-              item.optical.alpha < 0.85
-                ? "sheer"
-                : item.optical.sheen >= 0.7
-                  ? "satin"
-                  : item.optical.fuzz >= 0.7
-                    ? "plush"
-                    : "matte";
-            return (
-              <button
-                key={item.presetId}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-fabric-swatch={item.presetId}
-                className={`sf3d-swatch-pill${isSelected ? " is-active" : ""}`}
-                onClick={() => handleSelectSwatch(item.presetId)}
-              >
-                <span
-                  className="sf3d-swatch-dot"
-                  data-optical={opticalKind}
-                  style={{ backgroundColor: item.swatchHex }}
-                  aria-hidden="true"
-                />
-                <span className="sf3d-swatch-name">
-                  {tr(`sf3d.fabric.${item.presetId}.name` as SloperFabric3dKey)}
-                </span>
-                <span
-                  className="sf3d-swatch-stock"
-                  title={tr("sf3d.stockCount", { count: item.stockCount })}
-                >
-                  {tr("sf3d.stockCompact", { count: item.stockCount })}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Hero 3D Alabaster Studio Stage (>= 75% height) */}

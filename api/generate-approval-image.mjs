@@ -18,6 +18,24 @@ import { resolveReferenceViews } from "../server/images.mjs";
 import { isIsolatedRuntime } from "../server/runtime.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
+const VIEW_CONTROL_CLAUSES = Object.freeze({
+  silhouette: "Preserve the exact garment silhouette and proportions.",
+  color: "Preserve the exact base color and finish without color shift.",
+  neckline_sleeve: "Preserve the exact neckline opening, collar, and sleeve cut.",
+  fabric: "Preserve the exact fabric drape, weight, and surface sheen.",
+  length: "Preserve the exact garment hem level.",
+});
+
+export function buildViewControlDirectives({ controlLocks, avoidNote } = {}) {
+  const locks = Array.isArray(controlLocks)
+    ? [...new Set(controlLocks.filter((lock) => typeof lock === "string" && Object.hasOwn(VIEW_CONTROL_CLAUSES, lock)))]
+    : Object.keys(VIEW_CONTROL_CLAUSES);
+  const note = typeof avoidNote === "string" ? avoidNote.trim().slice(0, 240).trimEnd() : "";
+  const clauses = locks.map((lock) => VIEW_CONTROL_CLAUSES[lock]);
+  if (note) clauses.push(`Strictly avoid: ${note}${note.endsWith(".") ? "" : "."}`);
+  return { controlLocks: locks, avoidNote: note, directiveText: clauses.join(" ") };
+}
+
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
@@ -76,12 +94,14 @@ export default async function handler(req, res) {
     }
     const revisionNote =
       typeof body.revisionNote === "string" ? body.revisionNote.trim() : "";
-    const candidateCount =
-      Number(body.candidateCount) === 2 ? 2 : 1;
+    const requestedCount = typeof body.candidateCount === "string" ? Number(body.candidateCount) : body.candidateCount;
+    const candidateCount = requestedCount === 2 || requestedCount === 4 ? requestedCount : 1;
+    const { controlLocks, avoidNote, directiveText } = buildViewControlDirectives(body);
 
     const referenceDataUrls = [];
     const { front: frontDataUrl, back: backDataUrl } = await resolveReferenceViews(body, garment);
     const legacyRefDataUrl = await resolveSampleImageDataUrl(body.referenceImageDataUrl);
+    const frontReference = frontDataUrl || legacyRefDataUrl;
 
     const wantsBothViews =
       presetId === "final_signoff" ||
@@ -99,19 +119,24 @@ export default async function handler(req, res) {
       }
     };
 
-    if (presetMeta.referenceView === "back") {
+    if (body.refAnchor === "front_back" && backDataUrl) {
+      pushUniqueRef(frontReference);
+      pushUniqueRef(backDataUrl);
+    } else if (presetMeta.referenceView === "back") {
       pushUniqueRef(backDataUrl || legacyRefDataUrl || frontDataUrl);
-    } else if (presetMeta.referenceView === "front" || presetId === "missing_back") {
-      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+    } else if (body.refAnchor === "front" || presetMeta.referenceView === "front" || presetId === "missing_back") {
+      pushUniqueRef(frontReference);
     } else if (wantsBothViews) {
-      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+      pushUniqueRef(frontReference);
       pushUniqueRef(backDataUrl);
     } else {
-      pushUniqueRef(frontDataUrl || legacyRefDataUrl);
+      pushUniqueRef(frontReference);
       if (referenceDataUrls.length === 0) {
         pushUniqueRef(backDataUrl);
       }
     }
+    const effectiveRefAnchor = referenceDataUrls.length === 2 ? "front_back" : "front";
+    const appliedControls = { controlLocks, avoidNote, refAnchor: effectiveRefAnchor, candidateCount };
 
     const runOneGeneration = async (prompt, specRole) => {
       try {
@@ -139,23 +164,43 @@ export default async function handler(req, res) {
       }
     };
 
-    const customDirectives = Array.isArray(body.variantDirectives)
-      ? body.variantDirectives.slice(0, 2)
-      : null;
-    const directives =
-      candidateCount === 2
-        ? customDirectives && customDirectives.length === 2
-          ? customDirectives
-          : buildApprovalCandidateDirectives(presetId)
-        : [null];
+    let directives = [null];
+    if (candidateCount === 2) {
+      directives = Array.isArray(body.variantDirectives) && body.variantDirectives.length >= 2
+        ? body.variantDirectives.slice(0, 2)
+        : buildApprovalCandidateDirectives(presetId);
+    } else if (candidateCount === 4) {
+      const [first, second] = buildApprovalCandidateDirectives(presetId);
+      directives = [
+        { ...first, directive: `${first.directive} Center the subject at the preset camera angle.` },
+        { ...second, directive: `${second.directive} Shift the camera slightly off-axis within the preset view.` },
+        {
+          variantLabel: "C",
+          optionTitle: "稍宽构图",
+          optionTitleEn: "Slightly Wider Framing",
+          directive: "Leave a little more room around the same subject within the preset framing. Keep the camera angle and garment unchanged.",
+        },
+        {
+          variantLabel: "D",
+          optionTitle: "稍紧构图",
+          optionTitleEn: "Slightly Tighter Framing",
+          directive: "Let the same subject fill slightly more of the frame. Retain every garment boundary and detail required by the preset.",
+        },
+      ];
+    }
 
     const candidates = await Promise.all(
       directives.map(async (variant, idx) => {
-        const mergedNote = variant?.directive
+        const candidateNote = variant?.directive
           ? revisionNote
             ? `${variant.directive} Additional designer note: ${revisionNote}`
             : variant.directive
           : revisionNote;
+        const mergedNote = [
+          candidateNote,
+          directiveText && "The following garment controls take priority over conflicting candidate or revision directions.",
+          directiveText.replace(/\.$/, ""),
+        ].filter(Boolean).join("\n");
         const { group, specRole, storyCode, focusLabel, prompt, summary } =
           buildApprovalPrompt(garment, presetId, mergedNote, locale);
         const generated = await runOneGeneration(prompt, specRole);
@@ -205,6 +250,7 @@ export default async function handler(req, res) {
           promptSummary: summary,
           status: "pending",
           revisionNote,
+          appliedControls,
           createdAt,
         } };
       }),
