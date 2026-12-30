@@ -1,0 +1,524 @@
+/* ==========================================================================
+   Atelier Gate · 3D Sloper Fabric Studio (.sf3d-*)
+   DESIGN.md Constitution:
+   - Warm Alabaster Studio (#F6F4EF -> #EAE6DE)
+   - 1px solid rgba(23, 22, 20, 0.08) structural hairlines
+   - Strict >= 13px readability floor across every single rule
+   - Single frosted floating bottom glass capsule
+   ========================================================================== */
+
+.sf3d-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+  display: grid;
+  grid-template-rows: auto auto minmax(340px, 1fr) auto;
+  background: var(--ds-studio-gradient, linear-gradient(180deg, #f6f4ef 0%, #f1eee7 56%, #eae6de 100%));
+  color: var(--ds-ink, #171614);
+  font-family: var(--font-body, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.4;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  border-radius: var(--ds-radius-stage, 16px);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sf3d-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Top Slim Editorial Bar: Sloper Selector + 4 Stretch Tiers + Primary CTA
+   -------------------------------------------------------------------------- */
+.sf3d-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--ds-rail-bg, rgba(255, 255, 255, 0.84));
+  border-bottom: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  flex-wrap: wrap;
+}
+
+.sf3d-sloper-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sf3d-sloper-select select {
+  appearance: none;
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink, #171614);
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  border-radius: var(--ds-radius-pill, 999px);
+  padding: 6px 28px 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-sloper-select select:hover {
+  border-color: var(--ds-hairline-strong, rgba(23, 22, 20, 0.16));
+}
+
+.sf3d-chevron {
+  position: absolute;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--ds-ink-muted, #5c5b57);
+  pointer-events: none;
+}
+
+.sf3d-tier-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.sf3d-tier-pill {
+  appearance: none;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  background: var(--ds-paper-muted, #f7f5f0);
+  color: var(--ds-ink, #171614);
+  border-radius: var(--ds-radius-pill, 999px);
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  transition:
+    background-color 150ms var(--ds-ease, ease),
+    border-color 150ms var(--ds-ease, ease),
+    color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-tier-pill:hover {
+  background: var(--ds-paper, #ffffff);
+  border-color: var(--ds-hairline-strong, rgba(23, 22, 20, 0.16));
+}
+
+.sf3d-tier-pill[aria-pressed="true"] {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+  border-color: var(--ds-ink, #171614);
+}
+
+.sf3d-tier-range {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.sf3d-apply-cta {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-accent, #d9381e);
+  color: #ffffff;
+  padding: 7px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-apply-cta:hover {
+  background: var(--ds-accent-hover, #be2f18);
+}
+
+.sf3d-apply-cta.is-applied {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+}
+
+/* --------------------------------------------------------------------------
+   Horizontal Scrollable 15-Fabric Tactile Swatch Strip
+   -------------------------------------------------------------------------- */
+.sf3d-swatch-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--ds-paper-muted, #f7f5f0);
+  border-bottom: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  min-width: 0;
+}
+
+.sf3d-slot-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 8px;
+  border-right: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  flex-shrink: 0;
+}
+
+.sf3d-slot-pill,
+.sf3d-slot-swap {
+  appearance: none;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink-muted, #5c5b57);
+  border-radius: var(--ds-radius-pill, 999px);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sf3d-slot-pill[aria-pressed="true"] {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+  border-color: var(--ds-ink, #171614);
+}
+
+.sf3d-slot-swap {
+  padding: 4px 8px;
+}
+
+.sf3d-swatch-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sf3d-swatch-pill {
+  appearance: none;
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink, #171614);
+  border-radius: var(--ds-radius-pill, 999px);
+  padding: 5px 10px 5px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  transition:
+    background-color 150ms var(--ds-ease, ease),
+    border-color 150ms var(--ds-ease, ease),
+    color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-swatch-pill:hover {
+  border-color: var(--ds-hairline-strong, rgba(23, 22, 20, 0.16));
+}
+
+.sf3d-swatch-pill.is-active {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+  border-color: var(--ds-ink, #171614);
+}
+
+.sf3d-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid rgba(23, 22, 20, 0.18);
+}
+
+.sf3d-swatch-dot[data-optical="satin"] {
+  box-shadow: inset -3px -3px 4px rgba(0, 0, 0, 0.22), inset 2px 2px 4px rgba(255, 255, 255, 0.65);
+}
+
+.sf3d-swatch-dot[data-optical="sheer"] {
+  opacity: 0.78;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.sf3d-swatch-dot[data-optical="plush"] {
+  box-shadow: inset 0 0 4px rgba(255, 245, 230, 0.45);
+}
+
+.sf3d-swatch-pill.is-active .sf3d-swatch-dot {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.sf3d-swatch-name {
+  font-weight: 550;
+}
+
+.sf3d-swatch-stock {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.62;
+}
+
+/* --------------------------------------------------------------------------
+   Hero 3D Studio Stage (Single & Dual Side-by-Side)
+   -------------------------------------------------------------------------- */
+.sf3d-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ds-studio-gradient, linear-gradient(180deg, #f6f4ef 0%, #f1eee7 56%, #eae6de 100%));
+  overflow: hidden;
+}
+
+.sf3d-stage.is-dual {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sf3d-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sf3d-stage.is-dual .sf3d-pane + .sf3d-pane {
+  border-left: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+}
+
+.sf3d-stage.is-dual .sf3d-pane.is-focused {
+  box-shadow: inset 0 2px 0 0 var(--ds-ink, #171614);
+}
+
+.sf3d-pane-caption {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.sf3d-pane-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--ds-ink, #171614);
+}
+
+.sf3d-pane-sub {
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.35;
+  color: var(--ds-ink-muted, #5c5b57);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sf3d-canvas:active {
+  cursor: grabbing;
+}
+
+/* --------------------------------------------------------------------------
+   Single Frosted Floating Bottom Glass Capsule (DESIGN.md Single-Capsule Law)
+   -------------------------------------------------------------------------- */
+.sf3d-capsule-wrap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sf3d-capsule {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  border-radius: var(--ds-radius-pill, 999px);
+  border: 1px solid var(--ds-glass-border, rgba(23, 22, 20, 0.09));
+  background: var(--ds-glass-bg, rgba(255, 255, 255, 0.86));
+  backdrop-filter: blur(var(--ds-glass-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur, 16px));
+  box-shadow: var(--ds-glass-shadow, 0 10px 30px -10px rgba(23, 22, 20, 0.16));
+  pointer-events: auto;
+}
+
+.sf3d-capsule button {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: transparent;
+  color: var(--ds-ink-muted, #5c5b57);
+  min-height: 33px;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition:
+    background-color 150ms var(--ds-ease, ease),
+    color 150ms var(--ds-ease, ease);
+}
+
+.sf3d-capsule button:hover {
+  color: var(--ds-ink, #171614);
+}
+
+.sf3d-capsule button[aria-pressed="true"] {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+}
+
+.sf3d-capsule-div {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--ds-hairline-strong, rgba(23, 22, 20, 0.16));
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Quiet Editorial Footer: Tabular Metrics + Collapsed Pattern Notes
+   -------------------------------------------------------------------------- */
+.sf3d-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--ds-rail-bg, rgba(255, 255, 255, 0.84));
+  border-top: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  font-size: 13px;
+  color: var(--ds-ink-muted, #5c5b57);
+  position: relative;
+}
+
+.sf3d-metrics {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink, #171614);
+  font-weight: 500;
+}
+
+.sf3d-metrics > span + span::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--ds-ink-subtle, #787670);
+}
+
+.sf3d-book-notes {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.sf3d-book-notes summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-ink-muted, #5c5b57);
+  white-space: nowrap;
+}
+
+.sf3d-book-notes summary:hover {
+  color: var(--ds-ink, #171614);
+}
+
+.sf3d-book-notes ul {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 8;
+  width: min(420px, 84vw);
+  margin: 0;
+  padding: 12px 14px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink, #171614);
+  border: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  border-radius: var(--ds-radius-rail, 14px);
+  box-shadow: var(--ds-glass-shadow, 0 10px 30px -10px rgba(23, 22, 20, 0.16));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sf3d-book-notes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf3d-book-ref {
+  font-size: 13px;
+  color: var(--ds-ink-muted, #5c5b57);
+}
+
+@media (max-width: 680px) {
+  .sf3d-stage.is-dual {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(2, minmax(220px, 1fr));
+  }
+
+  .sf3d-stage.is-dual .sf3d-pane + .sf3d-pane {
+    border-left: 0;
+    border-top: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  }
+
+  .sf3d-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

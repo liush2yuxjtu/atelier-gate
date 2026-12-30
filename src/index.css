@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./styles/design-system-tokens.css";
+@import "./styles/fabric-compare-redesign.css";
 
 :root {
   --bg-canvas: #f5f4f0;
@@ -41,6 +43,14 @@
   --shadow-node: 0 1px 2px rgba(17, 18, 20, 0.04), 0 14px 34px -14px rgba(17, 18, 20, 0.14);
   --shadow-node-active: 0 2px 6px rgba(217, 56, 30, 0.08), 0 22px 48px -16px rgba(17, 18, 20, 0.22);
   --shadow-float: 0 8px 32px -8px rgba(17, 18, 20, 0.16), 0 1px 2px rgba(17, 18, 20, 0.06);
+
+  /* FLORA spatial node canvas tokens */
+  --flora-glass: rgba(255, 255, 255, 0.88);
+  --flora-bar-bg: #171614;
+  --flora-bar-ink: #ffffff;
+  --flora-wire: rgba(17, 18, 20, 0.24);
+  --flora-wire-active: #d9381e;
+  --flora-wire-done: #0f7b4f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -72,6 +82,12 @@
     --figure-fill: #465264;
     --figure-line: #b3c0d1;
     --figure-measure: #ffac91;
+    --flora-glass: rgba(37, 36, 32, 0.88);
+    --flora-bar-bg: #f5f1e8;
+    --flora-bar-ink: #171614;
+    --flora-wire: rgba(245, 241, 232, 0.28);
+    --flora-wire-active: #ff967e;
+    --flora-wire-done: #84d8af;
   }
 
   .bg-\[var\(--ink\)\].text-white {
@@ -1791,6 +1807,11 @@ body {
   .lv-pill-group {
     flex: 0 1 auto;
     max-width: 100%;
+  }
+
+  .fabric-preview-stage .lv-hud-top > .lv-pill-group:first-child {
+    flex-wrap: wrap;
+    border-radius: 18px;
   }
 
   .lv-pill-group button {

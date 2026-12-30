@@ -6,6 +6,7 @@ import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue
 import { inspections } from "../shared/atlas-inspections.mjs";
 import { isCountReference, patternReferences } from "../shared/pattern-reference.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
+import { LOCKED_COMPARE_CLOTHS, getErpStretchTier } from "../shared/fabric-stretch-tiers.mjs";
 
 const GALLERY_SCRIPT = `document.getElementById("copy-brief").addEventListener("click", async ({ currentTarget }) => {
   const brief = document.getElementById("brief-md");
@@ -580,6 +581,14 @@ const SHIRT_FIT_REVIEW = {
   loose: ["宽松臀围待版师复核。肩宽上限待复核。", "Ask the patternmaker to review the loose hip and shoulder width limit."],
 };
 
+const REFERENCE_NAMES = {
+  heavy: ["硬挺厚料", "Heavy Leather"],
+  woven: ["低弹梭织", "Woven Oxford"],
+  sheer: ["轻薄斜裁", "Sheer Chiffon"],
+  puffer: ["绗缝夹棉", "Quilted Knit"],
+  knit: ["高弹针织", "High-Stretch Knit"],
+};
+
 function describeV2Spec(spec, isEn) {
   if (spec?.schemaVersion !== 2) return null;
   const label = (value) => typeof value === "string" && Object.hasOwn(V2_LABELS, value)
@@ -589,6 +598,10 @@ function describeV2Spec(spec, isEn) {
   const locale = isEn ? "en" : "zh-CN";
   const inline = (value) => typeof value === "string" ? value.replace(/[\r\n|]+/g, " ") : "";
   const { company } = fabric ?? {};
+  const reference = !fabric && LOCKED_COMPARE_CLOTHS.find(c => c.id === spec.fabricReference);
+  const comparison = spec.fabricDrapeCompare;
+  const drape = !fabric && Array.isArray(comparison?.entries) && comparison.entries.find(entry =>
+    entry?.presetId === comparison.selectedPresetId && entry?.grainDeg === comparison.grainDeg);
   const companyCode = [inline(company?.spu), inline(company?.colorCard)].filter(Boolean).join(" / ");
   const fabricCode = fabric?.availability === "sample"
     ? (isEn ? "Sample swatch" : "样布")
@@ -601,7 +614,12 @@ function describeV2Spec(spec, isEn) {
   const weightNote = company?.gsmSource === "estimated" ? (isEn ? "AI-estimated weight" : "AI估算克重") : "";
   const pomKeys = measurements?.category === undefined ? LEGACY_POM_KEYS : POM_KEYS;
   return {
-    fabric: format([inline(fabric?.name?.[locale]), fabricCode, label(fabric?.prototypeRoute), weightNote, ...risk]),
+    fabric: reference ? format([REFERENCE_NAMES[reference.id][isEn ? 1 : 0],
+      (isEn ? "Stretch reference " : "弹力参考 ") + getErpStretchTier(reference.tier).weftRange,
+      isEn ? "Swatch pending" : "色卡待选"])
+      : drape && [0, 45].includes(drape.grainDeg) ? format([inline(drape.label), drape.grainDeg + "°",
+        isEn ? "Drape reference" : "悬垂参考"])
+      : format([inline(fabric?.name?.[locale]), fabricCode, label(fabric?.prototypeRoute), weightNote, ...risk]),
     splicing: format([label(topology?.splicing)]),
     collar: format([label(topology?.collar), label(topology?.edgeFinish)]),
     sleeve: format([label(topology?.sleeve)]),
@@ -916,6 +934,39 @@ export function buildWorkerBriefMarkdown({
   const atlas = patternNotes(garment, isEn);
   if (atlas.rows.length) receiptTable.push("", "## " + atlas.title, "",
     ...atlas.rows.map((r) => "- " + localCheckMarkdownCell(r)), "");
+
+  const dials = Array.isArray(garment.garmentSpec?.parametricDials) ? garment.garmentSpec.parametricDials : [];
+  if (dials.length) {
+    receiptTable.push(
+      "",
+      isEn ? "## Parametric Silhouette Dials" : "## 廓形连续调节锁定项",
+      "",
+      ...dials.map((d) => `- ${localCheckMarkdownCell(d.label)} (${localCheckMarkdownCell(d.styleId)}): ${d.valueCm} cm (${isEn ? "baseline" : "基准"} ${d.baselineCm} cm)`),
+      "",
+    );
+  }
+
+  const crafts = Array.isArray(garment.garmentSpec?.localCrafts) ? garment.garmentSpec.localCrafts : [];
+  if (crafts.length) {
+    receiptTable.push(
+      "",
+      isEn ? "## 6-Family Local Craft Selections" : "## 原书六大族局部工艺清单",
+      "",
+      ...crafts.map((c) => `- ${localCheckMarkdownCell(c.label)} [${localCheckMarkdownCell(c.familyId)} / ${localCheckMarkdownCell(c.tier)}]${c.bookRef ? ` · ${localCheckMarkdownCell(c.bookRef)}` : ""}`),
+      "",
+    );
+  }
+
+  const drapeCompare = garment.garmentSpec?.fabricDrapeCompare;
+  if (drapeCompare && Array.isArray(drapeCompare.entries) && drapeCompare.entries.length) {
+    receiptTable.push(
+      "",
+      isEn ? "## Multi-Fabric Live Drape Comparison" : "## 多面料实测垂坠对照",
+      "",
+      ...drapeCompare.entries.map((e) => `- ${localCheckMarkdownCell(e.label)} (${e.grainDeg}°): ${isEn ? "drape" : "垂坠比"} ${e.drapeRatio} · ${isEn ? "hem" : "摆宽"} ${e.hemWidthCm} cm · ${isEn ? "folds" : "褶数"} ${e.foldCount}`),
+      "",
+    );
+  }
 
   if (!isEn) {
     const workOrderLines = [

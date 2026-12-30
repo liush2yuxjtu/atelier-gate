@@ -38,6 +38,7 @@ export interface Local3DCheckCardProps {
   garment: GarmentPackage;
   fabricTier: FabricElasticityTier;
   lockedChecks: LocalCheckReceipt[];
+  externalZone?: string | null;
   onLockCheck: (receipt: LocalCheckReceipt) => void;
   onRemoveCheck?: (zone: string) => void;
 }
@@ -173,6 +174,7 @@ export function Local3DCheckCard({
   garment,
   fabricTier,
   lockedChecks,
+  externalZone,
   onLockCheck,
   onRemoveCheck,
 }: Local3DCheckCardProps) {
@@ -187,9 +189,18 @@ export function Local3DCheckCard({
   }, [lockedChecks]);
 
   const [zone, setZone] = useState<PresetZoneId>(() => {
+    if (externalZone && (LOCAL_CHECK_ZONES as readonly string[]).includes(externalZone)) {
+      return externalZone as PresetZoneId;
+    }
     const firstLocked = LOCAL_CHECK_ZONES.find((z) => lockedChecks.some((c) => c.zone === z));
     return firstLocked ?? "flare-sleeve";
   });
+
+  useEffect(() => {
+    if (externalZone && (LOCAL_CHECK_ZONES as readonly string[]).includes(externalZone)) {
+      setZone(externalZone as PresetZoneId);
+    }
+  }, [externalZone]);
 
   const preset = LOCAL_CHECK_ZONE_PRESETS[zone];
   const existingLock = lockedByZone.get(zone);

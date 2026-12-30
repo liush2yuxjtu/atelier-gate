@@ -1,0 +1,5740 @@
+{
+ "rows": [
+  {
+   "id": "cat:01",
+   "kind": "family",
+   "label": "针织上装",
+   "aliases": [
+    "T恤",
+    "POLO",
+    "卫衣",
+    "打底衫",
+    "背心",
+    "吊带"
+   ],
+   "links": [
+    "t-shirt",
+    "polo-shirt",
+    "hoodie",
+    "tank-top",
+    "camisole",
+    "fs:aaron",
+    "fs:teagan",
+    "fs:sven",
+    "fs:toni"
+   ]
+  },
+  {
+   "id": "cat:02",
+   "kind": "family",
+   "label": "衬衫",
+   "aliases": [
+    "女式衬衫",
+    "雪纺衫",
+    "罩衫"
+   ],
+   "links": [
+    "shirt",
+    "blouse",
+    "smock",
+    "fs:simon",
+    "fs:simone"
+   ]
+  },
+  {
+   "id": "cat:03",
+   "kind": "family",
+   "label": "时装上衣",
+   "aliases": [
+    "女时装上衣",
+    "短外套",
+    "粗花呢外套"
+   ],
+   "links": [
+    "crop-top",
+    "peplum-top",
+    "wrap-top",
+    "fs:tina",
+    "fs:diana",
+    "fs:tamiko"
+   ]
+  },
+  {
+   "id": "cat:04",
+   "kind": "family",
+   "label": "夹克外套",
+   "aliases": [
+    "牛仔外套",
+    "防晒衣",
+    "茄克"
+   ],
+   "links": [
+    "denim-jacket",
+    "bomber-jacket",
+    "parka",
+    "fs:devon",
+    "fs:jett"
+   ]
+  },
+  {
+   "id": "cat:05",
+   "kind": "family",
+   "label": "羽绒棉服",
+   "aliases": [
+    "羽绒服",
+    "棉服",
+    "绗缝"
+   ],
+   "links": [
+    "puffer-jacket"
+   ]
+  },
+  {
+   "id": "cat:06",
+   "kind": "family",
+   "label": "大衣风衣",
+   "aliases": [
+    "大衣",
+    "风衣"
+   ],
+   "links": [
+    "overcoat",
+    "trench-coat",
+    "fs:carlton",
+    "fs:carlita"
+   ]
+  },
+  {
+   "id": "cat:07",
+   "kind": "family",
+   "label": "西装",
+   "aliases": [
+    "女式西装",
+    "套装",
+    "马甲"
+   ],
+   "links": [
+    "blazer",
+    "waistcoat",
+    "fs:jaeger",
+    "fs:wahid"
+   ]
+  },
+  {
+   "id": "cat:08",
+   "kind": "family",
+   "label": "针织裙装",
+   "aliases": [
+    "包臀裙",
+    "针织半身裙"
+   ],
+   "links": [
+    "pencil-skirt",
+    "mini-skirt",
+    "fs:penelope"
+   ]
+  },
+  {
+   "id": "cat:09",
+   "kind": "family",
+   "label": "梭织裙装",
+   "aliases": [
+    "一步裙",
+    "直裙",
+    "A字裙",
+    "褶裙",
+    "伞裙",
+    "圆裙",
+    "背带裙"
+   ],
+   "links": [
+    "a-line-skirt",
+    "pleated-skirt",
+    "circle-skirt",
+    "fs:sarah",
+    "fs:sandy",
+    "fs:sunny"
+   ]
+  },
+  {
+   "id": "cat:10",
+   "kind": "family",
+   "label": "针织裤装",
+   "aliases": [
+    "打底裤",
+    "瑜伽裤",
+    "运动裤",
+    "针织休闲裤"
+   ],
+   "links": [
+    "leggings",
+    "joggers",
+    "bike-shorts",
+    "fs:lily",
+    "fs:lumina",
+    "fs:lumira"
+   ]
+  },
+  {
+   "id": "cat:11",
+   "kind": "family",
+   "label": "梭织裤装",
+   "aliases": [
+    "西裤",
+    "牛仔裤",
+    "休闲裤",
+    "短裤",
+    "背带裤",
+    "裙裤"
+   ],
+   "links": [
+    "straight-pants",
+    "jeans",
+    "wide-leg-pants",
+    "shorts",
+    "culottes",
+    "fs:charlie",
+    "fs:crux",
+    "fs:paco",
+    "fs:opal",
+    "fs:shale",
+    "fs:waralee"
+   ]
+  },
+  {
+   "id": "cat:12",
+   "kind": "family",
+   "label": "针织连身",
+   "aliases": [
+    "针织连衣裙",
+    "POLO裙",
+    "连体泳衣"
+   ],
+   "links": [
+    "sweater-dress",
+    "unitard",
+    "fs:sasha",
+    "fs:onyx"
+   ]
+  },
+  {
+   "id": "cat:13",
+   "kind": "family",
+   "label": "连衣裙",
+   "aliases": [
+    "衬衫裙",
+    "吊带连衣裙"
+   ],
+   "links": [
+    "shirt-dress",
+    "slip-dress",
+    "puff-dress",
+    "a-line-dress",
+    "fs:sophie"
+   ]
+  },
+  {
+   "id": "cat:14",
+   "kind": "family",
+   "label": "连衣裤",
+   "aliases": [
+    "连体裤",
+    "连身工装"
+   ],
+   "links": [
+    "jumpsuit",
+    "coverall",
+    "romper",
+    "fs:otis",
+    "fs:onyx"
+   ]
+  },
+  {
+   "id": "cat:15",
+   "kind": "family",
+   "label": "内衣",
+   "aliases": [
+    "文胸",
+    "束身衣",
+    "内裤",
+    "胸衣"
+   ],
+   "links": [
+    "bra-corset",
+    "fs:cathrin",
+    "fs:bee",
+    "fs:bruce",
+    "fs:uma",
+    "fs:umbra"
+   ]
+  },
+  {
+   "id": "cat:16",
+   "kind": "family",
+   "label": "礼服",
+   "aliases": [
+    "婚纱",
+    "旗袍",
+    "中式服装"
+   ],
+   "links": [
+    "mermaid-dress",
+    "qipao",
+    "evening-qipao",
+    "fs:tristan"
+   ]
+  },
+  {
+   "id": "cat:17",
+   "kind": "family",
+   "label": "泳装运动",
+   "aliases": [
+    "泳裤",
+    "泳衣",
+    "运动内衣",
+    "骑行服"
+   ],
+   "links": [
+    "lingerie-swim",
+    "fs:shin",
+    "fs:shelly",
+    "fs:sabrina",
+    "fs:cornelius"
+   ]
+  },
+  {
+   "id": "cat:18",
+   "kind": "family",
+   "label": "儿童婴幼儿",
+   "aliases": [
+    "连体衣",
+    "围嘴",
+    "口水巾"
+   ],
+   "links": [
+    "romper",
+    "fs:otis",
+    "fs:bob"
+   ]
+  },
+  {
+   "id": "cat:19",
+   "kind": "family",
+   "label": "家居服",
+   "aliases": [
+    "睡衣",
+    "衬裙"
+   ],
+   "links": [
+    "slip-dress",
+    "fs:jane"
+   ]
+  },
+  {
+   "id": "cat:20",
+   "kind": "family",
+   "label": "配饰",
+   "aliases": [
+    "帽子",
+    "手袋",
+    "领带",
+    "领结",
+    "口罩",
+    "围裙"
+   ],
+   "links": [
+    "hood-draft",
+    "fs:florent",
+    "fs:holmes",
+    "fs:hortensia",
+    "fs:trayvon",
+    "fs:benjamin",
+    "fs:florence",
+    "fs:albert",
+    "fs:lucy"
+   ]
+  },
+  {
+   "id": "cat:21",
+   "kind": "family",
+   "label": "戏服与玩偶",
+   "aliases": [
+    "古装",
+    "扮演服",
+    "玩具"
+   ],
+   "links": [
+    "poncho",
+    "fs:gozer",
+    "fs:walburga",
+    "fs:tiberius",
+    "fs:lunetius",
+    "fs:polly",
+    "fs:octoplushy",
+    "fs:hi",
+    "fs:skully"
+   ]
+  },
+  {
+   "id": "cat:22",
+   "kind": "family",
+   "label": "基础原型",
+   "aliases": [
+    "衣身原型",
+    "裙原型",
+    "裤原型",
+    "基础部件"
+   ],
+   "links": [
+    "dart-transfer",
+    "fs:bella",
+    "fs:bibi",
+    "fs:bent",
+    "fs:brian",
+    "fs:breanna",
+    "fs:noble",
+    "fs:titan",
+    "fs:sarah",
+    "fs:library"
+   ]
+  },
+  {
+   "id": "S01",
+   "kind": "sleeve",
+   "label": "圆装袖（一片袖）",
+   "group": "装袖类",
+   "aliases": [
+    "圆装袖",
+    "一片袖",
+    "一片式装袖",
+    "装袖",
+    "正肩袖",
+    "常规袖",
+    "贴臂装袖",
+    "基础袖",
+    "set_in_long",
+    "set_in_short"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    3.0
+   ]
+  },
+  {
+   "id": "S02",
+   "kind": "sleeve",
+   "label": "二片袖（标准西装袖）",
+   "group": "装袖类",
+   "aliases": [
+    "二片袖",
+    "两片袖",
+    "标准西装袖",
+    "西装袖",
+    "大小袖",
+    "two_piece_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin",
+    "fs:carlton/carlton.topsleeve",
+    "fs:carlton/carlton.undersleeve"
+   ],
+   "bounds": [
+    1.5,
+    4.5
+   ]
+  },
+  {
+   "id": "S03",
+   "kind": "sleeve",
+   "label": "西装耸肩袖",
+   "group": "装袖类",
+   "aliases": [
+    "西装耸肩袖",
+    "耸肩袖",
+    "垫肩耸肩袖",
+    "pagoda_sleeve",
+    "power_shoulder_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    2.0,
+    4.5
+   ]
+  },
+  {
+   "id": "S04",
+   "kind": "sleeve",
+   "label": "三片袖",
+   "group": "装袖类",
+   "aliases": [
+    "三片袖",
+    "three_piece_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    1.5,
+    4.5
+   ]
+  },
+  {
+   "id": "S05",
+   "kind": "sleeve",
+   "label": "平装袖",
+   "group": "装袖类",
+   "aliases": [
+    "平装袖",
+    "低袖山装袖",
+    "休闲装袖",
+    "flat_set_in_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    1.5
+   ]
+  },
+  {
+   "id": "S06",
+   "kind": "sleeve",
+   "label": "落肩袖",
+   "group": "装袖类",
+   "aliases": [
+    "落肩袖",
+    "落肩",
+    "掉肩袖",
+    "落肩装袖",
+    "drop_shoulder"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    2.0
+   ]
+  },
+  {
+   "id": "S07",
+   "kind": "sleeve",
+   "label": "泡泡袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "泡泡袖",
+    "抽褶袖山袖",
+    "公主泡泡袖",
+    "puff_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin",
+    "puff-blouse",
+    "puff-dress"
+   ],
+   "bounds": [
+    0.5,
+    4.5
+   ]
+  },
+  {
+   "id": "S08",
+   "kind": "sleeve",
+   "label": "羊腿袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "羊腿袖",
+    "leg_of_mutton_sleeve",
+    "gigot_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    1.0,
+    4.5
+   ]
+  },
+  {
+   "id": "S09",
+   "kind": "sleeve",
+   "label": "主教袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "主教袖",
+    "灯笼克夫袖",
+    "bishop_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    3.0
+   ]
+  },
+  {
+   "id": "S10",
+   "kind": "sleeve",
+   "label": "喇叭袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "喇叭袖",
+    "广口袖",
+    "外扩喇叭袖",
+    "bell_sleeve",
+    "flare_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "flare-sleeve"
+   ],
+   "bounds": [
+    0.0,
+    3.0
+   ]
+  },
+  {
+   "id": "S11",
+   "kind": "sleeve",
+   "label": "灯笼袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "灯笼袖",
+    "微灯笼袖",
+    "lantern_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    3.5
+   ]
+  },
+  {
+   "id": "S12",
+   "kind": "sleeve",
+   "label": "荷叶袖",
+   "group": "造型装饰袖",
+   "aliases": [
+    "荷叶袖",
+    "荷叶边袖",
+    "波浪袖",
+    "flutter_sleeve",
+    "ruffle_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    2.5
+   ]
+  },
+  {
+   "id": "S13",
+   "kind": "sleeve",
+   "label": "插肩袖",
+   "group": "连衣结构袖",
+   "aliases": [
+    "插肩袖",
+    "拉克兰袖",
+    "牛角袖",
+    "raglan",
+    "raglan_sleeve"
+   ],
+   "rule": "join",
+   "integral": false,
+   "links": [
+    "v2_c7",
+    "sleeve-raglan"
+   ]
+  },
+  {
+   "id": "S14",
+   "kind": "sleeve",
+   "label": "连袖（原身出袖）",
+   "group": "连衣结构袖",
+   "aliases": [
+    "连袖",
+    "原身出袖",
+    "连身袖",
+    "和服袖",
+    "连肩袖",
+    "kimono_sleeve",
+    "grown_on_sleeve"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c7",
+    "sleeve-raglan"
+   ]
+  },
+  {
+   "id": "S15",
+   "kind": "sleeve",
+   "label": "蝙蝠袖（多尔曼袖）",
+   "group": "连衣结构袖",
+   "aliases": [
+    "蝙蝠袖",
+    "多尔曼袖",
+    "dolman_sleeve",
+    "batwing_sleeve"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c7",
+    "sleeve-raglan"
+   ]
+  },
+  {
+   "id": "S16",
+   "kind": "sleeve",
+   "label": "落肩连身袖",
+   "group": "连衣结构袖",
+   "aliases": [
+    "落肩连身袖",
+    "插片连身袖",
+    "gusset_kimono_sleeve"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c7",
+    "sleeve-raglan"
+   ]
+  },
+  {
+   "id": "S17",
+   "kind": "sleeve",
+   "label": "盖肩袖（小飞袖）",
+   "group": "短盖无袖类",
+   "aliases": [
+    "盖肩袖",
+    "小飞袖",
+    "飞袖",
+    "包肩袖",
+    "cap_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    2.0
+   ]
+  },
+  {
+   "id": "S18",
+   "kind": "sleeve",
+   "label": "花瓣袖",
+   "group": "短盖无袖类",
+   "aliases": [
+    "花瓣袖",
+    "郁金香袖",
+    "交叠袖",
+    "petal_sleeve",
+    "tulip_sleeve"
+   ],
+   "rule": "cap",
+   "integral": false,
+   "links": [
+    "v2_c6",
+    "sleeve-setin"
+   ],
+   "bounds": [
+    0.0,
+    2.0
+   ]
+  },
+  {
+   "id": "S19",
+   "kind": "sleeve",
+   "label": "无袖",
+   "group": "短盖无袖类",
+   "aliases": [
+    "无袖",
+    "背心袖窿",
+    "吊带无袖",
+    "sleeveless"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c5"
+   ]
+  },
+  {
+   "id": "C01",
+   "kind": "collar",
+   "label": "圆领",
+   "group": "无领类",
+   "aliases": [
+    "圆领",
+    "小圆领",
+    "标准圆领",
+    "贴颈圆领",
+    "crew",
+    "crew_neck",
+    "round_neck"
+   ],
+   "rule": "rib",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C02",
+   "kind": "collar",
+   "label": "V领",
+   "group": "无领类",
+   "aliases": [
+    "V领",
+    "v领",
+    "深V领",
+    "小V领",
+    "鸡心V领",
+    "v_neck",
+    "crossover_v"
+   ],
+   "rule": "rib",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C03",
+   "kind": "collar",
+   "label": "方领",
+   "group": "无领类",
+   "aliases": [
+    "方领",
+    "方形领",
+    "法式方领",
+    "square_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C04",
+   "kind": "collar",
+   "label": "船领",
+   "group": "无领类",
+   "aliases": [
+    "船领",
+    "一字船领",
+    "舟领",
+    "boat_neck",
+    "bateau_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C05",
+   "kind": "collar",
+   "label": "一字领",
+   "group": "无领类",
+   "aliases": [
+    "一字领",
+    "水平领",
+    "slash_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C06",
+   "kind": "collar",
+   "label": "露肩一字领",
+   "group": "无领类",
+   "aliases": [
+    "露肩一字领",
+    "一字肩",
+    "露肩领",
+    "斜肩领",
+    "不对称露肩领",
+    "单肩领",
+    "off_shoulder"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C07",
+   "kind": "collar",
+   "label": "U领",
+   "group": "无领类",
+   "aliases": [
+    "U领",
+    "u领",
+    "大U领",
+    "深U领",
+    "u_neck",
+    "scoop_neck"
+   ],
+   "rule": "rib",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C08",
+   "kind": "collar",
+   "label": "心形领",
+   "group": "无领类",
+   "aliases": [
+    "心形领",
+    "鸡心领",
+    "桃心领",
+    "sweetheart_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C09",
+   "kind": "collar",
+   "label": "大圆领",
+   "group": "无领类",
+   "aliases": [
+    "大圆领",
+    "宽圆领",
+    "wide_crew_neck"
+   ],
+   "rule": "rib",
+   "integral": true,
+   "links": [
+    "v2_c2",
+    "collarless-contour"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C10",
+   "kind": "collar",
+   "label": "中式立领",
+   "group": "立领类",
+   "aliases": [
+    "中式立领",
+    "旗袍领",
+    "中山领",
+    "mandarin_collar",
+    "mao_collar"
+   ],
+   "rule": "stand",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C11",
+   "kind": "collar",
+   "label": "小立领",
+   "group": "立领类",
+   "aliases": [
+    "小立领",
+    "立领",
+    "半高领",
+    "小高领",
+    "高领",
+    "堆堆领",
+    "烟管领",
+    "mock_neck",
+    "turtleneck",
+    "stand_collar"
+   ],
+   "rule": "stand",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C12",
+   "kind": "collar",
+   "label": "衬衫立领",
+   "group": "立领类",
+   "aliases": [
+    "衬衫立领",
+    "亨利立领",
+    "带嘴立领",
+    "band_collar",
+    "grandad_collar"
+   ],
+   "rule": "stand",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C13",
+   "kind": "collar",
+   "label": "马丁领",
+   "group": "立领类",
+   "aliases": [
+    "马丁领",
+    "V口立领",
+    "缺口立领",
+    "split_mandarin_collar"
+   ],
+   "rule": "stand",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C14",
+   "kind": "collar",
+   "label": "圆立领",
+   "group": "立领类",
+   "aliases": [
+    "圆立领",
+    "连裁圆立领",
+    "瓶颈领",
+    "funnel_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C15",
+   "kind": "collar",
+   "label": "衬衫领",
+   "group": "翻领类",
+   "aliases": [
+    "衬衫领",
+    "企领",
+    "尖翻领",
+    "标准翻领",
+    "翻领",
+    "shirt_collar",
+    "point_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand",
+    "fs:simon/simon.collar",
+    "fs:simon/simon.collarStand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C16",
+   "kind": "collar",
+   "label": "敞角领",
+   "group": "翻领类",
+   "aliases": [
+    "敞角领",
+    "八字领",
+    "温莎领",
+    "spread_collar",
+    "cutaway_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand",
+    "fs:simon/simon.collar",
+    "fs:simon/simon.collarStand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C17",
+   "kind": "collar",
+   "label": "纽扣领",
+   "group": "翻领类",
+   "aliases": [
+    "纽扣领",
+    "扣领尖衬衫领",
+    "button_down_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand",
+    "fs:simon/simon.collar",
+    "fs:simon/simon.collarStand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C18",
+   "kind": "collar",
+   "label": "彼得潘领",
+   "group": "翻领类",
+   "aliases": [
+    "彼得潘领",
+    "圆角翻领",
+    "peter_pan_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C19",
+   "kind": "collar",
+   "label": "古巴领",
+   "group": "翻领类",
+   "aliases": [
+    "古巴领",
+    "开领",
+    "度假翻领",
+    "camp_collar",
+    "cuban_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C20",
+   "kind": "collar",
+   "label": "娃娃领",
+   "group": "平贴领类",
+   "aliases": [
+    "娃娃领",
+    "大娃娃领",
+    "坦领",
+    "平翻领",
+    "baby_doll_collar",
+    "flat_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C21",
+   "kind": "collar",
+   "label": "海军领",
+   "group": "平贴领类",
+   "aliases": [
+    "海军领",
+    "水手领",
+    "sailor_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C22",
+   "kind": "collar",
+   "label": "荷叶边领",
+   "group": "平贴领类",
+   "aliases": [
+    "荷叶边领",
+    "荷叶领",
+    "波浪领",
+    "ruffle_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C23",
+   "kind": "collar",
+   "label": "西装戗驳领",
+   "group": "翻折领类",
+   "aliases": [
+    "西装戗驳领",
+    "戗驳领",
+    "枪驳领",
+    "peak_lapel"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "suit-lapel"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C24",
+   "kind": "collar",
+   "label": "西装平驳领",
+   "group": "翻折领类",
+   "aliases": [
+    "西装平驳领",
+    "平驳领",
+    "西装领",
+    "驳领",
+    "翻驳领",
+    "notch_lapel"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "suit-lapel"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C25",
+   "kind": "collar",
+   "label": "西装青果领",
+   "group": "翻折领类",
+   "aliases": [
+    "西装青果领",
+    "青果领",
+    "shawl_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "suit-lapel"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C26",
+   "kind": "collar",
+   "label": "POLO领",
+   "group": "翻折领类",
+   "aliases": [
+    "POLO领",
+    "polo领",
+    "Polo领",
+    "波罗领",
+    "polo_collar"
+   ],
+   "rule": "rib",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C27",
+   "kind": "collar",
+   "label": "风衣翻领",
+   "group": "翻折领类",
+   "aliases": [
+    "风衣翻领",
+    "风衣领",
+    "防风翻驳领",
+    "trench_collar",
+    "ulster_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C28",
+   "kind": "collar",
+   "label": "连立领",
+   "group": "连身领类",
+   "aliases": [
+    "连立领",
+    "连身立领",
+    "V叉连立领",
+    "grown_on_stand_collar"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.2
+  },
+  {
+   "id": "C29",
+   "kind": "collar",
+   "label": "连身荡领",
+   "group": "连身领类",
+   "aliases": [
+    "连身荡领",
+    "荡领",
+    "垂褶荡领",
+    "水波领",
+    "cowl_neck"
+   ],
+   "rule": "reference",
+   "integral": true,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C30",
+   "kind": "collar",
+   "label": "连帽领",
+   "group": "连身领类",
+   "aliases": [
+    "连帽领",
+    "连帽",
+    "卫衣帽",
+    "hood",
+    "hooded_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c8",
+    "hood-draft"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C31",
+   "kind": "collar",
+   "label": "蕾丝领",
+   "group": "装饰领类",
+   "aliases": [
+    "蕾丝领",
+    "花边领",
+    "lace_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C32",
+   "kind": "collar",
+   "label": "木耳边领",
+   "group": "装饰领类",
+   "aliases": [
+    "木耳边领",
+    "木耳领",
+    "小花边立领",
+    "lettuce_frill_collar",
+    "pie_crust_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C33",
+   "kind": "collar",
+   "label": "系带领",
+   "group": "装饰领类",
+   "aliases": [
+    "系带领",
+    "绑带领",
+    "tie_neck_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "C34",
+   "kind": "collar",
+   "label": "飘带领",
+   "group": "装饰领类",
+   "aliases": [
+    "飘带领",
+    "蝴蝶结飘带领",
+    "pussy_bow_collar",
+    "bow_tie_collar"
+   ],
+   "rule": "collar",
+   "integral": false,
+   "links": [
+    "v2_c3",
+    "collar-stand"
+   ],
+   "tolerance": 0.3
+  },
+  {
+   "id": "K01-01",
+   "kind": "craft",
+   "label": "分料裁剪",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-02",
+   "kind": "craft",
+   "label": "对条对格",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-03",
+   "kind": "craft",
+   "label": "对花",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-04",
+   "kind": "craft",
+   "label": "单向排料",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-05",
+   "kind": "craft",
+   "label": "倒顺毛",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-06",
+   "kind": "craft",
+   "label": "斜裁",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-07",
+   "kind": "craft",
+   "label": "对折裁剪",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-08",
+   "kind": "craft",
+   "label": "对称裁剪",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-09",
+   "kind": "craft",
+   "label": "净样",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-10",
+   "kind": "craft",
+   "label": "毛样",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-11",
+   "kind": "craft",
+   "label": "缝份",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-12",
+   "kind": "craft",
+   "label": "放码",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-13",
+   "kind": "craft",
+   "label": "直丝线",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-14",
+   "kind": "craft",
+   "label": "刀口",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K01-15",
+   "kind": "craft",
+   "label": "剪口",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K01-16",
+   "kind": "craft",
+   "label": "钻孔",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K01-17",
+   "kind": "craft",
+   "label": "对位点",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [
+    "精细对位",
+    "precision"
+   ],
+   "rule": "count",
+   "links": [
+    "fs:bee",
+    "fs:benjamin",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:cathrin",
+    "fs:devon",
+    "fs:hortensia",
+    "fs:jaeger",
+    "fs:noble",
+    "fs:octoplushy",
+    "fs:penelope",
+    "fs:polly",
+    "fs:skully",
+    "fs:trayvon",
+    "fs:tristan"
+   ]
+  },
+  {
+   "id": "K01-18",
+   "kind": "craft",
+   "label": "折线",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-19",
+   "kind": "craft",
+   "label": "熨烫线",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-20",
+   "kind": "craft",
+   "label": "缝合线",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K01-21",
+   "kind": "craft",
+   "label": "省尖标记",
+   "group": "裁剪与标记",
+   "area": "经向与对折边",
+   "hint": "裁剪前逐片核对用料和方向",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K02-01",
+   "kind": "craft",
+   "label": "平缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-02",
+   "kind": "craft",
+   "label": "四线拷边",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [
+    "包缝",
+    "overlock"
+   ],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-03",
+   "kind": "craft",
+   "label": "三线锁边",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-04",
+   "kind": "craft",
+   "label": "五线安全缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-05",
+   "kind": "craft",
+   "label": "来去缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [
+    "法式缝",
+    "french",
+    "seam"
+   ],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-06",
+   "kind": "craft",
+   "label": "包缝埋夹",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [
+    "flat-felled-seam"
+   ],
+   "rule": "join",
+   "links": [
+    "fs:ashley",
+    "fs:opal",
+    "fs:simon",
+    "fs:simone"
+   ]
+  },
+  {
+   "id": "K02-07",
+   "kind": "craft",
+   "label": "链式缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-08",
+   "kind": "craft",
+   "label": "双针埋夹",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-09",
+   "kind": "craft",
+   "label": "倒缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K02-10",
+   "kind": "craft",
+   "label": "骨位压线",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K02-11",
+   "kind": "craft",
+   "label": "平接缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-12",
+   "kind": "craft",
+   "label": "弧线拼缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [
+    "curved-seam"
+   ],
+   "rule": "join",
+   "links": [
+    "fs:aaron",
+    "fs:albert",
+    "fs:ashley",
+    "fs:bee",
+    "fs:bent",
+    "fs:bibi",
+    "fs:bob",
+    "fs:bruce",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:cathrin",
+    "fs:charlie",
+    "fs:cornelius",
+    "fs:crux",
+    "fs:diana",
+    "fs:florence",
+    "fs:florent",
+    "fs:hannah",
+    "fs:hi",
+    "fs:holmes",
+    "fs:hortensia",
+    "fs:huey",
+    "fs:hugo",
+    "fs:jaeger",
+    "fs:lily",
+    "fs:lucy",
+    "fs:lumina",
+    "fs:lumira",
+    "fs:noble",
+    "fs:octoplushy",
+    "fs:onyx",
+    "fs:opal",
+    "fs:paco",
+    "fs:penelope",
+    "fs:percy",
+    "fs:polly",
+    "fs:sabrina",
+    "fs:sandy",
+    "fs:sarah",
+    "fs:sasha",
+    "fs:shelly",
+    "fs:shin",
+    "fs:simon",
+    "fs:simone",
+    "fs:skully",
+    "fs:sven",
+    "fs:tamiko",
+    "fs:teagan",
+    "fs:tina",
+    "fs:toni",
+    "fs:tristan",
+    "fs:uma",
+    "fs:umbra",
+    "fs:wahid",
+    "fs:waralee",
+    "fs:yuri"
+   ]
+  },
+  {
+   "id": "K02-13",
+   "kind": "craft",
+   "label": "肩缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-14",
+   "kind": "craft",
+   "label": "侧缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-15",
+   "kind": "craft",
+   "label": "袖底缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-16",
+   "kind": "craft",
+   "label": "后中破缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-17",
+   "kind": "craft",
+   "label": "裤内缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K02-18",
+   "kind": "craft",
+   "label": "裆缝",
+   "group": "拼缝",
+   "area": "相邻净缝线",
+   "hint": "量净缝长。先扣除设计吃势",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K03-01",
+   "kind": "craft",
+   "label": "折边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "hem"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:aaron",
+    "fs:albert",
+    "fs:ashley",
+    "fs:bee",
+    "fs:bent",
+    "fs:bibi",
+    "fs:bruce",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:charlie",
+    "fs:diana",
+    "fs:gozer",
+    "fs:jaeger",
+    "fs:jane",
+    "fs:lily",
+    "fs:lunetius",
+    "fs:onyx",
+    "fs:opal",
+    "fs:paco",
+    "fs:penelope",
+    "fs:percy",
+    "fs:sandy",
+    "fs:sarah",
+    "fs:sasha",
+    "fs:shale",
+    "fs:shelly",
+    "fs:shin",
+    "fs:simon",
+    "fs:simone",
+    "fs:sunny",
+    "fs:teagan",
+    "fs:tina",
+    "fs:toni",
+    "fs:wahid",
+    "fs:walburga",
+    "fs:waralee",
+    "fs:yuri"
+   ]
+  },
+  {
+   "id": "K03-02",
+   "kind": "craft",
+   "label": "单折边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-03",
+   "kind": "craft",
+   "label": "双折边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-04",
+   "kind": "craft",
+   "label": "卷边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-05",
+   "kind": "craft",
+   "label": "砍车折边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "坎车",
+    "冚车",
+    "coverstitch",
+    "hem",
+    "砍车2cm"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:aaron",
+    "fs:albert",
+    "fs:ashley",
+    "fs:bee",
+    "fs:bent",
+    "fs:bibi",
+    "fs:bruce",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:charlie",
+    "fs:diana",
+    "fs:gozer",
+    "fs:jaeger",
+    "fs:jane",
+    "fs:lily",
+    "fs:lunetius",
+    "fs:onyx",
+    "fs:opal",
+    "fs:paco",
+    "fs:penelope",
+    "fs:percy",
+    "fs:sandy",
+    "fs:sarah",
+    "fs:sasha",
+    "fs:shale",
+    "fs:shelly",
+    "fs:shin",
+    "fs:simon",
+    "fs:simone",
+    "fs:sunny",
+    "fs:teagan",
+    "fs:tina",
+    "fs:toni",
+    "fs:wahid",
+    "fs:walburga",
+    "fs:waralee",
+    "fs:yuri"
+   ]
+  },
+  {
+   "id": "K03-06",
+   "kind": "craft",
+   "label": "窄双针",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-07",
+   "kind": "craft",
+   "label": "明线",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "topstitch"
+   ],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-08",
+   "kind": "craft",
+   "label": "止口压线",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-09",
+   "kind": "craft",
+   "label": "暗缝撬边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K03-10",
+   "kind": "craft",
+   "label": "三折边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K03-11",
+   "kind": "craft",
+   "label": "四折包边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "拉捆",
+    "捆条",
+    "包边",
+    "binding"
+   ],
+   "rule": "binding",
+   "links": []
+  },
+  {
+   "id": "K03-12",
+   "kind": "craft",
+   "label": "内捆",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "binding",
+   "links": []
+  },
+  {
+   "id": "K03-13",
+   "kind": "craft",
+   "label": "外捆",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "binding",
+   "links": []
+  },
+  {
+   "id": "K03-14",
+   "kind": "craft",
+   "label": "斜条包边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "bias-tape"
+   ],
+   "rule": "binding",
+   "links": [
+    "fs:bob",
+    "fs:sasha"
+   ]
+  },
+  {
+   "id": "K03-15",
+   "kind": "craft",
+   "label": "针织包边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [
+    "针织贴条",
+    "knit-band",
+    "knit-binding"
+   ],
+   "rule": "binding",
+   "links": [
+    "fs:aaron",
+    "fs:albert",
+    "fs:teagan",
+    "fs:tina",
+    "fs:toni"
+   ]
+  },
+  {
+   "id": "K03-16",
+   "kind": "craft",
+   "label": "滚边",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "piping",
+   "links": []
+  },
+  {
+   "id": "K03-17",
+   "kind": "craft",
+   "label": "绳芯出芽",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "piping",
+   "links": []
+  },
+  {
+   "id": "K03-18",
+   "kind": "craft",
+   "label": "拔车",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K03-19",
+   "kind": "craft",
+   "label": "透明条",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K03-20",
+   "kind": "craft",
+   "label": "贴条",
+   "group": "边缘与止口",
+   "area": "领口、袖口或下摆",
+   "hint": "核对展开宽度与成品折宽",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-01",
+   "kind": "craft",
+   "label": "绱袖",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [
+    "装袖",
+    "袖山",
+    "吃势",
+    "set-in",
+    "sleeve",
+    "set-sleeve"
+   ],
+   "rule": "cap",
+   "links": [
+    "fs:bent",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:devon",
+    "fs:jaeger",
+    "fs:jett"
+   ],
+   "bounds": [
+    0,
+    4.5
+   ]
+  },
+  {
+   "id": "K04-02",
+   "kind": "craft",
+   "label": "平装袖",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [
+    "flat-sleeve"
+   ],
+   "rule": "cap",
+   "links": [
+    "fs:bibi",
+    "fs:brian",
+    "fs:diana",
+    "fs:hannah",
+    "fs:huey",
+    "fs:simon",
+    "fs:simone",
+    "fs:sven",
+    "fs:teagan",
+    "fs:tina",
+    "fs:toni",
+    "fs:yuri"
+   ],
+   "bounds": [
+    0,
+    1.5
+   ]
+  },
+  {
+   "id": "K04-03",
+   "kind": "craft",
+   "label": "插肩缝",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [
+    "raglan",
+    "raglan-sleeve"
+   ],
+   "rule": "join",
+   "links": [
+    "fs:hannah",
+    "fs:hugo",
+    "fs:shelly",
+    "fs:toni"
+   ]
+  },
+  {
+   "id": "K04-04",
+   "kind": "craft",
+   "label": "上领",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "collar",
+   "links": [],
+   "tolerance": 0.3
+  },
+  {
+   "id": "K04-05",
+   "kind": "craft",
+   "label": "翻领盖缝",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "cover",
+   "links": []
+  },
+  {
+   "id": "K04-06",
+   "kind": "craft",
+   "label": "立领",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "stand",
+   "links": [],
+   "tolerance": 0.2
+  },
+  {
+   "id": "K04-07",
+   "kind": "craft",
+   "label": "罗纹",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [
+    "螺纹",
+    "rib",
+    "neckband",
+    "ribbing"
+   ],
+   "rule": "rib",
+   "links": [
+    "fs:hannah",
+    "fs:huey",
+    "fs:hugo",
+    "fs:jett",
+    "fs:onyx",
+    "fs:sven",
+    "fs:tina"
+   ]
+  },
+  {
+   "id": "K04-08",
+   "kind": "craft",
+   "label": "挖领",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K04-09",
+   "kind": "craft",
+   "label": "袖口克夫",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [
+    "袖英",
+    "袖头",
+    "袖克夫"
+   ],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K04-10",
+   "kind": "craft",
+   "label": "双层袖口",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K04-11",
+   "kind": "craft",
+   "label": "袖衩",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-12",
+   "kind": "craft",
+   "label": "宝剑头袖衩",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-13",
+   "kind": "craft",
+   "label": "包边袖衩",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-14",
+   "kind": "craft",
+   "label": "明门襟",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-15",
+   "kind": "craft",
+   "label": "暗门襟",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-16",
+   "kind": "craft",
+   "label": "假门襟",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-17",
+   "kind": "craft",
+   "label": "半开门襟",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K04-18",
+   "kind": "craft",
+   "label": "门襟做光",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K04-19",
+   "kind": "craft",
+   "label": "后领水滴洞",
+   "group": "领袖与门襟",
+   "area": "领窝、肩点、袖衩或前中",
+   "hint": "核对左右方向和接缝起止点",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K05-01",
+   "kind": "craft",
+   "label": "缝省",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [
+    "dart"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:bella",
+    "fs:breanna",
+    "fs:charlie",
+    "fs:crux",
+    "fs:hi",
+    "fs:polly",
+    "fs:sarah"
+   ]
+  },
+  {
+   "id": "K05-02",
+   "kind": "craft",
+   "label": "胸省转移",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K05-03",
+   "kind": "craft",
+   "label": "腰省",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K05-04",
+   "kind": "craft",
+   "label": "公主线",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [
+    "princess-seam"
+   ],
+   "rule": "join",
+   "links": [
+    "fs:carlita",
+    "fs:noble",
+    "fs:sasha"
+   ]
+  },
+  {
+   "id": "K05-05",
+   "kind": "craft",
+   "label": "刀背缝",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K05-06",
+   "kind": "craft",
+   "label": "抽褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [
+    "缩褶",
+    "抽皱",
+    "gathering"
+   ],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-07",
+   "kind": "craft",
+   "label": "抽褶加织带",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-08",
+   "kind": "craft",
+   "label": "橡筋缩褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [
+    "shirring",
+    "皮筋",
+    "橡筋"
+   ],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-09",
+   "kind": "craft",
+   "label": "肩褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-10",
+   "kind": "craft",
+   "label": "腰褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-11",
+   "kind": "craft",
+   "label": "工字褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-12",
+   "kind": "craft",
+   "label": "单向褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-13",
+   "kind": "craft",
+   "label": "对褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [
+    "打褶",
+    "pleat"
+   ],
+   "rule": "pleat",
+   "links": [
+    "fs:sunny"
+   ]
+  },
+  {
+   "id": "K05-14",
+   "kind": "craft",
+   "label": "箱褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-15",
+   "kind": "craft",
+   "label": "风琴褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-16",
+   "kind": "craft",
+   "label": "细褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-17",
+   "kind": "craft",
+   "label": "捏褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "pleat",
+   "links": []
+  },
+  {
+   "id": "K05-18",
+   "kind": "craft",
+   "label": "荷叶边",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-19",
+   "kind": "craft",
+   "label": "木耳边",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K05-20",
+   "kind": "craft",
+   "label": "垂褶",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K05-21",
+   "kind": "craft",
+   "label": "扭结",
+   "group": "立体造型",
+   "area": "胸、腰、肩或下摆",
+   "hint": "先定完成量。单列每个折位",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K06-01",
+   "kind": "craft",
+   "label": "装里",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [
+    "里布",
+    "里料",
+    "lining",
+    "lining"
+   ],
+   "rule": "reference",
+   "links": [
+    "fs:carlita",
+    "fs:carlton",
+    "fs:holmes",
+    "fs:hortensia",
+    "fs:jaeger",
+    "fs:jett",
+    "fs:onyx",
+    "fs:trayvon",
+    "fs:wahid"
+   ]
+  },
+  {
+   "id": "K06-02",
+   "kind": "craft",
+   "label": "全里",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K06-03",
+   "kind": "craft",
+   "label": "半里",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K06-04",
+   "kind": "craft",
+   "label": "活里",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K06-05",
+   "kind": "craft",
+   "label": "里布跳褶",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K06-06",
+   "kind": "craft",
+   "label": "袋布",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K06-07",
+   "kind": "craft",
+   "label": "挂面",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [
+    "贴边",
+    "facing"
+   ],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K06-08",
+   "kind": "craft",
+   "label": "领贴",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K06-09",
+   "kind": "craft",
+   "label": "袖窿贴",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K06-10",
+   "kind": "craft",
+   "label": "下摆内贴",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K06-11",
+   "kind": "craft",
+   "label": "车贴",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K06-12",
+   "kind": "craft",
+   "label": "返口",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K06-13",
+   "kind": "craft",
+   "label": "吊袢",
+   "group": "里布与贴边",
+   "area": "里布、挂面和反折边",
+   "hint": "检查里外层转折余量与返口",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-01",
+   "kind": "craft",
+   "label": "粘衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "interfacing"
+   ],
+   "rule": "reference",
+   "links": [
+    "fs:ashley",
+    "fs:benjamin",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:cathrin",
+    "fs:charlie",
+    "fs:jaeger",
+    "fs:percy",
+    "fs:simon",
+    "fs:simone",
+    "fs:wahid"
+   ]
+  },
+  {
+   "id": "K07-02",
+   "kind": "craft",
+   "label": "烫衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K07-03",
+   "kind": "craft",
+   "label": "50D针织朴",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "针织衬",
+    "针织朴"
+   ],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K07-04",
+   "kind": "craft",
+   "label": "50D布朴",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "布衬",
+    "机织衬"
+   ],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K07-05",
+   "kind": "craft",
+   "label": "30D薄衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "30D朴",
+    "朴30D"
+   ],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K07-06",
+   "kind": "craft",
+   "label": "无纺衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K07-07",
+   "kind": "craft",
+   "label": "朴条",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "防拉条",
+    "牵条",
+    "stay",
+    "tape"
+   ],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-08",
+   "kind": "craft",
+   "label": "夹圈防拉条",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-09",
+   "kind": "craft",
+   "label": "拉链止口衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-10",
+   "kind": "craft",
+   "label": "垫肩",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "肩棉",
+    "shoulder",
+    "pad"
+   ],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-11",
+   "kind": "craft",
+   "label": "袖山棉",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K07-12",
+   "kind": "craft",
+   "label": "鱼骨",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [
+    "boning"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:cathrin"
+   ]
+  },
+  {
+   "id": "K07-13",
+   "kind": "craft",
+   "label": "胸垫",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K07-14",
+   "kind": "craft",
+   "label": "领角削衬",
+   "group": "衬件与支撑",
+   "area": "折口和受力点",
+   "hint": "核对衬片范围与热缩试样",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-01",
+   "kind": "craft",
+   "label": "装拉链",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "拉锁",
+    "拉链",
+    "zipper",
+    "zipper"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:ashley",
+    "fs:charlie",
+    "fs:cornelius",
+    "fs:crux",
+    "fs:hortensia",
+    "fs:huey",
+    "fs:onyx",
+    "fs:penelope"
+   ]
+  },
+  {
+   "id": "K08-02",
+   "kind": "craft",
+   "label": "隐形拉链",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "隐拉",
+    "invisible",
+    "zipper"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:ashley",
+    "fs:charlie",
+    "fs:cornelius",
+    "fs:crux",
+    "fs:hortensia",
+    "fs:huey",
+    "fs:onyx",
+    "fs:penelope"
+   ]
+  },
+  {
+   "id": "K08-03",
+   "kind": "craft",
+   "label": "双头拉链",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-04",
+   "kind": "craft",
+   "label": "开尾拉链",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-05",
+   "kind": "craft",
+   "label": "裤门襟",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "fly"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:ashley",
+    "fs:charlie",
+    "fs:cornelius",
+    "fs:crux"
+   ]
+  },
+  {
+   "id": "K08-06",
+   "kind": "craft",
+   "label": "钉扣",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "button"
+   ],
+   "rule": "count",
+   "links": [
+    "fs:ashley",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:charlie",
+    "fs:cornelius",
+    "fs:crux",
+    "fs:jaeger",
+    "fs:jett",
+    "fs:opal",
+    "fs:percy",
+    "fs:sandy",
+    "fs:simon",
+    "fs:simone",
+    "fs:wahid",
+    "fs:yuri"
+   ]
+  },
+  {
+   "id": "K08-07",
+   "kind": "craft",
+   "label": "锁眼",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "buttonhole"
+   ],
+   "rule": "count",
+   "links": [
+    "fs:ashley",
+    "fs:devon"
+   ]
+  },
+  {
+   "id": "K08-08",
+   "kind": "craft",
+   "label": "装饰扣",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K08-09",
+   "kind": "craft",
+   "label": "四合扣",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "snap"
+   ],
+   "rule": "count",
+   "links": [
+    "fs:bob",
+    "fs:jett"
+   ]
+  },
+  {
+   "id": "K08-10",
+   "kind": "craft",
+   "label": "盘扣",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K08-11",
+   "kind": "craft",
+   "label": "钩眼",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K08-12",
+   "kind": "craft",
+   "label": "耳仔纽袢",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-13",
+   "kind": "craft",
+   "label": "松紧带",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [
+    "elastic"
+   ],
+   "rule": "ratio",
+   "links": [
+    "fs:bruce",
+    "fs:lily",
+    "fs:lumina",
+    "fs:lumira",
+    "fs:paco",
+    "fs:sabrina",
+    "fs:shale",
+    "fs:shin",
+    "fs:uma",
+    "fs:umbra"
+   ]
+  },
+  {
+   "id": "K08-14",
+   "kind": "craft",
+   "label": "橡筋袖口",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K08-15",
+   "kind": "craft",
+   "label": "抽绳",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-16",
+   "kind": "craft",
+   "label": "系带",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-17",
+   "kind": "craft",
+   "label": "飘带",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K08-18",
+   "kind": "craft",
+   "label": "蝴蝶结",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K08-19",
+   "kind": "craft",
+   "label": "魔术贴",
+   "group": "开合与辅料",
+   "area": "门襟、腰头或开口",
+   "hint": "核对启闭方向和有效长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-01",
+   "kind": "craft",
+   "label": "贴袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [
+    "pocket"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:albert",
+    "fs:ashley",
+    "fs:carlita",
+    "fs:carlton",
+    "fs:cornelius",
+    "fs:crux",
+    "fs:devon",
+    "fs:huey",
+    "fs:hugo",
+    "fs:jaeger",
+    "fs:opal",
+    "fs:paco",
+    "fs:percy",
+    "fs:shale"
+   ]
+  },
+  {
+   "id": "K09-02",
+   "kind": "craft",
+   "label": "侧缝袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [
+    "seam-pocket"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:charlie"
+   ]
+  },
+  {
+   "id": "K09-03",
+   "kind": "craft",
+   "label": "斜插袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-04",
+   "kind": "craft",
+   "label": "嵌线袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [
+    "welt-pocket"
+   ],
+   "rule": "spec",
+   "links": [
+    "fs:carlita",
+    "fs:carlton",
+    "fs:charlie",
+    "fs:jaeger",
+    "fs:jett",
+    "fs:paco",
+    "fs:wahid",
+    "fs:waralee"
+   ]
+  },
+  {
+   "id": "K09-05",
+   "kind": "craft",
+   "label": "单嵌线袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-06",
+   "kind": "craft",
+   "label": "双嵌线袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-07",
+   "kind": "craft",
+   "label": "袋盖",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-08",
+   "kind": "craft",
+   "label": "立体袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-09",
+   "kind": "craft",
+   "label": "隐形拉链袋",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K09-10",
+   "kind": "craft",
+   "label": "袋口打枣",
+   "group": "口袋",
+   "area": "袋口与袋布",
+   "hint": "核对手伸入的净开口长度",
+   "aliases": [
+    "打结",
+    "加固",
+    "bartack"
+   ],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K10-01",
+   "kind": "craft",
+   "label": "拼料",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-02",
+   "kind": "craft",
+   "label": "撞色拼接",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-03",
+   "kind": "craft",
+   "label": "透视网纱",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-04",
+   "kind": "craft",
+   "label": "弹力网拼接",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [
+    "弹力拼缝",
+    "stretch"
+   ],
+   "rule": "join",
+   "links": [
+    "fs:aaron",
+    "fs:bee",
+    "fs:bruce",
+    "fs:lumina",
+    "fs:lumira",
+    "fs:onyx",
+    "fs:sabrina",
+    "fs:shelly",
+    "fs:shin"
+   ]
+  },
+  {
+   "id": "K10-05",
+   "kind": "craft",
+   "label": "蕾丝拼接",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-06",
+   "kind": "craft",
+   "label": "植绒网纱",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-07",
+   "kind": "craft",
+   "label": "皮料拼接",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-08",
+   "kind": "craft",
+   "label": "胸杯拼接",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "join",
+   "links": []
+  },
+  {
+   "id": "K10-09",
+   "kind": "craft",
+   "label": "花边出芽",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K10-10",
+   "kind": "craft",
+   "label": "双层叠裁",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K10-11",
+   "kind": "craft",
+   "label": "贴布绣",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K10-12",
+   "kind": "craft",
+   "label": "刺绣",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K10-13",
+   "kind": "craft",
+   "label": "印花",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K10-14",
+   "kind": "craft",
+   "label": "镂空",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K10-15",
+   "kind": "craft",
+   "label": "钉珠",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K10-16",
+   "kind": "craft",
+   "label": "绗缝",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K10-17",
+   "kind": "craft",
+   "label": "充绒分仓",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K10-18",
+   "kind": "craft",
+   "label": "防水压胶",
+   "group": "拼料与装饰",
+   "area": "异料交界与叠层",
+   "hint": "查两层弹性差。核对透底范围",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K11-01",
+   "kind": "craft",
+   "label": "归拔整烫",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-02",
+   "kind": "craft",
+   "label": "定型",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-03",
+   "kind": "craft",
+   "label": "整烫",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-04",
+   "kind": "craft",
+   "label": "剪线头",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-05",
+   "kind": "craft",
+   "label": "洗水标",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K11-06",
+   "kind": "craft",
+   "label": "尺码标",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "count",
+   "links": []
+  },
+  {
+   "id": "K11-07",
+   "kind": "craft",
+   "label": "拉力复核",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-08",
+   "kind": "craft",
+   "label": "缩水率",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "ratio",
+   "links": []
+  },
+  {
+   "id": "K11-09",
+   "kind": "craft",
+   "label": "量成品",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "spec",
+   "links": []
+  },
+  {
+   "id": "K11-10",
+   "kind": "craft",
+   "label": "验针",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "K11-11",
+   "kind": "craft",
+   "label": "包装",
+   "group": "后整与质检",
+   "area": "成品与里侧",
+   "hint": "核对封样和尺寸表",
+   "aliases": [],
+   "rule": "reference",
+   "links": []
+  },
+  {
+   "id": "P01-01",
+   "kind": "part",
+   "label": "前片",
+   "group": "衣身",
+   "aliases": [
+    "front",
+    "body_front"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-02",
+   "kind": "part",
+   "label": "后片",
+   "group": "衣身",
+   "aliases": [
+    "back",
+    "body_back"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-03",
+   "kind": "part",
+   "label": "前中片",
+   "group": "衣身",
+   "aliases": [
+    "frontInside"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-04",
+   "kind": "part",
+   "label": "后中片",
+   "group": "衣身",
+   "aliases": [
+    "backInside"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-05",
+   "kind": "part",
+   "label": "侧片",
+   "group": "衣身",
+   "aliases": [
+    "sidePanel",
+    "side"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-06",
+   "kind": "part",
+   "label": "侧前片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-07",
+   "kind": "part",
+   "label": "侧后片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-08",
+   "kind": "part",
+   "label": "过肩",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-09",
+   "kind": "part",
+   "label": "育克",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-10",
+   "kind": "part",
+   "label": "胸省片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-11",
+   "kind": "part",
+   "label": "公主线片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-12",
+   "kind": "part",
+   "label": "肩片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-13",
+   "kind": "part",
+   "label": "肋片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-14",
+   "kind": "part",
+   "label": "拼接片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-15",
+   "kind": "part",
+   "label": "前胸片",
+   "group": "衣身",
+   "aliases": [
+    "chestPiece",
+    "bib"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-16",
+   "kind": "part",
+   "label": "胸兜片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-17",
+   "kind": "part",
+   "label": "摆片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-18",
+   "kind": "part",
+   "label": "荷叶摆",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-19",
+   "kind": "part",
+   "label": "三角插片",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P01-20",
+   "kind": "part",
+   "label": "腋下插角",
+   "group": "衣身",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-01",
+   "kind": "part",
+   "label": "袖片",
+   "group": "袖部",
+   "aliases": [
+    "sleeve"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-02",
+   "kind": "part",
+   "label": "大袖片",
+   "group": "袖部",
+   "aliases": [
+    "topsleeve",
+    "topSleeve"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-03",
+   "kind": "part",
+   "label": "小袖片",
+   "group": "袖部",
+   "aliases": [
+    "undersleeve",
+    "underSleeve"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-04",
+   "kind": "part",
+   "label": "上袖",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-05",
+   "kind": "part",
+   "label": "下袖",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-06",
+   "kind": "part",
+   "label": "袖肘片",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-07",
+   "kind": "part",
+   "label": "袖衩",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-08",
+   "kind": "part",
+   "label": "袖衩大宝剑",
+   "group": "袖部",
+   "aliases": [
+    "sleevePlacketOverlap"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-09",
+   "kind": "part",
+   "label": "小宝剑",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-10",
+   "kind": "part",
+   "label": "袖口克夫",
+   "group": "袖部",
+   "aliases": [
+    "cuff"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-11",
+   "kind": "part",
+   "label": "袖口罗纹",
+   "group": "袖部",
+   "aliases": [
+    "sleeveRibbing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-12",
+   "kind": "part",
+   "label": "袖里布",
+   "group": "袖部",
+   "aliases": [
+    "lining_sleeve"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-13",
+   "kind": "part",
+   "label": "袖口贴边",
+   "group": "袖部",
+   "aliases": [
+    "cuffFacing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-14",
+   "kind": "part",
+   "label": "袖袢",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P02-15",
+   "kind": "part",
+   "label": "袖山棉",
+   "group": "袖部",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-01",
+   "kind": "part",
+   "label": "领片",
+   "group": "领帽",
+   "aliases": [
+    "collar"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-02",
+   "kind": "part",
+   "label": "领座",
+   "group": "领帽",
+   "aliases": [
+    "collarStand"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-03",
+   "kind": "part",
+   "label": "领台",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-04",
+   "kind": "part",
+   "label": "上领",
+   "group": "领帽",
+   "aliases": [
+    "upperCollar"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-05",
+   "kind": "part",
+   "label": "底领",
+   "group": "领帽",
+   "aliases": [
+    "underCollar"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-06",
+   "kind": "part",
+   "label": "翻领",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-07",
+   "kind": "part",
+   "label": "驳头",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-08",
+   "kind": "part",
+   "label": "串口",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-09",
+   "kind": "part",
+   "label": "领条",
+   "group": "领帽",
+   "aliases": [
+    "neckband",
+    "collarBand"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-10",
+   "kind": "part",
+   "label": "罗纹领口",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-11",
+   "kind": "part",
+   "label": "领贴",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-12",
+   "kind": "part",
+   "label": "领捆条",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-13",
+   "kind": "part",
+   "label": "帽片",
+   "group": "领帽",
+   "aliases": [
+    "hood"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-14",
+   "kind": "part",
+   "label": "帽侧片",
+   "group": "领帽",
+   "aliases": [
+    "hoodSide"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-15",
+   "kind": "part",
+   "label": "帽中片",
+   "group": "领帽",
+   "aliases": [
+    "hoodCenter"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-16",
+   "kind": "part",
+   "label": "帽前片",
+   "group": "领帽",
+   "aliases": [
+    "hoodFront"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-17",
+   "kind": "part",
+   "label": "帽里",
+   "group": "领帽",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-18",
+   "kind": "part",
+   "label": "帽檐",
+   "group": "领帽",
+   "aliases": [
+    "visor"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P03-19",
+   "kind": "part",
+   "label": "帽檐衬",
+   "group": "领帽",
+   "aliases": [
+    "brimInterfacing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-01",
+   "kind": "part",
+   "label": "裤前片",
+   "group": "下装",
+   "aliases": [
+    "front_leg"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-02",
+   "kind": "part",
+   "label": "裤后片",
+   "group": "下装",
+   "aliases": [
+    "back_leg"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-03",
+   "kind": "part",
+   "label": "裤腿",
+   "group": "下装",
+   "aliases": [
+    "leg"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-04",
+   "kind": "part",
+   "label": "内腿片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-05",
+   "kind": "part",
+   "label": "外腿片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-06",
+   "kind": "part",
+   "label": "膝片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-07",
+   "kind": "part",
+   "label": "后育克",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-08",
+   "kind": "part",
+   "label": "裆底片",
+   "group": "下装",
+   "aliases": [
+    "crotchGusset"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-09",
+   "kind": "part",
+   "label": "裙片",
+   "group": "下装",
+   "aliases": [
+    "skirt",
+    "skirt_panel"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-10",
+   "kind": "part",
+   "label": "裙前片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-11",
+   "kind": "part",
+   "label": "裙后片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-12",
+   "kind": "part",
+   "label": "裙侧片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-13",
+   "kind": "part",
+   "label": "裙摆",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-14",
+   "kind": "part",
+   "label": "裙褶片",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-15",
+   "kind": "part",
+   "label": "腰头",
+   "group": "下装",
+   "aliases": [
+    "waistband"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-16",
+   "kind": "part",
+   "label": "弧形腰头",
+   "group": "下装",
+   "aliases": [
+    "waistbandCurved"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-17",
+   "kind": "part",
+   "label": "腰里",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-18",
+   "kind": "part",
+   "label": "腰带",
+   "group": "下装",
+   "aliases": [
+    "belt"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-19",
+   "kind": "part",
+   "label": "裤袢",
+   "group": "下装",
+   "aliases": [
+    "beltLoops"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-20",
+   "kind": "part",
+   "label": "腰袢",
+   "group": "下装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-21",
+   "kind": "part",
+   "label": "裤脚边",
+   "group": "下装",
+   "aliases": [
+    "legband"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-22",
+   "kind": "part",
+   "label": "脚口罗纹",
+   "group": "下装",
+   "aliases": [
+    "legRibbing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-23",
+   "kind": "part",
+   "label": "门襟贴",
+   "group": "下装",
+   "aliases": [
+    "flyFacing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-24",
+   "kind": "part",
+   "label": "门襟里襟",
+   "group": "下装",
+   "aliases": [
+    "flyshield"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P04-25",
+   "kind": "part",
+   "label": "拉链护片",
+   "group": "下装",
+   "aliases": [
+    "zipperguard",
+    "zipperGuard"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-01",
+   "kind": "part",
+   "label": "袋布",
+   "group": "口袋",
+   "aliases": [
+    "pocketBag"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-02",
+   "kind": "part",
+   "label": "袋盖",
+   "group": "口袋",
+   "aliases": [
+    "pocketflap",
+    "pocketFlap"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-03",
+   "kind": "part",
+   "label": "贴袋",
+   "group": "口袋",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-04",
+   "kind": "part",
+   "label": "袋嵌线",
+   "group": "口袋",
+   "aliases": [
+    "pocketWelt",
+    "pocket_welt"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-05",
+   "kind": "part",
+   "label": "袋垫布",
+   "group": "口袋",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-06",
+   "kind": "part",
+   "label": "袋贴",
+   "group": "口袋",
+   "aliases": [
+    "pocket-facing",
+    "pocketFacing",
+    "pocket_facing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-07",
+   "kind": "part",
+   "label": "袋衬",
+   "group": "口袋",
+   "aliases": [
+    "pocketInterfacing"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-08",
+   "kind": "part",
+   "label": "袋里",
+   "group": "口袋",
+   "aliases": [
+    "pocketLining"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-09",
+   "kind": "part",
+   "label": "前袋",
+   "group": "口袋",
+   "aliases": [
+    "frontpocket"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-10",
+   "kind": "part",
+   "label": "后袋",
+   "group": "口袋",
+   "aliases": [
+    "pocketBack",
+    "backPocket",
+    "backpocket",
+    "pocket_back"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-11",
+   "kind": "part",
+   "label": "胸袋布",
+   "group": "口袋",
+   "aliases": [
+    "chestPocketBag"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-12",
+   "kind": "part",
+   "label": "内袋布",
+   "group": "口袋",
+   "aliases": [
+    "innerPocketBag"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-13",
+   "kind": "part",
+   "label": "工装袋",
+   "group": "口袋",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P05-14",
+   "kind": "part",
+   "label": "袋袢",
+   "group": "口袋",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-01",
+   "kind": "part",
+   "label": "门襟",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-02",
+   "kind": "part",
+   "label": "扣眼门襟",
+   "group": "开合与装饰",
+   "aliases": [
+    "buttonholePlacket"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-03",
+   "kind": "part",
+   "label": "纽扣门襟",
+   "group": "开合与装饰",
+   "aliases": [
+    "buttonPlacket"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-04",
+   "kind": "part",
+   "label": "里襟",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-05",
+   "kind": "part",
+   "label": "挂面",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-06",
+   "kind": "part",
+   "label": "挡风片",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-07",
+   "kind": "part",
+   "label": "开衩片",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-08",
+   "kind": "part",
+   "label": "袢带",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-09",
+   "kind": "part",
+   "label": "耳仔",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-10",
+   "kind": "part",
+   "label": "系带",
+   "group": "开合与装饰",
+   "aliases": [
+    "neckTie",
+    "bandTie"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-11",
+   "kind": "part",
+   "label": "飘带",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-12",
+   "kind": "part",
+   "label": "蝴蝶结",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-13",
+   "kind": "part",
+   "label": "绳道",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-14",
+   "kind": "part",
+   "label": "捆条",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-15",
+   "kind": "part",
+   "label": "滚条",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-16",
+   "kind": "part",
+   "label": "花边",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P06-17",
+   "kind": "part",
+   "label": "荷叶边",
+   "group": "开合与装饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-01",
+   "kind": "part",
+   "label": "前身里布",
+   "group": "里布与衬",
+   "aliases": [
+    "lining_front",
+    "frontLining"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-02",
+   "kind": "part",
+   "label": "后身里布",
+   "group": "里布与衬",
+   "aliases": [
+    "lining_back"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-03",
+   "kind": "part",
+   "label": "裙里",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-04",
+   "kind": "part",
+   "label": "裤里",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-05",
+   "kind": "part",
+   "label": "袖窿贴",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-06",
+   "kind": "part",
+   "label": "下摆贴",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-07",
+   "kind": "part",
+   "label": "领衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-08",
+   "kind": "part",
+   "label": "门襟衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-09",
+   "kind": "part",
+   "label": "袖口衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-10",
+   "kind": "part",
+   "label": "腰衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-11",
+   "kind": "part",
+   "label": "胸衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-12",
+   "kind": "part",
+   "label": "肩衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-13",
+   "kind": "part",
+   "label": "前身衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-14",
+   "kind": "part",
+   "label": "下摆衬",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-15",
+   "kind": "part",
+   "label": "垫肩",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-16",
+   "kind": "part",
+   "label": "朴条",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P07-17",
+   "kind": "part",
+   "label": "嵌条",
+   "group": "里布与衬",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-01",
+   "kind": "part",
+   "label": "罩杯",
+   "group": "内衣与泳装",
+   "aliases": [
+    "cup"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-02",
+   "kind": "part",
+   "label": "上杯",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-03",
+   "kind": "part",
+   "label": "下杯",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-04",
+   "kind": "part",
+   "label": "杯侧片",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-05",
+   "kind": "part",
+   "label": "鸡心",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-06",
+   "kind": "part",
+   "label": "下扒",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-07",
+   "kind": "part",
+   "label": "侧比",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-08",
+   "kind": "part",
+   "label": "后比",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-09",
+   "kind": "part",
+   "label": "肩带",
+   "group": "内衣与泳装",
+   "aliases": [
+    "strap"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-10",
+   "kind": "part",
+   "label": "耳片",
+   "group": "内衣与泳装",
+   "aliases": [
+    "ear"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-11",
+   "kind": "part",
+   "label": "背扣",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-12",
+   "kind": "part",
+   "label": "裆里",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-13",
+   "kind": "part",
+   "label": "钢圈套",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-14",
+   "kind": "part",
+   "label": "骨条通道",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P08-15",
+   "kind": "part",
+   "label": "弹力网布",
+   "group": "内衣与泳装",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-01",
+   "kind": "part",
+   "label": "包身",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-02",
+   "kind": "part",
+   "label": "包底",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-03",
+   "kind": "part",
+   "label": "包侧片",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-04",
+   "kind": "part",
+   "label": "包盖",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-05",
+   "kind": "part",
+   "label": "包带",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-06",
+   "kind": "part",
+   "label": "提手",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-07",
+   "kind": "part",
+   "label": "里袋",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-08",
+   "kind": "part",
+   "label": "领带大头",
+   "group": "配饰",
+   "aliases": [
+    "fabricTip"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-09",
+   "kind": "part",
+   "label": "领带小头",
+   "group": "配饰",
+   "aliases": [
+    "fabricTail"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-10",
+   "kind": "part",
+   "label": "领结片",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-11",
+   "kind": "part",
+   "label": "帽顶",
+   "group": "配饰",
+   "aliases": [
+    "crown"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-12",
+   "kind": "part",
+   "label": "头片",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-13",
+   "kind": "part",
+   "label": "面片",
+   "group": "配饰",
+   "aliases": [
+    "face"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-14",
+   "kind": "part",
+   "label": "眼片",
+   "group": "配饰",
+   "aliases": [
+    "eye"
+   ],
+   "rule": "spec"
+  },
+  {
+   "id": "P09-15",
+   "kind": "part",
+   "label": "触手拼片",
+   "group": "配饰",
+   "aliases": [],
+   "rule": "spec"
+  }
+ ],
+ "designNames": {
+  "aaron": "工字背心",
+  "albert": "围裙",
+  "ashley": "A字短裤",
+  "bee": "比基尼上衣",
+  "bella": "女装衣身原型",
+  "benjamin": "领结",
+  "bent": "男装两片袖原型",
+  "bibi": "针织衣身原型",
+  "bob": "口水巾",
+  "breanna": "女式衣身原型",
+  "brian": "男式衣身原型",
+  "bruce": "平角内裤",
+  "carlita": "女大衣",
+  "carlton": "男大衣",
+  "cathrin": "束身衣",
+  "charlie": "斜纹休闲裤",
+  "cornelius": "骑行马裤",
+  "crux": "攀岩裤",
+  "devon": "牛仔夹克",
+  "diana": "垂褶上衣",
+  "florence": "口罩",
+  "florent": "鸭舌帽",
+  "gozer": "幽灵斗篷",
+  "hannah": "连帽衫",
+  "hi": "鲨鱼玩偶",
+  "holmes": "猎鹿帽",
+  "hortensia": "手提包",
+  "huey": "连帽卫衣",
+  "hugo": "插肩连帽衫",
+  "jaeger": "西装夹克",
+  "jane": "古典衬裙",
+  "jett": "拉链夹克",
+  "library": "部件示例库",
+  "lily": "弹力打底裤",
+  "lucy": "系带口袋",
+  "lumina": "运动紧身裤",
+  "lumira": "拼片紧身裤",
+  "lunetius": "披风",
+  "noble": "公主线原型",
+  "octoplushy": "章鱼玩偶",
+  "onyx": "连身衣",
+  "opal": "背带裤",
+  "otis": "婴儿连体衣",
+  "paco": "松紧腰长裤",
+  "penelope": "铅笔裙",
+  "percy": "灯笼裤",
+  "polly": "毛绒玩偶",
+  "sabrina": "运动上衣",
+  "sandy": "圆裙",
+  "sarah": "半裙原型",
+  "sasha": "滑冰连衣裙",
+  "shale": "短裤",
+  "shelly": "泳衣上装",
+  "shin": "男式泳裤",
+  "simon": "男式衬衫",
+  "simone": "女式衬衫",
+  "skully": "吉祥物",
+  "sophie": "吊带连衣裙",
+  "sunny": "侧开衩半裙",
+  "sven": "圆领卫衣",
+  "tamiko": "零浪费上衣",
+  "teagan": "T恤",
+  "tiberius": "古典长袍",
+  "tina": "交叠上衣",
+  "titan": "裤装原型",
+  "toni": "针织上衣",
+  "trayvon": "领带",
+  "tristan": "束带上衣",
+  "uma": "女式内裤",
+  "umbra": "内裤",
+  "wahid": "西装马甲",
+  "walburga": "罩袍",
+  "waralee": "裹身裤",
+  "yuri": "套头毛衣"
+ },
+ "partNames": {
+  "front": "前片",
+  "body_front": "前片",
+  "back": "后片",
+  "body_back": "后片",
+  "frontBase": "前身基型",
+  "backBase": "后身基型",
+  "body": "连身片",
+  "frontRight": "右前片",
+  "frontLeft": "左前片",
+  "frontInside": "前中片",
+  "frontOutside": "前侧片",
+  "frontSidePanel": "前侧片",
+  "frontOutsideAbove": "前侧上片",
+  "frontOutsideBelow": "前侧下片",
+  "frontBottom": "前下片",
+  "backInside": "后中片",
+  "backOutside": "后侧片",
+  "backSide": "后侧片",
+  "sidePanel": "侧片",
+  "side": "侧片",
+  "frontYoke": "前过肩",
+  "yoke": "后过肩",
+  "backYoke": "后过肩",
+  "chestPiece": "前胸片",
+  "bib": "前胸片",
+  "bibPlacket": "胸兜门襟",
+  "lining_front": "前身里布",
+  "frontLining": "前身里布",
+  "lining_back": "后身里布",
+  "lining_sleeve": "袖里布",
+  "backStay": "后背衬",
+  "frontFacing": "前贴边",
+  "facingFront": "前贴边",
+  "facingBack": "后贴边",
+  "frontSideDart": "前片侧省",
+  "fbaFront": "全胸调整前片",
+  "sleeve": "袖片",
+  "longsleeve": "长袖片",
+  "shortsleeve": "短袖片",
+  "raglanSleeve": "插肩袖",
+  "topsleeve": "大袖片",
+  "topSleeve": "大袖片",
+  "undersleeve": "小袖片",
+  "underSleeve": "小袖片",
+  "sleevecap": "袖山",
+  "twoPartSleeve": "两片袖基型",
+  "cuff": "袖口克夫",
+  "cuffFacing": "袖口贴边",
+  "sleeveRibbing": "袖口罗纹",
+  "sleevePlacketOverlap": "袖衩大宝剑",
+  "sleevePlacketUnderlap": "袖衩小宝剑",
+  "armBinding": "袖窿包条",
+  "armholeBinding": "袖窿包条",
+  "collar": "领片",
+  "upperCollar": "上领",
+  "underCollar": "底领",
+  "collarStand": "领座",
+  "neckband": "领条",
+  "collarBand": "领条",
+  "collar_ribbing": "领口罗纹",
+  "neckBinding": "领口捆条",
+  "bindingNeckFront": "前领捆条",
+  "bindingNeckBack": "后领捆条",
+  "neckBack": "后颈片",
+  "neckTie": "系带",
+  "bandTie": "系带",
+  "buttonholePlacket": "扣眼门襟",
+  "buttonPlacket": "纽扣门襟",
+  "hood": "帽片",
+  "hoodCenter": "帽中片",
+  "hoodSide": "帽侧片",
+  "hoodFront": "帽前片",
+  "threePartHood": "三片帽基型",
+  "front_leg": "裤前片",
+  "back_leg": "裤后片",
+  "pants": "裤身",
+  "pantsProto": "裤子原型",
+  "leg": "裤腿",
+  "legband": "裤脚边",
+  "legRibbing": "脚口罗纹",
+  "legbandKeystone": "脚口嵌片",
+  "bindingLeg": "腿口包条",
+  "crotchGusset": "裆底片",
+  "gusset": "插片",
+  "flyFacing": "门襟贴",
+  "flyExtension": "门襟延长片",
+  "flyshield": "门襟里襟",
+  "zipperguard": "拉链护片",
+  "zipperGuard": "拉链护片",
+  "zipperPanel": "拉链拼片",
+  "waistband": "腰头",
+  "waistbanda": "腰头副片",
+  "waistbandCurved": "弧形腰头",
+  "waistband-front": "前腰头",
+  "waistbandFront": "前腰头",
+  "waist_front": "前腰头",
+  "waistband-back": "后腰头",
+  "waistbandBack": "后腰头",
+  "waist_back": "后腰头",
+  "waistband_left": "左腰头",
+  "waistband_right": "右腰头",
+  "waist_side": "侧腰片",
+  "waistband_ends": "腰头端片",
+  "belt": "腰带",
+  "beltLoops": "裤袢",
+  "skirt": "裙片",
+  "skirt_panel": "裙片",
+  "half_circle": "半圆裙片",
+  "tier_1": "上层裙片",
+  "tier_2": "中层裙片",
+  "tier_3": "下层裙片",
+  "peplumFront": "前荷叶摆",
+  "peplumBack": "后荷叶摆",
+  "pocket": "口袋",
+  "pocketBack": "后袋",
+  "backPocket": "后袋",
+  "backpocket": "后袋",
+  "pocket_back": "后袋",
+  "pocketflap": "袋盖",
+  "pocketFlap": "袋盖",
+  "pocketWelt": "袋嵌线",
+  "pocket_welt": "袋嵌线",
+  "pocketBag": "袋布",
+  "pocketLining": "袋里",
+  "chestPocketBag": "胸袋布",
+  "chestPocketWelt": "胸袋嵌线",
+  "innerPocketBag": "内袋布",
+  "innerPocketWelt": "内袋嵌线",
+  "innerPocketTab": "内袋袢",
+  "pocket-facing": "袋贴",
+  "pocketFacing": "袋贴",
+  "pocket_facing": "袋贴",
+  "pocketInterfacing": "袋衬",
+  "frontpocket": "前袋",
+  "frontPocketBag": "前袋布",
+  "pocket_bag_front": "前袋布",
+  "frontPocketFacing": "前袋贴",
+  "frontpocketfacing": "前袋贴",
+  "frontpocketcargo": "前工装袋",
+  "backPocketBag": "后袋布",
+  "backPocketFacing": "后袋贴",
+  "backpocketfacing": "后袋贴",
+  "backPocketInterfacing": "后袋衬",
+  "backPocketWelt": "后袋嵌线",
+  "backPocketWeltInterfacing": "后袋嵌线衬",
+  "backpocketcargo": "后工装袋",
+  "pocketBib": "胸兜袋",
+  "pocketSlash": "斜插袋",
+  "pocketSlashShield": "斜插袋垫布",
+  "pocketCarpenter": "工具袋",
+  "pocketCarpenterExtra": "工具袋附片",
+  "hammerLoop": "工具袢",
+  "binding": "贴条",
+  "strap": "肩带",
+  "strapFront": "前肩带",
+  "backStrap": "后背带",
+  "strapBack": "后背带",
+  "cup": "罩杯",
+  "panel": "拼片",
+  "panels": "拼片",
+  "frontPanel": "前拼片",
+  "backPanel": "后拼片",
+  "bottomPanel": "底片",
+  "sidePanelReinforcement": "侧加固片",
+  "inset": "镶片",
+  "crown": "帽顶",
+  "visor": "帽檐",
+  "brimTop": "帽檐面",
+  "brimBottom": "帽檐底",
+  "brimInterfacing": "帽檐衬",
+  "fabricLoop": "领带袢",
+  "fabricTip": "领带大头",
+  "fabricTail": "领带小头",
+  "interfacingTip": "领带大头衬",
+  "interfacingTail": "领带小头衬",
+  "liningTip": "领带大头里",
+  "liningTail": "领带小头里",
+  "mask": "口罩",
+  "base": "主体基型",
+  "shape": "主体基型",
+  "basepoints": "基础定位点",
+  "backPoints": "后片定位点",
+  "frontPoints": "前片定位点",
+  "frontpoints": "前片定位点",
+  "frontpocketpoints": "前袋定位点",
+  "backpocketpoints": "后袋定位点",
+  "frontArmholeCalculation": "前袖窿计算",
+  "backArmholeCalculation": "后袖窿计算",
+  "rectangle": "矩形片",
+  "ghost": "斗篷",
+  "lacerna": "斗篷",
+  "tunica": "长袍",
+  "mini": "缩样",
+  "preview": "缩样",
+  "cutout": "挖空片",
+  "tail": "尾片",
+  "ear": "耳片",
+  "nose": "鼻片",
+  "head_back": "头后片",
+  "face": "面片",
+  "top": "头顶片",
+  "cheek": "脸颊",
+  "cheekbone": "脸颊",
+  "belly": "腹片",
+  "foot": "脚片",
+  "arm_bottom": "触手底",
+  "arm_top": "触手面",
+  "mouth": "嘴片",
+  "uppermouth": "上唇",
+  "lowermouth": "下唇",
+  "upperTeeth": "上齿",
+  "lowerTeeth": "下齿",
+  "lowerjaw": "下颌",
+  "jawfloor": "下颌",
+  "topOfFin": "上鳍",
+  "bottomOfFin": "下鳍",
+  "aboveMouth": "嘴上片",
+  "forehead": "额头",
+  "faceForelock": "额毛",
+  "hairBack": "后发片",
+  "hairForelockTriangle": "额发三角片",
+  "anthro_foot_sole": "拟人脚底",
+  "anthro_foot_upper": "拟人脚面",
+  "anthro_leg_inner": "拟人腿内",
+  "anthro_leg_outer": "拟人腿外",
+  "snout_forehead": "吻部额片",
+  "snout_head_side": "吻部侧片",
+  "snout_nose_top": "吻部鼻面",
+  "bow1": "领结片1",
+  "bow2": "领结片2",
+  "bow3": "领结片3",
+  "panel1": "拼片1",
+  "panel2": "拼片2",
+  "panel3": "拼片3",
+  "panel4": "拼片4",
+  "panel5": "拼片5",
+  "panel6": "拼片6",
+  "headSection1": "头拼片1",
+  "headSection2": "头拼片2",
+  "armSection1": "触手拼片1",
+  "armSection2": "触手拼片2",
+  "eye1": "眼片1",
+  "eye2": "眼片2",
+  "eye3": "眼片3",
+  "eye": "眼片",
+  "head1": "头片1",
+  "head2": "头片2",
+  "head3": "头片3"
+ },
+ "techniques": {
+  "hem": "折边",
+  "stretch": "弹力拼缝",
+  "knit-binding": "针织包边",
+  "curved-seam": "弧线拼缝",
+  "pocket": "贴袋",
+  "button": "钉扣",
+  "buttonhole": "锁眼",
+  "flat-felled-seam": "包缝埋夹",
+  "fly": "裤门襟",
+  "interfacing": "粘衬",
+  "zipper": "装拉链",
+  "precision": "精细对位",
+  "dart": "缝省",
+  "block": "原型制图",
+  "set-sleeve": "绱袖",
+  "flat-sleeve": "平装袖",
+  "bias-tape": "斜条包边",
+  "snap": "四合扣",
+  "elastic": "松紧带",
+  "welt-pocket": "嵌线袋",
+  "lining": "装里",
+  "princess-seam": "公主线",
+  "boning": "鱼骨",
+  "seam-pocket": "侧缝袋",
+  "ribbing": "罗纹",
+  "raglan-sleeve": "插肩缝",
+  "pleat": "打褶",
+  "knit-band": "针织贴条"
+ }
+}

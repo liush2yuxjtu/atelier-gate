@@ -39,6 +39,7 @@ import {
 } from "../../lib/trackpadGestures";
 import type {
   FabricChoice,
+  FabricDrapeCompareReceipt,
   FabricElasticityTier,
   FabricSelection,
   GarmentFeel,
@@ -47,6 +48,7 @@ import type {
   VolumeTier,
 } from "../../lib/types";
 import { DesignerFabricCompare } from "./DesignerFabricCompare";
+import { MultiFabricDrapeStage } from "./MultiFabricDrapeStage";
 
 const GRID_W = 25;
 const GRID_H = 25;
@@ -57,9 +59,11 @@ const CORNER_INDICES = [0, GRID_W - 1, GRID_H * GRID_W - 1, (GRID_H - 1) * GRID_
 const CORNER_LABELS = ["C1", "C2", "C3", "C4"] as const;
 const TRYON_RIG_ID = 5;
 const COMPARE_RIG_ID = 6;
+const MULTI_DRAPE_RIG_ID = 7;
 
 const RIGS = [
   { id: 0, key: "v2.preview.rig.drape" },
+  { id: MULTI_DRAPE_RIG_ID, key: "v2.preview.rig.multiDrape" },
   { id: 1, key: "v2.preview.rig.hang" },
   { id: 4, key: "v2.preview.rig.ruching" },
   { id: 2, key: "v2.preview.rig.cantilever" },
@@ -260,6 +264,7 @@ export function Fabric3DPreviewPlaceholder({
   onL4Metrics,
   onTryOnReport,
   onSelectStretchTier,
+  onSelectMultiDrape,
 }: {
   selected: boolean;
   volumeTier: VolumeTier;
@@ -273,6 +278,7 @@ export function Fabric3DPreviewPlaceholder({
   onL4Metrics?: (metrics: { cornerHeightsCm: [number, number, number, number]; digitalFolds: number }) => void;
   onTryOnReport?: (report: SloperTryOnAudit) => void;
   onSelectStretchTier?: (tier: FabricElasticityTier) => void;
+  onSelectMultiDrape?: (presetId: string, receipt: FabricDrapeCompareReceipt) => void;
 }) {
   const { t, locale } = useI18n();
   const stageRef = useRef<HTMLElement>(null);
@@ -777,9 +783,12 @@ export function Fabric3DPreviewPlaceholder({
   const prevRigRef = useRef<number>(rig);
   // React to rig / physics / grain / dye / viewMode / wind / gravity updates
   useEffect(() => {
-    const wasNonSim = prevRigRef.current === TRYON_RIG_ID || prevRigRef.current === COMPARE_RIG_ID;
+    const wasNonSim =
+      prevRigRef.current === TRYON_RIG_ID ||
+      prevRigRef.current === COMPARE_RIG_ID ||
+      prevRigRef.current === MULTI_DRAPE_RIG_ID;
     prevRigRef.current = rig;
-    if (rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID) return;
+    if (rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID || rig === MULTI_DRAPE_RIG_ID) return;
     const sim = simRef.current;
     if (!sim) return;
     const needReinit =
@@ -1320,10 +1329,11 @@ export function Fabric3DPreviewPlaceholder({
       data-ready={ready ? "true" : "false"}
       data-tryon-active={rig === TRYON_RIG_ID ? "true" : "false"}
       data-compare-active={rig === COMPARE_RIG_ID ? "true" : "false"}
+      data-multidrape-active={rig === MULTI_DRAPE_RIG_ID ? "true" : "false"}
     >
       <canvas
         ref={canvasRef}
-        hidden={rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID}
+        hidden={rig === TRYON_RIG_ID || rig === COMPARE_RIG_ID || rig === MULTI_DRAPE_RIG_ID}
         className="fabric-preview-figure lv-canvas"
         aria-label={t("v2.preview.canvasAria")}
         data-tug={hand}
@@ -1364,6 +1374,14 @@ export function Fabric3DPreviewPlaceholder({
         <DesignerFabricCompare
           activeTier={fabric?.elasticityTier ?? null}
           onApplyStretchTier={onSelectStretchTier}
+        />
+      ) : null}
+
+      {rig === MULTI_DRAPE_RIG_ID ? (
+        <MultiFabricDrapeStage
+          activeFabric={fabric}
+          garment={garment}
+          onSelectFabricPreset={onSelectMultiDrape}
         />
       ) : null}
 
@@ -1463,7 +1481,9 @@ export function Fabric3DPreviewPlaceholder({
                       ? "tryon"
                       : item.id === COMPARE_RIG_ID
                         ? "compare"
-                        : t(item.key),
+                        : item.id === MULTI_DRAPE_RIG_ID
+                          ? "multi_drape"
+                          : t(item.key),
                 });
               }}
             >
@@ -1471,7 +1491,7 @@ export function Fabric3DPreviewPlaceholder({
             </button>
           ))}
         </div>
-        {rig !== COMPARE_RIG_ID ? (
+        {rig !== COMPARE_RIG_ID && rig !== MULTI_DRAPE_RIG_ID ? (
           <div className="lv-pill-group" role="group" aria-label={t("v2.preview.viewLabel")}>
             {SHADERS.map((item) => (
               <button
@@ -1489,7 +1509,7 @@ export function Fabric3DPreviewPlaceholder({
             ))}
           </div>
         ) : null}
-        {rig !== TRYON_RIG_ID && rig !== COMPARE_RIG_ID ? (
+        {rig !== TRYON_RIG_ID && rig !== COMPARE_RIG_ID && rig !== MULTI_DRAPE_RIG_ID ? (
           <div className="lv-pill-group lv-pill-compact" role="group" aria-label={t("v2.preview.grainLabel")}>
             {GRAINS.map((item) => (
               <button
@@ -1509,7 +1529,7 @@ export function Fabric3DPreviewPlaceholder({
       </div>
 
       {/* Top-Right Quiet Material Telemetry Strip */}
-      {rig !== COMPARE_RIG_ID ? (
+      {rig !== COMPARE_RIG_ID && rig !== MULTI_DRAPE_RIG_ID ? (
         <div className="lv-telemetry" aria-live="polite">
           <span className="lv-tel-title">{activeName}</span>
           <span className="lv-tel-sep" aria-hidden="true">·</span>
@@ -1527,7 +1547,7 @@ export function Fabric3DPreviewPlaceholder({
       ) : null}
 
       {/* Bottom Floating Lite Viewer Control Capsule */}
-      {rig !== COMPARE_RIG_ID ? (
+      {rig !== COMPARE_RIG_ID && rig !== MULTI_DRAPE_RIG_ID ? (
       <div className="fabric-preview-caption" onPointerDown={(e) => e.stopPropagation()}>
         <div role="group" aria-label={t("v2.preview.controls")} className="fabric-preview-capsule">
           {rig === TRYON_RIG_ID ? (

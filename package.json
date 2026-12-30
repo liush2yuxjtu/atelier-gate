@@ -19,8 +19,10 @@
     "verify:tla": "node scripts/verify_tla.mjs",
     "verify:machines": "node scripts/verify_machines.mjs",
     "verify:i18n": "node scripts/verify-i18n.mjs",
+    "verify:design": "node scripts/verify-design-system.mjs",
+    "sync:catalog": "node scripts/sync-garment-catalog.mjs",
     "verify:mcp": "node api/.agents/skills/verify/scripts/mcp_local_live.mjs",
-    "verify:shift-left": "npm test && npm run typecheck && npm run verify:machines && npm run verify:tla && npm run build && npm run verify:i18n",
+    "verify:shift-left": "npm test && npm run typecheck && npm run verify:design && npm run verify:machines && npm run verify:tla && npm run build && npm run verify:i18n",
     "verify": "npm run verify:shift-left && node api/.agents/skills/verify/scripts/api_live.mjs && npm run verify:mcp && node site/.agents/skills/verify/scripts/site_app_live.mjs --no-browser"
   },
   "dependencies": {

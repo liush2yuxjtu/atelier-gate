@@ -1,0 +1,327 @@
+.multi-drape {
+  --drape-ink: #171614;
+  --drape-muted: #61594f;
+  --drape-line: rgba(24, 23, 21, 0.11);
+  background: #f7f5f0;
+  color: var(--drape-ink);
+  container-type: inline-size;
+  display: grid;
+  font-size: 13px;
+  grid-template-rows: 42px 1fr minmax(36px, auto);
+  inline-size: 100%;
+  isolation: isolate;
+  min-block-size: 100%;
+  min-inline-size: 0;
+  position: relative;
+  width: 100%;
+}
+
+.multi-drape__top {
+  align-items: center;
+  border-block-end: 1px solid var(--drape-line);
+  display: flex;
+  padding-inline: 10px;
+}
+
+.multi-drape__select {
+  align-items: center;
+  display: inline-flex;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.multi-drape__select select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  outline-offset: 2px;
+  padding: 0 22px 0 6px;
+  text-overflow: ellipsis;
+}
+
+.multi-drape__select svg {
+  block-size: 13px;
+  color: var(--drape-muted);
+  inline-size: 13px;
+  inset-inline-end: 4px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.multi-drape__visual {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.multi-drape__gallery {
+  --drape-count: 2;
+  background: radial-gradient(ellipse at 50% 33%, #fcfaf6 5%, #f4efe7 67%, #ebe4d9 100%);
+  block-size: 100%;
+  flex: 1 1 auto;
+  min-block-size: clamp(265px, calc(111cqw / var(--drape-count)), min(510px, 60dvh));
+  display: grid;
+  grid-template-columns: repeat(var(--drape-count), minmax(0, 1fr));
+}
+
+.multi-drape__gallery[data-count="3"] {
+  --drape-count: 3;
+}
+
+.multi-drape__pane {
+  isolation: isolate;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.multi-drape__pane + .multi-drape__pane {
+  border-inline-start: 1px solid var(--drape-line);
+}
+
+.multi-drape__viewport {
+  cursor: grab;
+  inset: 36px 0 56px;
+  outline-offset: -2px;
+  position: absolute;
+  touch-action: pan-y;
+}
+
+.multi-drape__viewport:active {
+  cursor: grabbing;
+}
+
+.multi-drape__viewport canvas {
+  block-size: 100%;
+  display: block;
+  inline-size: 100%;
+  pointer-events: none;
+}
+
+.multi-drape__viewport canvas[hidden] {
+  display: none;
+}
+
+.multi-drape__material {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  inset-block-start: 5px;
+  inset-inline: 8px;
+  min-block-size: 32px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.multi-drape__material label {
+  pointer-events: auto;
+}
+
+.multi-drape__fabric-name {
+  font-weight: 600;
+  padding-inline-start: 6px;
+}
+
+.multi-drape__grain {
+  color: var(--drape-muted);
+  padding-inline-start: 6px;
+  white-space: nowrap;
+}
+
+.multi-drape button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--drape-ink);
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.multi-drape button:focus-visible,
+.multi-drape select:focus-visible,
+.multi-drape__viewport:focus-visible,
+.multi-drape__advice summary:focus-visible {
+  outline: 2px solid #78614b;
+}
+
+.multi-drape__apply {
+  border-radius: 5px;
+  inset-block-end: 53px;
+  inset-inline-end: 10px;
+  min-block-size: 29px;
+  padding: 0 9px;
+  position: absolute;
+}
+
+.multi-drape .multi-drape__apply:not(:disabled):hover {
+  background: #fffaf3;
+  border-color: var(--drape-line);
+}
+
+.multi-drape .multi-drape__apply[data-active="true"] {
+  color: #52412f;
+  font-weight: 650;
+}
+
+.multi-drape button:disabled {
+  color: #82776b;
+  cursor: wait;
+}
+
+.multi-drape__capsule {
+  align-items: center;
+  backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--drape-line);
+  border-radius: 30px;
+  box-shadow: 0 4px 20px rgba(64, 49, 31, 0.08);
+  display: flex;
+  gap: 1px;
+  inset-block-end: 9px;
+  inset-inline-start: 50%;
+  max-inline-size: calc(100% - 14px);
+  padding: 3px;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.multi-drape__capsule button {
+  align-items: center;
+  border-radius: 23px;
+  display: inline-flex;
+  gap: 4px;
+  justify-content: center;
+  min-block-size: 33px;
+  min-inline-size: 35px;
+  padding-inline: 8px;
+}
+
+.multi-drape__capsule button:hover {
+  background: #eee7dc;
+}
+
+.multi-drape__capsule button[aria-pressed="true"] {
+  background: #e9e0d3;
+  border-color: var(--drape-line);
+}
+
+.multi-drape__capsule svg {
+  block-size: 14px;
+  flex: none;
+  inline-size: 14px;
+}
+
+.multi-drape__footer {
+  align-items: center;
+  border-block-start: 1px solid var(--drape-line);
+  color: var(--drape-muted);
+  display: flex;
+  gap: 4px 16px;
+  justify-content: space-between;
+  min-inline-size: 0;
+  padding: 7px 12px;
+}
+
+.multi-drape__takeaway {
+  align-items: baseline;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+
+.multi-drape__takeaway > * + *::before {
+  content: "·";
+  margin-inline: 0.45em;
+}
+
+.multi-drape__takeaway[data-source="simulated"] > span:first-child::before {
+  content: "Δ";
+  margin-inline-end: 0.45em;
+}
+
+.multi-drape__takeaway strong {
+  color: var(--drape-ink);
+  font-weight: 600;
+}
+
+.multi-drape__advice {
+  max-inline-size: 560px;
+  min-inline-size: 0;
+  position: relative;
+}
+
+.multi-drape__advice summary {
+  border-radius: 5px;
+  cursor: pointer;
+  line-height: 1.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-drape__advice ul {
+  background: #fffdf8;
+  border: 1px solid var(--drape-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 25px rgba(65, 51, 36, 0.14);
+  color: var(--drape-ink);
+  display: grid;
+  gap: 8px;
+  inline-size: min(460px, calc(100cqw - 24px));
+  inset-block-end: calc(100% + 12px);
+  inset-inline-end: 0;
+  line-height: 1.45;
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  position: absolute;
+  z-index: 2;
+}
+
+.multi-drape__advice li span {
+  color: var(--drape-muted);
+  white-space: nowrap;
+}
+
+@container (max-width: 680px) {
+  .multi-drape__footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .multi-drape__advice {
+    max-inline-size: 100%;
+  }
+
+  .multi-drape__advice ul {
+    inset-inline: 0 auto;
+  }
+}
+
+@container (max-width: 425px) {
+  .multi-drape__gallery {
+    grid-template-columns: repeat(var(--drape-count), minmax(104px, 1fr));
+    overflow-x: auto;
+  }
+
+  .multi-drape__capsule button {
+    padding-inline: 6px;
+  }
+
+  .multi-drape__capsule button > span {
+    clip-path: inset(50%);
+    position: absolute;
+  }
+}

@@ -13,6 +13,7 @@ import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveLocalApiPort } from "./localStudioConfig.mjs";
+import { hydrateLocalCodexOAuth } from "./localOAuth.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, "..");
@@ -34,6 +35,7 @@ function parseArgs(argv) {
 const OPTS = parseArgs(process.argv.slice(2));
 
 if (OPTS.isolated) process.env.ATELIER_GATE_ISOLATED = "1";
+const LOCAL_OAUTH = OPTS.isolated ? { hydrated: false, source: null, expiresAt: null } : hydrateLocalCodexOAuth();
 
 process.chdir(APP_ROOT);
 
@@ -45,6 +47,7 @@ const { default: handoffSlugHandler } = await import(join(APP_ROOT, "api/handoff
 const { default: handoffAssetHandler } = await import(join(APP_ROOT, "api/handoff-asset.mjs"));
 const { default: telemetryIngestHandler } = await import(join(APP_ROOT, "api/telemetry/ingest.mjs"));
 const { default: telemetryFunnelHandler } = await import(join(APP_ROOT, "api/telemetry/funnel.mjs"));
+const { default: tryonJobsHandler, artifactHandler: tryonArtifactHandler } = await import(join(APP_ROOT, "api/tryon-jobs.mjs"));
 const { default: mcpHandler, MCP_TOOLS } = await import(join(APP_ROOT, "api/mcp.mjs"));
 
 const MIME = {
@@ -63,6 +66,7 @@ const MIME = {
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
   ".bin": "application/octet-stream",
+  ".glb": "model/gltf-binary",
   ".txt": "text/plain; charset=utf-8",
   ".dxf": "application/dxf",
 };
@@ -231,6 +235,14 @@ const server = http.createServer(async (req, res) => {
       await generateImageHandler(req, res);
       return;
     }
+    if (pathname === "/api/tryon-jobs") {
+      await tryonJobsHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/tryon-artifact") {
+      await tryonArtifactHandler(req, res);
+      return;
+    }
     if (pathname === "/api/export-handoff-pack") {
       await exportHandoffHandler(req, res);
       return;
@@ -309,5 +321,6 @@ server.listen(OPTS.port, OPTS.host, () => {
     mcp: `http://${OPTS.host}:${actualPort}/mcp`,
     health: `http://${OPTS.host}:${actualPort}/health`,
     isolated: OPTS.isolated,
+    oauthSource: LOCAL_OAUTH.source,
   });
 });

@@ -252,11 +252,13 @@ export function GarmentMeasureDrawing({
   garment,
   pluginConfig,
   initialDisplayMode = "textured",
+  designerMinimal = false,
 }: {
   active: PomKey | null;
   garment?: GarmentPackage;
   pluginConfig?: LiteViewerPluginInput;
   initialDisplayMode?: MeasureViewMode;
+  designerMinimal?: boolean;
 }) {
   const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -668,14 +670,16 @@ export function GarmentMeasureDrawing({
       <div className="lv-hud-top lv-measure-hud" onPointerDown={(e) => e.stopPropagation()}>
         <div className="lv-pill-group" role="group" aria-label={t("v2.pom.viewMode")}>
           <button type="button" aria-pressed={displayMode === "textured"} onClick={() => setDisplayMode("textured")}>
-            {t("v2.preview.view.fabric")}
+            {designerMinimal ? t("road.tryon.modeFabric") : t("v2.preview.view.fabric")}
           </button>
           <button type="button" aria-pressed={displayMode === "fitmap"} onClick={() => setDisplayMode("fitmap")}>
-            {t("v2.pom.view.fitmap")}
+            {designerMinimal ? t("road.tryon.modeFit") : t("v2.pom.view.fitmap")}
           </button>
-          <button type="button" aria-pressed={displayMode === "avatar"} onClick={() => setDisplayMode("avatar")}>
-            {t("v2.pom.avatar")}
-          </button>
+          {!designerMinimal ? (
+            <button type="button" aria-pressed={displayMode === "avatar"} onClick={() => setDisplayMode("avatar")}>
+              {t("v2.pom.avatar")}
+            </button>
+          ) : null}
         </div>
         <div className="lv-pill-group lv-pill-compact" role="group" aria-label={t("v2.pom.angleLabel")}>
           {(["front", "side", "back"] as const).map((preset) => (
@@ -688,35 +692,39 @@ export function GarmentMeasureDrawing({
               {t(`v2.pom.angle.${preset}`)}
             </button>
           ))}
-          <button
-            type="button"
-            onClick={() => zoomCamera(1.14)}
-            title={t("v2.preview.zoomOut")}
-            aria-label={t("v2.preview.zoomOut")}
-          >
-            <Minus className="size-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => zoomCamera(0.88)}
-            title={t("v2.preview.zoomIn")}
-            aria-label={t("v2.preview.zoomIn")}
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={resetCamera}
-            title={t("v2.preview.resetCamera")}
-            aria-label={t("v2.preview.resetCamera")}
-          >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-          </button>
+          {!designerMinimal ? (
+            <>
+              <button
+                type="button"
+                onClick={() => zoomCamera(1.14)}
+                title={t("v2.preview.zoomOut")}
+                aria-label={t("v2.preview.zoomOut")}
+              >
+                <Minus className="size-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomCamera(0.88)}
+                title={t("v2.preview.zoomIn")}
+                aria-label={t("v2.preview.zoomIn")}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={resetCamera}
+                title={t("v2.preview.resetCamera")}
+                aria-label={t("v2.preview.resetCamera")}
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
       {/* Live Fit Ease Legend when Fit Map is Active */}
-      {displayMode === "fitmap" ? (
+      {displayMode === "fitmap" && !designerMinimal ? (
         <div className="lv-fit-legend" aria-live="polite">
           <span>{t("v2.pom.easeLegend", { ease: easeSign })}</span>
           <span className="lv-fit-ramp" aria-hidden="true" />
@@ -724,7 +732,7 @@ export function GarmentMeasureDrawing({
       ) : null}
 
       {/* Projected 3D POM Measurement Callout Badge */}
-      {active ? (
+      {active && !designerMinimal ? (
         <div
           data-pom-line={active}
           className="lv-pom-callout"

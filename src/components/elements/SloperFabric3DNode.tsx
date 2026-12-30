@@ -1,0 +1,855 @@
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Columns2,
+  Hand,
+  Square,
+  Wind,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { useI18n } from "../../lib/i18n";
+import {
+  translateSloperFabric3d,
+  type SloperFabric3dKey,
+} from "../../lib/i18n/slices/sloperFabric3d";
+import { loadLv3dMesh, type MeshGeometry } from "../../lib/liteViewer3d";
+import {
+  buildProceduralMiaFallback,
+  buildSloperReceipt,
+  CAMERA_PRESET_ANGLES,
+  createSloperDynamicState,
+  createSloperStageRenderer,
+  deformSloperForFabric,
+  evaluateSloperBookAdvice,
+  getFabricCatalogItem,
+  getFabricsByTier,
+  mat4LookAtLocal,
+  mat4MulLocal,
+  mat4PerspectiveLocal,
+  matchSloperForGarment,
+  pickContrastPreset,
+  resolvePresetForFabricSelection,
+  SLOPER_DEFINITIONS,
+  SLOPER_IDS,
+  stepSloperDynamics,
+  triggerSloperPoke,
+  triggerSloperWind,
+  type SloperCameraPreset,
+  type SloperDrapeMetrics,
+  type SloperGrainDeg,
+  type SloperId,
+  type SloperPresetId,
+  type SloperStageRenderer,
+} from "../../lib/sloper3dFabricEngine";
+import type {
+  FabricChoice,
+  FabricDrapeCompareReceipt,
+  FabricElasticityTier,
+  FabricSelection,
+  GarmentPackage,
+} from "../../lib/types";
+import "../../styles/design-system-tokens.css";
+import "../../styles/sloper-fabric-3d.css";
+
+export interface SloperFabricApplyPayload {
+  sloperId: SloperId;
+  presetId: SloperPresetId;
+  fabricClass: FabricChoice;
+  tier: FabricElasticityTier;
+  grainDeg: SloperGrainDeg;
+  receipt: FabricDrapeCompareReceipt;
+  metrics: SloperDrapeMetrics;
+}
+
+export interface SloperFabric3DNodeProps {
+  garment: GarmentPackage;
+  activeTier: FabricElasticityTier;
+  activeFabric?: FabricSelection | null;
+  initialSloperId?: SloperId;
+  initialPresetId?: string;
+  onApplyFabric: (payload: SloperFabricApplyPayload) => void;
+}
+
+type TierFilter = "all" | FabricElasticityTier;
+
+const TIER_FILTERS: readonly TierFilter[] = ["all", "none", "slight", "medium", "high"];
+const CAMERA_PRESETS: readonly SloperCameraPreset[] = ["front", "angle45", "back"];
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function isDarkTheme(): boolean {
+  if (typeof document === "undefined") return false;
+  const rootTheme = document.documentElement.dataset.theme;
+  if (rootTheme === "dark") return true;
+  if (rootTheme === "light") return false;
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+}
+
+export function SloperFabric3DNode({
+  garment,
+  activeTier,
+  activeFabric,
+  initialSloperId,
+  initialPresetId,
+  onApplyFabric,
+}: SloperFabric3DNodeProps) {
+  const { locale } = useI18n();
+  const tr = useCallback(
+    (key: SloperFabric3dKey, params?: Record<string, string | number>) =>
+      translateSloperFabric3d(locale, key, params),
+    [locale],
+  );
+
+  const autoSloper = useMemo(() => initialSloperId ?? matchSloperForGarment(garment), [garment, initialSloperId]);
+  const autoPreset = useMemo(() => {
+    if (initialPresetId) return getFabricCatalogItem(initialPresetId).presetId;
+    return resolvePresetForFabricSelection(activeFabric ?? garment.garmentSpec?.fabric, garment.fabric, activeTier);
+  }, [activeFabric, activeTier, garment.fabric, garment.garmentSpec?.fabric, initialPresetId]);
+
+  const [sloperId, setSloperId] = useState<SloperId>(autoSloper);
+  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
+  const [primaryPresetId, setPrimaryPresetId] = useState<SloperPresetId>(autoPreset);
+  const [comparePresetId, setComparePresetId] = useState<SloperPresetId>(() => pickContrastPreset(autoPreset));
+  const [dualMode, setDualMode] = useState<boolean>(false);
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
+  const [grainDeg, setGrainDeg] = useState<SloperGrainDeg>(0);
+  const [camPreset, setCamPreset] = useState<SloperCameraPreset>("front");
+  const [windOn, setWindOn] = useState<boolean>(false);
+  const [appliedSig, setAppliedSig] = useState<string | null>(null);
+  const [avatarMesh, setAvatarMesh] = useState<MeshGeometry>(() => buildProceduralMiaFallback());
+
+  // Sync sloper & preset when user switches garments
+  const garmentIdRef = useRef<string>(garment.id);
+  useEffect(() => {
+    if (garmentIdRef.current !== garment.id) {
+      garmentIdRef.current = garment.id;
+      const nextSloper = initialSloperId ?? matchSloperForGarment(garment);
+      const nextPreset = initialPresetId
+        ? getFabricCatalogItem(initialPresetId).presetId
+        : resolvePresetForFabricSelection(activeFabric ?? garment.garmentSpec?.fabric, garment.fabric, activeTier);
+      setSloperId(nextSloper);
+      setPrimaryPresetId(nextPreset);
+      setComparePresetId(pickContrastPreset(nextPreset));
+      setAppliedSig(null);
+    }
+  }, [activeFabric, activeTier, garment, initialPresetId, initialSloperId]);
+
+  // Load real 165cm Mia LV3D avatar once (cached in liteViewer3d)
+  useEffect(() => {
+    let alive = true;
+    loadLv3dMesh("mia_avatar_lite.bin")
+      .then((mesh) => {
+        if (alive) setAvatarMesh(mesh);
+      })
+      .catch(() => {
+        // Keep clean procedural alabaster Mia fallback
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const primaryFabric = useMemo(() => getFabricCatalogItem(primaryPresetId), [primaryPresetId]);
+  const compareFabric = useMemo(() => getFabricCatalogItem(comparePresetId), [comparePresetId]);
+  const visibleFabrics = useMemo(() => getFabricsByTier(tierFilter), [tierFilter]);
+  const sloperDef = SLOPER_DEFINITIONS[sloperId];
+
+  // Rest-pose metrics for quiet readout & receipt
+  const primaryRest = useMemo(
+    () => deformSloperForFabric(sloperId, primaryFabric, grainDeg),
+    [sloperId, primaryFabric, grainDeg],
+  );
+  const compareRest = useMemo(
+    () => deformSloperForFabric(sloperId, compareFabric, grainDeg),
+    [sloperId, compareFabric, grainDeg],
+  );
+
+  const bookAdvice = useMemo(
+    () => evaluateSloperBookAdvice(sloperId, dualMode ? [primaryFabric, compareFabric] : [primaryFabric]),
+    [sloperId, primaryFabric, compareFabric, dualMode],
+  );
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const primaryCanvasRef = useRef<HTMLCanvasElement>(null);
+  const compareCanvasRef = useRef<HTMLCanvasElement>(null);
+  const primaryRendererRef = useRef<SloperStageRenderer | null>(null);
+  const compareRendererRef = useRef<SloperStageRenderer | null>(null);
+
+  const camRef = useRef({
+    yaw: CAMERA_PRESET_ANGLES.front.yaw,
+    pitch: CAMERA_PRESET_ANGLES.front.pitch,
+    dist: sloperDef.cameraDist,
+    targetY: sloperDef.cameraTargetY,
+  });
+
+  // Update camera framing cleanly when sloper changes
+  useEffect(() => {
+    camRef.current.dist = sloperDef.cameraDist;
+    camRef.current.targetY = sloperDef.cameraTargetY;
+  }, [sloperDef.cameraDist, sloperDef.cameraTargetY]);
+
+  const dynPrimaryRef = useRef(createSloperDynamicState());
+  const dynCompareRef = useRef(createSloperDynamicState());
+  const rafIdRef = useRef<number | null>(null);
+  const lastFrameTsRef = useRef<number>(0);
+
+  const dragRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    moved: boolean;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    moved: false,
+  });
+
+  const renderFrameRef = useRef<() => void>(() => {});
+  renderFrameRef.current = () => {
+    const dark = isDarkTheme();
+    const { yaw, pitch, dist, targetY } = camRef.current;
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const eye: [number, number, number] = [
+      dist * cp * Math.sin(yaw),
+      targetY + dist * sp,
+      -0.02 + dist * cp * Math.cos(yaw),
+    ];
+    const target: [number, number, number] = [0, targetY, -0.02];
+    const grainRad = (grainDeg * Math.PI) / 180;
+
+    const renderSlot = (
+      canvas: HTMLCanvasElement | null,
+      renderer: SloperStageRenderer | null,
+      fabricItem: typeof primaryFabric,
+      dyn: ReturnType<typeof createSloperDynamicState>,
+      restGeo: ReturnType<typeof deformSloperForFabric>,
+    ) => {
+      if (!canvas || !renderer) return;
+      const cw = Math.max(1, canvas.clientWidth);
+      const ch = Math.max(1, canvas.clientHeight);
+      const aspect = cw / ch;
+      const proj = mat4PerspectiveLocal(0.56, aspect, 0.05, 16.0);
+      const mvp = mat4MulLocal(proj, mat4LookAtLocal(eye, target, [0, 1, 0]));
+      const garmentGeo = dyn.settled
+        ? restGeo
+        : deformSloperForFabric(sloperId, fabricItem, grainDeg, dyn);
+
+      canvas.dataset.camYaw = yaw.toFixed(3);
+      canvas.dataset.camDist = dist.toFixed(3);
+
+      renderer.render({
+        mvp,
+        camPos: eye,
+        dark,
+        avatar: avatarMesh,
+        garment: garmentGeo,
+        optical: fabricItem.optical,
+        grainRad,
+      });
+    };
+
+    renderSlot(
+      primaryCanvasRef.current,
+      primaryRendererRef.current,
+      primaryFabric,
+      dynPrimaryRef.current,
+      primaryRest,
+    );
+    if (dualMode) {
+      renderSlot(
+        compareCanvasRef.current,
+        compareRendererRef.current,
+        compareFabric,
+        dynCompareRef.current,
+        compareRest,
+      );
+    }
+  };
+
+  const stopLoop = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+  }, []);
+
+  const wakeLoop = useCallback(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (rafIdRef.current !== null) return;
+    lastFrameTsRef.current = performance.now();
+
+    const tick = (now: number) => {
+      rafIdRef.current = null;
+      if (typeof document !== "undefined" && document.hidden) return;
+      const dt = Math.min(1 / 24, Math.max(1 / 240, (now - lastFrameTsRef.current) / 1000));
+      lastFrameTsRef.current = now;
+
+      const activeA = stepSloperDynamics(dynPrimaryRef.current, primaryFabric.physics, dt);
+      const activeB = dualMode
+        ? stepSloperDynamics(dynCompareRef.current, compareFabric.physics, dt)
+        : false;
+      renderFrameRef.current();
+
+      if (activeA || activeB) {
+        rafIdRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    rafIdRef.current = requestAnimationFrame(tick);
+  }, [compareFabric.physics, dualMode, primaryFabric.physics]);
+
+  // Mount & dispose WebGL renderers cleanly
+  useEffect(() => {
+    const primaryCanvas = primaryCanvasRef.current;
+    if (primaryCanvas) {
+      primaryRendererRef.current = createSloperStageRenderer(primaryCanvas);
+    }
+    const compareCanvas = dualMode ? compareCanvasRef.current : null;
+    if (compareCanvas) {
+      compareRendererRef.current = createSloperStageRenderer(compareCanvas);
+    }
+
+    renderFrameRef.current();
+
+    const stage = stageRef.current;
+    const resizeObs =
+      typeof ResizeObserver !== "undefined" && stage
+        ? new ResizeObserver(() => renderFrameRef.current())
+        : null;
+    if (stage && resizeObs) resizeObs.observe(stage);
+
+    return () => {
+      stopLoop();
+      resizeObs?.disconnect();
+      primaryRendererRef.current?.dispose();
+      primaryRendererRef.current = null;
+      compareRendererRef.current?.dispose();
+      compareRendererRef.current = null;
+    };
+  }, [dualMode, stopLoop]);
+
+  // Re-render on state changes without running idle RAF
+  useEffect(() => {
+    renderFrameRef.current();
+  }, [avatarMesh, sloperId, primaryRest, compareRest, grainDeg, dualMode]);
+
+  // MacBook Air Thermal / Idle WebGL Hygiene: pause RAF when tab is hidden
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVis = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (windOn || !dynPrimaryRef.current.settled || (dualMode && !dynCompareRef.current.settled)) {
+        wakeLoop();
+      } else {
+        renderFrameRef.current();
+      }
+    };
+    const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: dark)") : null;
+    const onTheme = () => renderFrameRef.current();
+    document.addEventListener("visibilitychange", onVis);
+    mq?.addEventListener?.("change", onTheme);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      mq?.removeEventListener?.("change", onTheme);
+    };
+  }, [dualMode, stopLoop, wakeLoop, windOn]);
+
+  // Non-passive wheel zoom on canvases (prevents outer canvas leak)
+  useEffect(() => {
+    const canvases = [primaryCanvasRef.current, dualMode ? compareCanvasRef.current : null].filter(
+      (el): el is HTMLCanvasElement => Boolean(el),
+    );
+    const onWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = clamp(event.deltaY, -120, 120);
+      const factor = 1 + delta * 0.0018;
+      camRef.current.dist = clamp(camRef.current.dist * factor, 1.05, 3.25);
+      renderFrameRef.current();
+    };
+    for (const c of canvases) {
+      c.addEventListener("wheel", onWheel, { passive: false });
+    }
+    return () => {
+      for (const c of canvases) {
+        c.removeEventListener("wheel", onWheel);
+      }
+    };
+  }, [dualMode]);
+
+  function handleSelectCamera(preset: SloperCameraPreset) {
+    setCamPreset(preset);
+    camRef.current.yaw = CAMERA_PRESET_ANGLES[preset].yaw;
+    camRef.current.pitch = CAMERA_PRESET_ANGLES[preset].pitch;
+    renderFrameRef.current();
+  }
+
+  function handleResetCamera() {
+    setCamPreset("front");
+    camRef.current = {
+      yaw: CAMERA_PRESET_ANGLES.front.yaw,
+      pitch: CAMERA_PRESET_ANGLES.front.pitch,
+      dist: sloperDef.cameraDist,
+      targetY: sloperDef.cameraTargetY,
+    };
+    renderFrameRef.current();
+  }
+
+  function handleToggleWind() {
+    const next = !windOn;
+    setWindOn(next);
+    triggerSloperWind(dynPrimaryRef.current, next);
+    triggerSloperWind(dynCompareRef.current, next);
+    wakeLoop();
+  }
+
+  function handlePoke(angle = Math.PI * 0.48, vPos = 0.74) {
+    triggerSloperPoke(dynPrimaryRef.current, primaryFabric.physics, angle, vPos);
+    if (dualMode) {
+      triggerSloperPoke(dynCompareRef.current, compareFabric.physics, angle, vPos);
+    }
+    wakeLoop();
+  }
+
+  function handleSelectSwatch(presetId: SloperPresetId) {
+    if (dualMode && activeSlot === 1) {
+      setComparePresetId(presetId);
+    } else {
+      setPrimaryPresetId(presetId);
+      setAppliedSig(null);
+    }
+  }
+
+  function handleSwapSlots() {
+    setPrimaryPresetId(comparePresetId);
+    setComparePresetId(primaryPresetId);
+    setAppliedSig(null);
+  }
+
+  function handleApply() {
+    const primaryName = tr(`sf3d.fabric.${primaryFabric.presetId}.name` as SloperFabric3dKey);
+    const compareName = tr(`sf3d.fabric.${compareFabric.presetId}.name` as SloperFabric3dKey);
+    const receipt = buildSloperReceipt({
+      sloperId,
+      primaryPresetId: primaryFabric.presetId,
+      primaryLabel: primaryName,
+      primaryMetrics: primaryRest.metrics,
+      comparePresetId: dualMode ? compareFabric.presetId : null,
+      compareLabel: dualMode ? compareName : undefined,
+      compareMetrics: dualMode ? compareRest.metrics : null,
+      grainDeg,
+    });
+    const sig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}`;
+    setAppliedSig(sig);
+    onApplyFabric({
+      sloperId,
+      presetId: primaryFabric.presetId,
+      fabricClass: primaryFabric.fabricClass,
+      tier: primaryFabric.tier,
+      grainDeg,
+      receipt,
+      metrics: primaryRest.metrics,
+    });
+  }
+
+  function onCanvasPointerDown(slot: 0 | 1, event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (event.button !== 0 && event.pointerType !== "touch") return;
+    event.stopPropagation();
+    if (dualMode) setActiveSlot(slot);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      moved: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic capture failures
+    }
+  }
+
+  function onCanvasPointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (dragRef.current.pointerId !== event.pointerId) return;
+    event.stopPropagation();
+    const dx = event.clientX - dragRef.current.lastX;
+    const dy = event.clientY - dragRef.current.lastY;
+    dragRef.current.lastX = event.clientX;
+    dragRef.current.lastY = event.clientY;
+    if (Math.hypot(event.clientX - dragRef.current.startX, event.clientY - dragRef.current.startY) > 5) {
+      dragRef.current.moved = true;
+    }
+    camRef.current.yaw -= dx * 0.0095;
+    camRef.current.pitch = clamp(camRef.current.pitch + dy * 0.0065, -0.32, 0.72);
+    renderFrameRef.current();
+  }
+
+  function onCanvasPointerUp(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (dragRef.current.pointerId !== event.pointerId) return;
+    const wasTap = !dragRef.current.moved;
+    dragRef.current.pointerId = null;
+    if (wasTap) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const relX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+      const relY = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.65;
+      const pokeAngle = camRef.current.yaw + (relX - 0.5) * 1.4 + Math.PI * 0.5;
+      handlePoke(pokeAngle, clamp(relY, 0.30, 0.94));
+    }
+  }
+
+  const currentSig = `${sloperId}:${primaryFabric.presetId}:${grainDeg}`;
+  const isApplied = appliedSig === currentSig;
+  const activeSwatchId = dualMode && activeSlot === 1 ? comparePresetId : primaryPresetId;
+
+  const deltaFolds = Math.abs(primaryRest.metrics.foldCount - compareRest.metrics.foldCount);
+  const deltaWidth = Math.abs(primaryRest.metrics.hemWidthCm - compareRest.metrics.hemWidthCm).toFixed(1);
+  const deltaDrop = Math.abs(primaryRest.metrics.verticalDropCm - compareRest.metrics.verticalDropCm).toFixed(1);
+
+  const primaryName = tr(`sf3d.fabric.${primaryFabric.presetId}.name` as SloperFabric3dKey);
+  const compareName = tr(`sf3d.fabric.${compareFabric.presetId}.name` as SloperFabric3dKey);
+  const sloperName = tr(`sf3d.sloper.${sloperId}.name` as SloperFabric3dKey);
+
+  return (
+    <section
+      className="sf3d-root"
+      data-sloper-fabric-3d="true"
+      data-sloper-id={sloperId}
+      data-preset-id={primaryPresetId}
+      data-layout-mode={dualMode ? "dual" : "single"}
+      data-grain-deg={grainDeg}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {/* Top Slim Editorial Bar: Sloper Selector + 4 Stretch Tiers + Primary CTA */}
+      <header className="sf3d-topbar">
+        <label className="sf3d-sloper-select" aria-label={tr("sf3d.sloperLabel")}>
+          <select
+            value={sloperId}
+            data-sloper-select="true"
+            onChange={(e) => {
+              setSloperId(e.target.value as SloperId);
+              setAppliedSig(null);
+            }}
+          >
+            {SLOPER_IDS.map((id) => (
+              <option key={id} value={id}>
+                {tr(`sf3d.sloper.${id}.name` as SloperFabric3dKey)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="sf3d-chevron" aria-hidden="true" />
+        </label>
+
+        <div className="sf3d-tier-pills" role="group" aria-label={tr("sf3d.tierGroupLabel")}>
+          {TIER_FILTERS.map((tier) => (
+            <button
+              key={tier}
+              type="button"
+              className="sf3d-tier-pill"
+              data-tier-filter={tier}
+              aria-pressed={tierFilter === tier}
+              onClick={() => setTierFilter(tier)}
+            >
+              <span>{tr(`sf3d.tier.${tier}` as SloperFabric3dKey)}</span>
+              {tier !== "all" ? (
+                <span className="sf3d-tier-range">
+                  {tr(`sf3d.tierRange.${tier}` as SloperFabric3dKey)}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={`sf3d-apply-cta${isApplied ? " is-applied" : ""}`}
+          data-apply-fabric-cta="true"
+          onClick={handleApply}
+        >
+          {isApplied ? <Check className="sf3d-icon" aria-hidden="true" /> : null}
+          <span>{isApplied ? tr("sf3d.appliedCta") : tr("sf3d.applyCta")}</span>
+        </button>
+      </header>
+
+      {/* Scrollable Horizontal Fabric Swatch Strip */}
+      <div className="sf3d-swatch-rail">
+        {dualMode ? (
+          <div className="sf3d-slot-bar" role="group">
+            <button
+              type="button"
+              className="sf3d-slot-pill"
+              aria-pressed={activeSlot === 0}
+              onClick={() => setActiveSlot(0)}
+            >
+              {tr("sf3d.slotPrimary")}
+            </button>
+            <button
+              type="button"
+              className="sf3d-slot-pill"
+              aria-pressed={activeSlot === 1}
+              onClick={() => setActiveSlot(1)}
+            >
+              {tr("sf3d.slotCompare")}
+            </button>
+            <button
+              type="button"
+              className="sf3d-slot-swap"
+              onClick={handleSwapSlots}
+              aria-label={tr("sf3d.swapSlots")}
+              title={tr("sf3d.swapSlots")}
+            >
+              <ArrowLeftRight className="sf3d-icon" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="sf3d-swatch-strip" role="listbox" aria-label={tr("sf3d.swatchGroupLabel")}>
+          {visibleFabrics.map((item) => {
+            const isSelected = item.presetId === activeSwatchId;
+            const opticalKind =
+              item.optical.alpha < 0.85
+                ? "sheer"
+                : item.optical.sheen >= 0.7
+                  ? "satin"
+                  : item.optical.fuzz >= 0.7
+                    ? "plush"
+                    : "matte";
+            return (
+              <button
+                key={item.presetId}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-fabric-swatch={item.presetId}
+                className={`sf3d-swatch-pill${isSelected ? " is-active" : ""}`}
+                onClick={() => handleSelectSwatch(item.presetId)}
+              >
+                <span
+                  className="sf3d-swatch-dot"
+                  data-optical={opticalKind}
+                  style={{ backgroundColor: item.swatchHex }}
+                  aria-hidden="true"
+                />
+                <span className="sf3d-swatch-name">
+                  {tr(`sf3d.fabric.${item.presetId}.name` as SloperFabric3dKey)}
+                </span>
+                <span
+                  className="sf3d-swatch-stock"
+                  title={tr("sf3d.stockCount", { count: item.stockCount })}
+                >
+                  {tr("sf3d.stockCompact", { count: item.stockCount })}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Hero 3D Alabaster Studio Stage (>= 75% height) */}
+      <div ref={stageRef} className={`sf3d-stage${dualMode ? " is-dual" : ""}`}>
+        <div
+          className={`sf3d-pane${dualMode && activeSlot === 0 ? " is-focused" : ""}`}
+          data-sloper-pane="primary"
+        >
+          <div className="sf3d-pane-caption">
+            <strong className="sf3d-pane-title">{primaryName}</strong>
+            <span className="sf3d-pane-sub">
+              {tr(`sf3d.fabric.${primaryFabric.presetId}.feel` as SloperFabric3dKey)}
+              {" · "}
+              {tr("sf3d.stockCount", { count: primaryFabric.stockCount })}
+            </span>
+          </div>
+          <canvas
+            ref={primaryCanvasRef}
+            className="sf3d-canvas"
+            role="img"
+            aria-label={tr("sf3d.viewportAria", {
+              sloper: sloperName,
+              fabric: primaryName,
+              grain: grainDeg,
+            })}
+            onDoubleClick={handleResetCamera}
+            onPointerDown={(e) => onCanvasPointerDown(0, e)}
+            onPointerMove={onCanvasPointerMove}
+            onPointerUp={onCanvasPointerUp}
+            onPointerCancel={onCanvasPointerUp}
+            onLostPointerCapture={onCanvasPointerUp}
+          />
+        </div>
+
+        {dualMode ? (
+          <div
+            className={`sf3d-pane${activeSlot === 1 ? " is-focused" : ""}`}
+            data-sloper-pane="compare"
+          >
+            <div className="sf3d-pane-caption">
+              <strong className="sf3d-pane-title">{compareName}</strong>
+              <span className="sf3d-pane-sub">
+                {tr(`sf3d.fabric.${compareFabric.presetId}.feel` as SloperFabric3dKey)}
+                {" · "}
+                {tr("sf3d.stockCount", { count: compareFabric.stockCount })}
+              </span>
+            </div>
+            <canvas
+              ref={compareCanvasRef}
+              className="sf3d-canvas"
+              role="img"
+              aria-label={tr("sf3d.viewportAria", {
+                sloper: sloperName,
+                fabric: compareName,
+                grain: grainDeg,
+              })}
+              onDoubleClick={handleResetCamera}
+              onPointerDown={(e) => onCanvasPointerDown(1, e)}
+              onPointerMove={onCanvasPointerMove}
+              onPointerUp={onCanvasPointerUp}
+              onPointerCancel={onCanvasPointerUp}
+              onLostPointerCapture={onCanvasPointerUp}
+            />
+          </div>
+        ) : null}
+
+        {/* Single Frosted Floating Bottom Glass Capsule (DESIGN.md Single-Capsule Law) */}
+        <div className="sf3d-capsule-wrap">
+          <div
+            className="sf3d-capsule"
+            data-sloper-capsule="true"
+            role="toolbar"
+            aria-label={tr("sf3d.capsuleAria")}
+          >
+            {CAMERA_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                data-cam-preset={preset}
+                aria-pressed={camPreset === preset}
+                onClick={() => handleSelectCamera(preset)}
+              >
+                {tr(`sf3d.view.${preset}` as SloperFabric3dKey)}
+              </button>
+            ))}
+
+            <span className="sf3d-capsule-div" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-wind-toggle="true"
+              aria-pressed={windOn}
+              onClick={handleToggleWind}
+            >
+              <Wind className="sf3d-icon" aria-hidden="true" />
+              <span>{tr("sf3d.wind")}</span>
+            </button>
+
+            <button
+              type="button"
+              data-poke-trigger="true"
+              onClick={() => handlePoke()}
+            >
+              <Hand className="sf3d-icon" aria-hidden="true" />
+              <span>{tr("sf3d.poke")}</span>
+            </button>
+
+            <span className="sf3d-capsule-div" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-grain-toggle="true"
+              aria-pressed={grainDeg === 45}
+              onClick={() => setGrainDeg((prev) => (prev === 0 ? 45 : 0))}
+            >
+              {grainDeg === 0 ? tr("sf3d.grain0") : tr("sf3d.grain45")}
+            </button>
+
+            <span className="sf3d-capsule-div" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-dual-toggle="true"
+              aria-pressed={dualMode}
+              onClick={() => {
+                setDualMode((prev) => !prev);
+                setActiveSlot(0);
+              }}
+            >
+              {dualMode ? (
+                <Square className="sf3d-icon" aria-hidden="true" />
+              ) : (
+                <Columns2 className="sf3d-icon" aria-hidden="true" />
+              )}
+              <span>{dualMode ? tr("sf3d.modeSingle") : tr("sf3d.modeDual")}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Quiet Studio Footer: Live Metrics / Dual Delta + Collapsed Pattern Notes */}
+      <footer className="sf3d-footer">
+        <div className="sf3d-metrics" data-sloper-metrics="true">
+          {dualMode ? (
+            <span>
+              {tr("sf3d.dualDelta", {
+                folds: deltaFolds,
+                width: deltaWidth,
+                drop: deltaDrop,
+              })}
+            </span>
+          ) : (
+            <>
+              <span>{tr("sf3d.metricHem", { cm: primaryRest.metrics.hemWidthCm.toFixed(1) })}</span>
+              <span>{tr("sf3d.metricDrop", { cm: primaryRest.metrics.verticalDropCm.toFixed(1) })}</span>
+              <span>{tr("sf3d.metricFolds", { count: primaryRest.metrics.foldCount })}</span>
+              <span>{tr("sf3d.metricDrape", { pct: Math.round(primaryRest.metrics.drapeRatio * 100) })}</span>
+            </>
+          )}
+        </div>
+
+        {bookAdvice.length > 0 ? (
+          <details className="sf3d-book-notes">
+            <summary>{tr("sf3d.bookToggle")}</summary>
+            <ul>
+              {bookAdvice.map((entry, idx) => {
+                const fabName = tr(`sf3d.fabric.${entry.presetId}.name` as SloperFabric3dKey);
+                const pageStr = entry.pages
+                  .map((pg) => tr("sf3d.bookPage", { volume: pg.volume, page: pg.page }))
+                  .join(" · ");
+                const msg =
+                  entry.id === "sleeve_cap_ease_by_thickness" && entry.easeCm
+                    ? tr("sf3d.advice.sleeve_cap_ease_by_thickness", {
+                        fabric: fabName,
+                        min: entry.easeCm[0],
+                        max: entry.easeCm[1],
+                      })
+                    : tr(`sf3d.advice.${entry.id}` as SloperFabric3dKey, { fabric: fabName });
+                return (
+                  <li key={`${entry.id}-${entry.presetId}-${idx}`}>
+                    <span>{msg}</span>
+                    <span className="sf3d-book-ref">{pageStr}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ) : null}
+      </footer>
+    </section>
+  );
+}

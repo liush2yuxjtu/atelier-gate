@@ -17,6 +17,7 @@ import type {
   VOLUME_TIERS,
 } from "../../shared/garment-spec.mjs";
 import type { ShirtFitTier } from "./shirtEase";
+import type { LOCKED_COMPARE_CLOTHS } from "../../shared/fabric-stretch-tiers.mjs";
 
 export type ProviderId = "luna-decisions";
 
@@ -416,6 +417,61 @@ export interface PatternReference {
   fitVerified: false;
 }
 
+export type BookCraftFamilyId =
+  | "darts_seams_pleats"
+  | "necklines_collars"
+  | "sleeves_cuffs"
+  | "hoods_shoulders"
+  | "skirts_trousers_hems"
+  | "closures_edges_linings";
+
+export type LocalCraftTier = "tier_a_3d" | "tier_b_2d" | "tier_c_spec";
+
+export interface LocalCraftSelection {
+  id: string;
+  familyId: BookCraftFamilyId;
+  tier: LocalCraftTier;
+  label: string;
+  bookRef?: string;
+  local3dZone?: string | null;
+  status: "confirmed" | "provisional";
+  notes?: string;
+  selectedAt: string;
+}
+
+export interface ParametricDialReceipt {
+  styleId: string;
+  group: string;
+  label: string;
+  measureKey: string;
+  valueCm: number;
+  baselineCm: number;
+  minCm: number;
+  maxCm: number;
+  status: "confirmed" | "guessed";
+  updatedAt: string;
+}
+
+export interface FabricDrapeCompareEntry {
+  slot: number;
+  presetId: string;
+  label: string;
+  grainDeg: 0 | 45 | 90;
+  drapeRatio: number;
+  hemWidthCm: number;
+  foldCount: number;
+  verticalDropCm: number;
+}
+
+export interface FabricDrapeCompareReceipt {
+  form: "flare_skirt" | "lantern_sleeve" | "bias_drape" | "bodice_hem";
+  selectedPresetId: string;
+  grainDeg: 0 | 45 | 90;
+  entries: FabricDrapeCompareEntry[];
+  bookAdviceIds: string[];
+  comparedAt: string;
+}
+
 export interface GarmentSpecV2 {
   patternReferences?: PatternReference[];
   schemaVersion: 2;
@@ -424,6 +480,10 @@ export interface GarmentSpecV2 {
   feel: GarmentFeel;
   measurements: GarmentMeasurements;
   localChecks?: LocalCheckReceipt[];
+  parametricDials?: ParametricDialReceipt[];
+  localCrafts?: LocalCraftSelection[];
+  fabricDrapeCompare?: FabricDrapeCompareReceipt | null;
+  fabricReference?: (typeof LOCKED_COMPARE_CLOTHS)[number]["id"];
 }
 
 export interface GarmentPackage {

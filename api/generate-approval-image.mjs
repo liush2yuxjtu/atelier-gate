@@ -15,6 +15,7 @@ import {
   setCors,
 } from "../server/core.mjs";
 import { resolveReferenceViews } from "../server/images.mjs";
+import { isIsolatedRuntime } from "../server/runtime.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
 export default async function handler(req, res) {
@@ -58,12 +59,20 @@ export default async function handler(req, res) {
     const presetMeta = APPROVAL_PRESETS[presetId];
     let codexAuth = await resolvePiCodexOAuth();
     if (!codexAuth?.access) {
-      return reply(503, {
-        error:
-          locale === "en"
-            ? "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON)."
-            : "云端环境未配置 Pi Agent openai-codex OAuth 凭证（PI_CODEX_OAUTH_JSON）。",
-      });
+      const isolated = isIsolatedRuntime();
+      const onVercel = process.env.VERCEL === "1";
+      const errorMessage = onVercel
+        ? locale === "en"
+          ? "Pi Agent openai-codex OAuth credential unavailable in Vercel environment (PI_CODEX_OAUTH_JSON)."
+          : "云端环境未配置 Pi Agent openai-codex OAuth 凭证（PI_CODEX_OAUTH_JSON）。"
+        : isolated
+          ? locale === "en"
+            ? "Pi Agent openai-codex OAuth credential unavailable in --isolated mode (ATELIER_GATE_ISOLATED=1); restart Local Studio without --isolated."
+            : "本地 Studio 当前处于 --isolated 隔离模式（ATELIER_GATE_ISOLATED=1），OAuth 凭证已禁用；请去掉 --isolated 重启。"
+          : locale === "en"
+            ? "Pi Agent openai-codex OAuth credential unavailable locally (set PI_CODEX_OAUTH_JSON, sign in to Pi Agent / Codex CLI, or run node scripts/sync-codex-oauth.mjs)."
+            : "本地未找到可用的 Pi Agent openai-codex OAuth 凭证（请配置 PI_CODEX_OAUTH_JSON、登录 Pi Agent / Codex CLI，或运行 node scripts/sync-codex-oauth.mjs）。";
+      return reply(503, { error: errorMessage });
     }
     const revisionNote =
       typeof body.revisionNote === "string" ? body.revisionNote.trim() : "";

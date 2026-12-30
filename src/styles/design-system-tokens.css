@@ -1,0 +1,171 @@
+/* ==========================================================================
+   Atelier Gate · Editorial Design System Semantic Tokens
+   Synced with DESIGN.md and design-system/tokens.json
+   Readability Floor: >= 13px (0.8125rem) everywhere
+   ========================================================================== */
+
+:root {
+  /* Warm alabaster studio surfaces */
+  --ds-studio-top: #f6f4ef;
+  --ds-studio-mid: #f1eee7;
+  --ds-studio-bottom: #eae6de;
+  --ds-studio-gradient: linear-gradient(
+    180deg,
+    var(--ds-studio-top) 0%,
+    var(--ds-studio-mid) 56%,
+    var(--ds-studio-bottom) 100%
+  );
+  --ds-paper: #ffffff;
+  --ds-paper-muted: #f7f5f0;
+  --ds-rail-bg: rgba(255, 255, 255, 0.82);
+
+  /* Editorial ink & hairlines */
+  --ds-ink: #171614;
+  --ds-ink-muted: #5c5b57;
+  --ds-ink-subtle: #787670;
+  --ds-ink-inverse: #ffffff;
+  --ds-hairline: rgba(23, 22, 20, 0.08);
+  --ds-hairline-strong: rgba(23, 22, 20, 0.16);
+
+  /* Semantic studio accents (restrained) */
+  --ds-accent: #d9381e;
+  --ds-accent-hover: #be2f18;
+  --ds-accent-soft: #faeae7;
+  --ds-pass: #0f7b4f;
+  --ds-warn: #b4690e;
+  --ds-hint: #2563eb;
+  --ds-hint-soft: rgba(37, 99, 235, 0.12);
+
+  /* Frosted floating capsule */
+  --ds-glass-bg: rgba(255, 255, 255, 0.86);
+  --ds-glass-border: rgba(23, 22, 20, 0.09);
+  --ds-glass-shadow: 0 10px 30px -10px rgba(23, 22, 20, 0.16), 0 1px 2px rgba(23, 22, 20, 0.06);
+  --ds-glass-blur: 16px;
+
+  /* Benchmark textile tactile swatches */
+  --ds-swatch-heavy: #583e2e;
+  --ds-swatch-woven: #cbc4b5;
+  --ds-swatch-sheer: #c4b8ae;
+  --ds-swatch-puffer: #2c5e4a;
+  --ds-swatch-knit: #5a82a6;
+
+  /* Typography floor (>= 13px) */
+  --ds-text-display: 24px;
+  --ds-text-heading: 20px;
+  --ds-text-title: 17px;
+  --ds-text-ui: 14px;
+  --ds-text-caption: 13px;
+
+  /* Radii & motion */
+  --ds-radius-stage: 16px;
+  --ds-radius-rail: 14px;
+  --ds-radius-control: 10px;
+  --ds-radius-pill: 999px;
+  --ds-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ds-studio-top: #23211e;
+    --ds-studio-mid: #1d1c19;
+    --ds-studio-bottom: #171614;
+    --ds-paper: #252420;
+    --ds-paper-muted: #2d2b26;
+    --ds-rail-bg: rgba(37, 36, 32, 0.86);
+
+    --ds-ink: #f5f1e8;
+    --ds-ink-muted: #c0b9ad;
+    --ds-ink-subtle: #9e978b;
+    --ds-ink-inverse: #171614;
+    --ds-hairline: rgba(245, 241, 232, 0.11);
+    --ds-hairline-strong: rgba(245, 241, 232, 0.22);
+
+    --ds-accent: #ff8c72;
+    --ds-accent-hover: #ffa08a;
+    --ds-accent-soft: #482e27;
+
+    --ds-glass-bg: rgba(37, 36, 32, 0.86);
+    --ds-glass-border: rgba(245, 241, 232, 0.12);
+    --ds-glass-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+}
+
+/* Reusable editorial utilities */
+.ds-studio-backdrop {
+  background: var(--ds-studio-gradient);
+}
+
+.ds-hairline-surface {
+  background: var(--ds-paper);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-rail);
+}
+
+.ds-frosted-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-bg);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
+  box-shadow: var(--ds-glass-shadow);
+}
+
+.ds-editorial-title {
+  font-size: var(--ds-text-title);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--ds-ink);
+}
+
+.ds-editorial-caption {
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ds-ink-muted);
+}
+
+.ds-primary-cta {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-ink);
+  color: var(--ds-ink-inverse);
+  font-size: var(--ds-text-ui);
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ds-ease),
+    transform 140ms var(--ds-ease);
+}
+
+.ds-primary-cta:hover {
+  background: var(--ds-accent);
+  color: #ffffff;
+}
+
+.ds-disclosure-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink-muted);
+  font-size: var(--ds-text-caption);
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 4px 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 150ms var(--ds-ease);
+}
+
+.ds-disclosure-link:hover {
+  color: var(--ds-ink);
+}

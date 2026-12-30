@@ -86,6 +86,10 @@ Resolution order for each touched subtree:
 
 ## Drive it
 
+For the default FLORA canvas, run `node --test .agents/skills/verify/scripts/road-options.test.mjs`.
+Follow the site skill's **Single road and same-stage options** check on Boat using the built app.
+Keep the default route and the `?view=classic` checks separate.
+
 Exercise the smallest representative path that makes the changed code run end-to-end through the real interface:
 - Changed `api/**` or `server/**`? Launch the real loopback HTTP handler harness (`node api/.agents/skills/verify/scripts/api_live.mjs`), send real HTTP requests over TCP, inspect status codes, headers, JSON/HTML/ZIP payloads, and verify temp file cleanup.
 - Changed `site/**`, `src/**`, `vercel.json`, or `vite.config.ts`? Build with `pnpm build`, launch the built `dist/` loopback HTTP and Boat Chromium when needed verifier (`node site/.agents/skills/verify/scripts/site_app_live.mjs`), and verify rendered pages, `/app` mount, language toggle, `?dev=1` claim, and zero console `pageerror`.

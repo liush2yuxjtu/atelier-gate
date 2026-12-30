@@ -40,6 +40,10 @@ Run all commands from `deploy/app/` with Node 22+ (`node -v`). Local verificatio
 
 ## Garment specification v2
 
+The API verifier also sends a comparison reference without a stock code. Check that its draft
+brief names the material and stretch range, leaves the swatch pending and omits the previous code.
+The same reference must return HTTP 409 for final export even with a passing evaluation.
+
 Run the isolated API verifier to exercise a partial and a complete composition with the same sample. Check that incomplete topology lowers the fabric gate. Check that unlocked measurements lower the pattern gate. Send the incomplete spec with the complete spec's evaluation and confirm that final export returns `409`. Read the final response's `garmentSpec` and check that the worker brief includes the selected construction and `20.5 cm`. The legacy request and image-only ZIP probes still run.
 
 The company stock brief check reads the actual item and color card numbers for the modal fabric. It also checks the stretch confirmation warning.

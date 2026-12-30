@@ -41,18 +41,48 @@ done
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
 
+## Single road and same-stage options
+
+Use a built checkout on Boat with Node 22+, Python Playwright, Chromium and CJK fonts.
+Run from the project root. Supply the previous build's `dist/app` directory for matched captures.
+Omit `--before` for a routine check.
+
+```bash
+python3 site/.agents/skills/verify/scripts/flora_options_live.py /tmp/atelier-gate-flora --before /path/to/previous/dist/app
+```
+
+The verifier starts an isolated Local Studio on loopback. Each sample uses its own browser storage.
+Read `checks.json` and the process result. Check all seven stages and the six main links.
+Click or drag the plus button. Cancel a drag and drop on another stage. Neither action should add a node.
+Compare, adopt, remove and undo. Inspect the original coordinates on return to the canvas.
+Check camera, keys, touch, sample switching, immediate reload, three back images and five fabrics.
+Confirm that a saved try-on or delivery restores its five inputs while retaining newer edits.
+Check the explicit local review marker on the restored look and verify that the ZIP stays a draft.
+Run `--only resilience` for 27 view choices, storage failure, blocked popups and ZIP download recovery.
+Inspect both languages and themes across the seven viewport sizes. Compare the initial view,
+single mannequin and plus action in the matching before/after captures.
+
+Generation responses use sample images to exercise independent requests, cancellation and failure.
+This check makes no paid generation calls. It downloads real draft ZIPs and opens the real gallery
+from the isolated API. Compare image bytes, digests, stock or material reference, measurements,
+crafts and local checks against the adopted choices. The fit model gives a parametric preview.
+This check does not establish native CLO simulation or designer sign-off.
+
+Use `?view=classic` for the existing project, stock reader and unified act checks below.
+The default `/app` opens the seven-stage canvas.
+
 ## Local 3D elastic cuff
 
-On the built app open `/app/?dev=1&lang=zh-CN&preset=clo-sya0942`. Select 面料拼料 → 专注读 → 局部 3D → 皮筋袖口. Keep the default camera and fabric. Wait for the four thumbnails. Evaluate the contents of `scripts/local3d_cuff_live.js` in this tab. The probe checks the gathered silhouette in the main canvas and every thumbnail. Select 1.8× and press minus once. Repeat the probe at 1.7×. Leave the sample unlocked. This is a visual regression check. Verify the solver separately before reporting hardware acceleration.
+On the built app open `/app/?view=classic&dev=1&lang=zh-CN&preset=clo-sya0942`. Select 面料拼料 → 专注读 → 局部 3D → 皮筋袖口. Keep the default camera and fabric. Wait for the four thumbnails. Evaluate the contents of `scripts/local3d_cuff_live.js` in this tab. The probe checks the gathered silhouette in the main canvas and every thumbnail. Select 1.8× and press minus once. Repeat the probe at 1.7×. Leave the sample unlocked. This is a visual regression check. Verify the solver separately before reporting hardware acceleration.
 
 ## Stock, construction and measurements
 
-Run both Chromium commands on Boat from a checkout with the candidate `dist/`. The workbench verifier intercepts evaluation requests with fixture hints. The browser still fetches the real compiled stock index and uses the real reader and workspace.
+Run the Chromium commands on Boat from a checkout with the candidate `dist/`. The workbench verifier intercepts evaluation requests with fixture hints. The browser still fetches the real compiled stock index and uses the real reader and workspace.
 
 ```bash
 node site/.agents/skills/verify/scripts/site_app_live.mjs
 python3 site/.agents/skills/verify/scripts/stock_shirt_live.py dist /tmp/atelier-gate-candidate
-python3 site/.agents/skills/verify/scripts/unified_acts_live.py https://atelier.inkwellnote.com /tmp/atelier-gate-unified
+python3 site/.agents/skills/verify/scripts/unified_acts_live.py dist /tmp/atelier-gate-unified
 ```
 
 Read the stock index as JSON over HTTP. Check the unique selectable cards and the 15 material presets. Query the reader by color card, SPU, name and fiber. Confirm the elastic filter, risk labels, the selected block and the empty result for a service charge. Exercise wind, gravity and hand tug in the built-in illustration.

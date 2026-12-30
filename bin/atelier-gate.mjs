@@ -26,6 +26,7 @@ const SPEC_COMMANDS = new Set(["inspect", "lock", "gate-check", "handoff"]);
 const VALUE_OPTIONS = {
   doctor: [],
   atlas: ["search", "kind", "axis", "item", "fs", "piece", "measure", "settings", "pattern-out"],
+  "sloper-3d": ["sloper", "fabric", "erp-tier", "grain-deg", "out", "glb-out", "mesh-out", "html-out"],
   health: ["url"],
   presets: ["group"],
   inspect: ["front", "back", "message", "url"],
@@ -40,6 +41,9 @@ const HELP = `Atelier Gate (Node 22+)
   atelier-gate doctor [--json]
   atelier-gate atlas [--search <text> --kind <kind> --axis <code> | --item <id> [--measure <json>] [--settings <json> --pattern-out <file>] | --fs <name> --piece <key>]
     [--list-pieces] [--settings <json>] [--pattern-out <path>] [--json]
+  atelier-gate sloper-3d [--list [--erp-tier 4|3|2|1]] [--sloper <slug|title>] [--fabric <preset>]
+    [--erp-tier 4|3|2|1|none|slight|medium|high] [--grain-deg 0|45]
+    [--out <png>] [--glb-out <glb>] [--mesh-out <json>] [--html-out <html>] [--json]
   atelier-gate health [--url <origin>] [--json]
   atelier-gate presets [--group views|structure|macro|handoff] [--json]
   atelier-gate inspect <spec.json> [--front <path>] [--back <path>] [--message <text>] [--url <origin>] [--json]
@@ -386,6 +390,7 @@ async function main(argv) {
   options.json = { type: "boolean" };
   options.help = { type: "boolean", short: "h" };
   if (command === "atlas") options["list-pieces"] = { type: "boolean" };
+  if (command === "sloper-3d") options.list = { type: "boolean" };
   if (command === "sweep") options["auto-escalate"] = { type: "boolean" };
   if (command === "mcp") options.isolated = { type: "boolean" };
   let parsed;
@@ -449,6 +454,25 @@ async function main(argv) {
         result = { ok: true, ...response.data };
       } catch (error) {
         if (error.code === 2) throw validationError("invalid_atlas_request", error.stderr.trim());
+        throw error;
+      }
+      break;
+    }
+    case "sloper-3d": {
+      const pathFlags = new Set(["out", "glb-out", "mesh-out", "html-out"]);
+      const params = ["sloper-3d"];
+      for (const [key, value] of Object.entries(flags)) {
+        if (key === "json" || key === "help" || value === undefined) continue;
+        if (value === true) params.push(`--${key}`);
+        else params.push(`--${key}=${pathFlags.has(key) ? optionPath(value) : value}`);
+      }
+      if (params.length === 1) params.push("--list");
+      try {
+        const response = await execCheckGarment(params);
+        if (!response) throw new Error("Install check-garment 0.9+ with sloper-3d locally.");
+        result = { ok: true, ...response.data };
+      } catch (error) {
+        if (error.code === 2) throw validationError("invalid_sloper3d_request", error.stderr.trim());
         throw error;
       }
       break;

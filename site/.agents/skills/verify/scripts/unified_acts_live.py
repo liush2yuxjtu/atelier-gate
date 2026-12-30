@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runtime Playwright verification for Atelier Gate 100x unified 3-act workspace, live 3D WebGL Fit Map, dynamic craft costing, and zero-wait developer mock DX."""
+"""Verify the two-act Atelier Gate workspace, live 3D Fit Map, and developer mocks."""
 import base64
 import functools
 import http.server
@@ -85,11 +85,6 @@ def start_dist_server(dist_dir):
     return srv, f"http://127.0.0.1:{port}"
 
 
-def extract_yen(text):
-    matches = re.findall(r"¥\s*([0-9]+(?:\.[0-9]+)?)", text)
-    return [float(m) for m in matches]
-
-
 def run():
     srv = None
     if os.path.isdir(TARGET):
@@ -130,18 +125,29 @@ def run():
         page.route("**/api/evaluate", mock_eval)
         page.route("**/api/generate-approval-image", count_gen)
 
-        page.goto(f"{origin}/app/?dev=1&mock=1", wait_until="networkidle", timeout=30000)
+        page.goto(f"{origin}/app/?view=classic&dev=1&mock=1&act=craft", wait_until="networkidle", timeout=30000)
 
-        # 1. Verify 3-act floating switcher is visible and doesn't collide with header
+        # 1. Verify the two-act switcher and fallback from a stale act URL
         nav = page.locator('[data-workspace-act-nav="true"]')
         nav.wait_for(state="visible", timeout=10000)
+        clarify_act = nav.locator('[data-workspace-act="clarify"]')
+        fit3d_act = nav.locator('[data-workspace-act="fit3d"]')
+        act_ids = nav.locator("[data-workspace-act]").evaluate_all(
+            "(buttons) => buttons.map((button) => button.dataset.workspaceAct)"
+        )
+        assert act_ids == ["clarify", "fit3d"], f"unexpected workspace acts: {act_ids}"
+        assert page.locator('[data-workspace-act="craft"]').count() == 0, "removed act is still mounted"
+        assert page.locator('[data-unified-stage="craft"]').count() == 0, "removed stage is still mounted"
+        assert clarify_act.get_attribute("aria-pressed") == "true", "stale act URL must open Clarify"
         nav_box = nav.bounding_box()
         hdr_box = page.locator("header").bounding_box()
         assert nav_box and hdr_box, "nav or header missing"
         assert nav_box["y"] >= hdr_box["y"] + hdr_box["height"] - 8, (
-            f"3-act nav collides with header: nav={nav_box}, hdr={hdr_box}"
+            f"two-act nav collides with header: nav={nav_box}, hdr={hdr_box}"
         )
-        results["checks"].append("PASS: 3-act switcher visible below dual-pill header without overlap")
+        results["checks"].append(
+            "PASS: Clarify and Fit3D are the only acts, a stale act URL opens Clarify, and the switcher clears the header"
+        )
 
         # 2. Verify Back view provenance badge
         back_tab = (
@@ -172,7 +178,7 @@ def run():
         assert results["genApiCallsUnderMock"] == 0, (
             f"expected 0 remote image-gen calls under mock=1, got {results['genApiCallsUnderMock']}"
         )
-        # (a) Verify floating 3-act nav does NOT overlap Detail Visual Sign-Off card or its top LOD pill
+        # (a) Verify floating two-act nav does NOT overlap Detail Visual Sign-Off card or its top LOD pill
         nav_box_now = nav.bounding_box()
         approval_box = approval_node.bounding_box()
         approval_pill = approval_node.locator('[data-node-lod-pill="true"]').first
@@ -180,11 +186,11 @@ def run():
         assert nav_box_now and approval_box, "nav or approval_node missing bounding box"
         nav_bottom = nav_box_now["y"] + nav_box_now["height"]
         assert approval_box["y"] >= nav_bottom - 1, (
-            f"3-act nav overlaps Detail Visual Sign-Off card: nav_bottom={nav_bottom}, card={approval_box}"
+            f"two-act nav overlaps Detail Visual Sign-Off card: nav_bottom={nav_bottom}, card={approval_box}"
         )
         if approval_pill_box:
             assert approval_pill_box["y"] >= nav_bottom - 1, (
-                f"3-act nav overlaps Detail Visual Sign-Off LOD pill: nav_bottom={nav_bottom}, pill={approval_pill_box}"
+                f"two-act nav overlaps Detail Visual Sign-Off LOD pill: nav_bottom={nav_bottom}, pill={approval_pill_box}"
             )
         # (b) Verify the first two detail plate images inside Detail Visual Sign-Off have distinct src data
         plate_imgs = approval_node.locator("img")
@@ -228,27 +234,12 @@ def run():
             f"PASS: Act 2 live 3D WebGL Fit Map triggered {before_verdict} and Auto-Relaxed live to {after_verdict}"
         )
 
-        # 5. Act 3 Dynamic Craft & Costing -> garment-specific ops, live SMV, tier price scaling, pending coster isolation
-        page.locator('[data-workspace-act="craft"]').click()
-        craft_stage = page.locator('[data-unified-stage="craft"]')
-        craft_stage.wait_for(state="visible", timeout=5000)
-        mid_text = craft_stage.inner_text()
-        assert ("待填定" in mid_text) or ("Pending" in mid_text), "expected pending coster price"
-        mid_totals = extract_yen(mid_text)
-        assert mid_totals, f"expected yen draft totals in craft stage, got: {mid_text[:200]}"
-        mid_total = max(mid_totals)
-        prem_btn = craft_stage.get_by_role("button", name="高档精工")
-        if prem_btn.count() == 0:
-            prem_btn = craft_stage.get_by_role("button", name="Premium")
-        prem_btn.click()
-        page.wait_for_timeout(150)
-        prem_totals = extract_yen(craft_stage.inner_text())
-        prem_total = max(prem_totals)
-        assert prem_total > mid_total, f"expected premium total ({prem_total}) > standard total ({mid_total})"
-        page.screenshot(path=os.path.join(OUT_DIR, "04_craft_dynamic_1280.png"))
-        results["checks"].append(
-            f"PASS: Act 3 dynamic Craft & Costing scales cleanly (¥{mid_total:.2f} -> ¥{prem_total:.2f}) and isolates pending coster price"
-        )
+        # 5. Return to Clarify through the switcher
+        assert fit3d_act.get_attribute("aria-pressed") == "true", "Fit3D was not selected"
+        clarify_act.click()
+        fit_stage.wait_for(state="hidden", timeout=5000)
+        assert clarify_act.get_attribute("aria-pressed") == "true", "Clarify was not selected"
+        results["checks"].append("PASS: Workspace switcher returns from Fit3D to Clarify")
 
         # 6. 1-click Seal 8/8 gates & jump to Handoff Pack
         page.locator('[data-dev-dx-trigger="true"]').click()
@@ -258,7 +249,7 @@ def run():
         ).first
         seal_node.wait_for(state="visible", timeout=5000)
         page.wait_for_timeout(350)
-        # (a) Verify floating 3-act nav does NOT overlap Design Spec Image Set card or its top LOD pill
+        # (a) Verify floating two-act nav does NOT overlap Design Spec Image Set card or its top LOD pill
         nav_box_seal = nav.bounding_box()
         seal_box = seal_node.bounding_box()
         seal_pill = seal_node.locator('[data-node-lod-pill="true"]').first
@@ -266,11 +257,11 @@ def run():
         assert nav_box_seal and seal_box, "nav or seal_node missing bounding box"
         nav_bottom_seal = nav_box_seal["y"] + nav_box_seal["height"]
         assert seal_box["y"] >= nav_bottom_seal - 1, (
-            f"3-act nav overlaps Design Spec Image Set card: nav_bottom={nav_bottom_seal}, card={seal_box}"
+            f"two-act nav overlaps Design Spec Image Set card: nav_bottom={nav_bottom_seal}, card={seal_box}"
         )
         if seal_pill_box:
             assert seal_pill_box["y"] >= nav_bottom_seal - 1, (
-                f"3-act nav overlaps Design Spec Image Set LOD pill: nav_bottom={nav_bottom_seal}, pill={seal_pill_box}"
+                f"two-act nav overlaps Design Spec Image Set LOD pill: nav_bottom={nav_bottom_seal}, pill={seal_pill_box}"
             )
         # (c) Verify Pattern Work Order turns GREEN READY_TO_DRAFT
         work_order_el = seal_node.locator("[data-work-order-status]").first
@@ -330,19 +321,19 @@ def run():
         resume_btn.click()
         results["checks"].append("PASS: Hold Drafting modal pauses and resumes cleanly")
 
-        # 8. Mobile 390x844 check on Fit3D & Craft (zero horizontal overflow)
+        # 8. Mobile 390x844 check on Clarify and Fit3D (zero horizontal overflow)
         page.set_viewport_size({"width": 390, "height": 844})
-        page.locator('[data-workspace-act="fit3d"]').click()
-        page.wait_for_timeout(200)
+        fit3d_act.click()
+        fit_stage.wait_for(state="visible", timeout=5000)
         m_nav_box = nav.bounding_box()
         assert m_nav_box and m_nav_box["x"] >= 0 and (m_nav_box["x"] + m_nav_box["width"]) <= 391, (
-            f"mobile 3-act nav overflow: {m_nav_box}"
+            f"mobile two-act nav overflow: {m_nav_box}"
         )
         page.screenshot(path=os.path.join(OUT_DIR, "06_fit3d_mobile_390.png"))
-        page.locator('[data-workspace-act="craft"]').click()
-        page.wait_for_timeout(150)
-        page.screenshot(path=os.path.join(OUT_DIR, "07_craft_mobile_390.png"))
-        results["checks"].append("PASS: Mobile 390x844 layout fits live 3D Fit Map and dynamic Craft with zero overflow")
+        clarify_act.click()
+        fit_stage.wait_for(state="hidden", timeout=5000)
+        page.screenshot(path=os.path.join(OUT_DIR, "07_clarify_mobile_390.png"))
+        results["checks"].append("PASS: Mobile 390x844 switcher fits both acts without overflow")
 
         assert not results["pageErrors"], f"uncaught page errors: {results['pageErrors']}"
         browser.close()

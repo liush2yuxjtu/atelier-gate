@@ -41,10 +41,8 @@ import {
   ViewPairNode,
 } from "./components/elements/VisualGateNodes";
 import {
-  CraftCostingStage,
   DraftHoldModal,
   Fit3DRepairStage,
-  applyQualityTierToSpec,
   type WorkspaceAct,
 } from "./components/workspace/UnifiedStagePanels";
 import {
@@ -462,6 +460,7 @@ export function App() {
     displayColorName,
     displayPinLabel,
   } = useI18n();
+  const workspaceHeaderRef = useRef<HTMLElement>(null);
   const initialSample = useMemo(resolveInitialSamplePreset, []);
   const [customProjects, setCustomProjects] = useState<SamplePreset[]>([]);
   const [resetNonce, setResetNonce] = useState<number>(0);
@@ -480,6 +479,23 @@ export function App() {
   const uploadedBlobUrlsRef = useRef<Set<string>>(new Set());
   const imageGenAvailableRef = useRef<boolean>(true);
   const provider: ProviderId = "luna-decisions";
+
+  useLayoutEffect(() => {
+    const header = workspaceHeaderRef.current;
+    const workspace = header?.parentElement;
+    if (!header || !workspace) return;
+
+    const updateHeaderHeight = () => {
+      workspace.style.setProperty(
+        "--workspace-header-height",
+        `${header.getBoundingClientRect().height}px`,
+      );
+    };
+    updateHeaderHeight();
+    const observer = new ResizeObserver(updateHeaderHeight);
+    observer.observe(header, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -2796,8 +2812,9 @@ export function App() {
     >
       {/* Streamlined Single-Line Floating Header: Left Unified Capsule | Right Unified Capsule */}
       <header
+        ref={workspaceHeaderRef}
         data-canvas-ui="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-2.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3.5"
+        className="fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-2.5 sm:gap-3 sm:px-5 sm:py-3.5"
       >
         {/* Left: Brand + Sample Select + Optional Quiet Fork + Catalog + New Project + Silent-Until-Needed Activity Pill */}
         <div className="pointer-events-auto relative flex min-w-0 items-center gap-2">
@@ -3765,7 +3782,7 @@ export function App() {
         onUploadDxf={(file) => void handleUploadDxf(file)}
       />
 
-      {/* T1=1A Unified 3-Act Workspace Switcher + T3-4 Hold Trigger */}
+      {/* Workspace act switcher and hold trigger */}
       {!readerOpen ? (
         <nav
           data-workspace-act-nav="true"
@@ -3777,7 +3794,6 @@ export function App() {
             [
               ["clarify", t("act.clarify")],
               ["fit3d", t("act.fit3d")],
-              ["craft", t("act.craft")],
             ] as const
           ).map(([actId, label]) => (
             <button
@@ -4220,19 +4236,6 @@ export function App() {
           onJumpToClarifyCard={(preset) => {
             setWorkspaceAct("clarify");
             spawnOrFocusElement(preset, provider, true);
-          }}
-        />
-      ) : null}
-
-      {workspaceAct === "craft" ? (
-        <CraftCostingStage
-          garment={garment}
-          onSelectQualityTier={(tier) => {
-            handleConfirmPatch(
-              applyQualityTierToSpec(garment, tier),
-              t(`v2.qualityTier.${tier}`),
-              "fabric_drape",
-            );
           }}
         />
       ) : null}

@@ -32,10 +32,13 @@ import {
 } from "../../lib/optionHints";
 import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
 import type {
+  FabricDrapeCompareReceipt,
   FabricElasticityTier,
   GarmentPackage,
   LocalCheckReceipt,
+  LocalCraftSelection,
   NodeHintProps,
+  ParametricDialReceipt,
   SloperTryOnAudit,
   TopologyField,
   VolumeTier,
@@ -44,7 +47,9 @@ import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { PatternAtlas } from "./PatternAtlas";
 import { patternReferences } from "../../../shared/pattern-reference.mjs";
 import { Local3DCheckCard } from "./Local3DCheckCard";
+import { LocalCraftMatrix } from "./LocalCraftMatrix";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
+import { ParametricDialCard } from "./ParametricDialCard";
 import { ResponsiveVolumeSvg } from "./ResponsiveVolumeSvg";
 import { StockFabricPicker } from "./StockFabricPicker";
 
@@ -107,6 +112,7 @@ export function FabricSpecEditor({
   const { fabric, topology, feel } = spec;
   const [section, setSection] = useState<(typeof SECTIONS)[number]>("stock");
   const [stockTierFilter, setStockTierFilter] = useState<FabricElasticityTier | "all">("all");
+  const [externalLocal3dZone, setExternalLocal3dZone] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(95);
   const [showFolded, setShowFolded] = useState(false);
   const [activeOption, setActiveOption] = useState<string | null>(null);
@@ -336,6 +342,45 @@ export function FabricSpecEditor({
     }, t("v2.section.local3d"));
   }
 
+  function handleSaveParametricDial(receipt: ParametricDialReceipt) {
+    const existing = spec.parametricDials ?? [];
+    const nextDials = [...existing.filter((item) => item.styleId !== receipt.styleId), receipt];
+    onChange({
+      garmentSpec: {
+        ...spec,
+        parametricDials: nextDials,
+      },
+    }, `${receipt.label} ${receipt.valueCm} cm`);
+  }
+
+  function handleRemoveParametricDial(styleId: string) {
+    const nextDials = (spec.parametricDials ?? []).filter((item) => item.styleId !== styleId);
+    onChange({
+      garmentSpec: {
+        ...spec,
+        parametricDials: nextDials,
+      },
+    }, t("v2.section.feel"));
+  }
+
+  function handleUpdateLocalCrafts(nextCrafts: LocalCraftSelection[]) {
+    onChange({
+      garmentSpec: {
+        ...spec,
+        localCrafts: nextCrafts,
+      },
+    }, t("v2.section.local3d"));
+  }
+
+  function handleSelectMultiDrape(_presetId: string, receipt: FabricDrapeCompareReceipt) {
+    onChange({
+      garmentSpec: {
+        ...spec,
+        fabricDrapeCompare: receipt,
+      },
+    }, t("v2.preview.rig.multiDrape"));
+  }
+
   const lockedChecks = spec.localChecks ?? [];
   const hasLockedFullness = lockedChecks.some((check) =>
     check.status === "confirmed" && check.zone !== "elastic-cuff" && check.ratio === feel.fullnessRatio,
@@ -364,6 +409,7 @@ export function FabricSpecEditor({
           setStockTierFilter(tier);
           setSection("stock");
         }}
+        onSelectMultiDrape={handleSelectMultiDrape}
       />
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
@@ -698,13 +744,22 @@ export function FabricSpecEditor({
               })}
             </>
           ) : section === "local3d" ? (
-            <Local3DCheckCard
-              garment={garment}
-              fabricTier={activeFabricTier}
-              lockedChecks={lockedChecks}
-              onLockCheck={handleLockLocalCheck}
-              onRemoveCheck={handleRemoveLocalCheck}
-            />
+            <>
+              <Local3DCheckCard
+                garment={garment}
+                fabricTier={activeFabricTier}
+                lockedChecks={lockedChecks}
+                externalZone={externalLocal3dZone}
+                onLockCheck={handleLockLocalCheck}
+                onRemoveCheck={handleRemoveLocalCheck}
+              />
+              <LocalCraftMatrix
+                garment={garment}
+                selections={spec.localCrafts ?? []}
+                onChange={handleUpdateLocalCrafts}
+                onLaunchLocal3D={(zone) => setExternalLocal3dZone(zone)}
+              />
+            </>
           ) : (
             <>
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px]">
@@ -853,6 +908,13 @@ export function FabricSpecEditor({
                   </div>
                 </div>
               </fieldset>
+              <ParametricDialCard
+                garment={garment}
+                fabricTier={activeFabricTier}
+                savedDials={spec.parametricDials ?? []}
+                onSaveDial={handleSaveParametricDial}
+                onRemoveDial={handleRemoveParametricDial}
+              />
               <fieldset className="spec-option-group">
                 <legend>{t("v2.cuff")}</legend>
                 <div className="spec-option-grid">

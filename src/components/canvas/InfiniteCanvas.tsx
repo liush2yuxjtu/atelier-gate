@@ -499,192 +499,199 @@ export function InfiniteCanvas({
         backgroundPosition: `${gridOffsetX}px ${gridOffsetY}px`,
       }}
     >
-      {/* Transformed World Layer */}
+      {/* Clip the world below the header while keeping the camera origin fixed. */}
       <div
-        className="absolute top-0 left-0 origin-top-left"
-        style={
-          {
-            transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
-            willChange: "transform",
-            "--canvas-scale": camera.scale,
-          } as CSSProperties
-        }
+        data-canvas-world="true"
+        className={`absolute inset-0 z-0${readerOpen ? " max-sm:invisible" : ""}${readerOpen && visualEditor ? " lg:invisible" : ""}`}
+        style={{ clipPath: "inset(var(--workspace-header-height, 0px) 0 0)" }}
       >
-        {/* Animated Tailor Basting-Stitch Connectors */}
-        <svg
-          className="pointer-events-none absolute top-0 left-0 overflow-visible"
-          width="1"
-          height="1"
-          aria-hidden="true"
+        {/* Transformed World Layer */}
+        <div
+          className="absolute top-0 left-0 origin-top-left"
+          style={
+            {
+              transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+              willChange: "transform",
+              "--canvas-scale": camera.scale,
+            } as CSSProperties
+          }
         >
-          {edges.map((edge) => (
-            <g key={edge.id}>
-              <path
-                d={edge.d}
-                fill="none"
-                stroke={
-                  edge.passed
-                    ? "var(--pass)"
-                    : edge.active
-                      ? "var(--accent)"
-                      : "var(--border-strong)"
-                }
-                strokeWidth={edge.active ? 2.4 : 1.75}
-                strokeLinecap="round"
-                className={edge.passed ? "" : "basting-thread-active"}
-                opacity={edge.passed ? 0.65 : edge.active ? 0.95 : 0.7}
-              />
-              <circle
-                cx={edge.x1}
-                cy={edge.y1}
-                r={4.5}
-                fill="var(--surface)"
-                stroke={edge.passed ? "var(--pass)" : "var(--accent)"}
-                strokeWidth={2}
-              />
-              <circle
-                cx={edge.x2}
-                cy={edge.y2}
-                r={4.5}
-                fill={edge.passed ? "var(--pass)" : "var(--accent)"}
-              />
-            </g>
-          ))}
-        </svg>
+          {/* Animated Tailor Basting-Stitch Connectors */}
+          <svg
+            className="pointer-events-none absolute top-0 left-0 overflow-visible"
+            width="1"
+            height="1"
+            aria-hidden="true"
+          >
+            {edges.map((edge) => (
+              <g key={edge.id}>
+                <path
+                  d={edge.d}
+                  fill="none"
+                  stroke={
+                    edge.passed
+                      ? "var(--pass)"
+                      : edge.active
+                        ? "var(--accent)"
+                        : "var(--border-strong)"
+                  }
+                  strokeWidth={edge.active ? 2.4 : 1.75}
+                  strokeLinecap="round"
+                  className={edge.passed ? "" : "basting-thread-active"}
+                  opacity={edge.passed ? 0.65 : edge.active ? 0.95 : 0.7}
+                />
+                <circle
+                  cx={edge.x1}
+                  cy={edge.y1}
+                  r={4.5}
+                  fill="var(--surface)"
+                  stroke={edge.passed ? "var(--pass)" : "var(--accent)"}
+                  strokeWidth={2}
+                />
+                <circle
+                  cx={edge.x2}
+                  cy={edge.y2}
+                  r={4.5}
+                  fill={edge.passed ? "var(--pass)" : "var(--accent)"}
+                />
+              </g>
+            ))}
+          </svg>
 
-        {/* Spawned Generative UI Nodes */}
-        {nodes.map((node) => {
-          const isFocused = focusedNodeId === node.id;
-          const isPassed =
-            node.kind === "ready_seal"
-              ? true
-              : node.kind === "image_approval"
-                ? humanApproved
-                : node.gate
-                  ? gates[node.gate] >= 0.72
-                  : false;
-          return (
-            <motion.div
-              key={node.id}
-              data-canvas-node="true"
-              data-focused={isFocused ? "true" : "false"}
-              data-passed={isPassed ? "true" : "false"}
-              initial={{ opacity: 0, scale: 0.9, y: 24 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ type: "spring", stiffness: 320, damping: 28 }}
-              onPointerDown={() => onFocusNode(node.id)}
-              className="canvas-node absolute cursor-default select-text"
-              style={{
-                left: node.x,
-                top: node.y,
-                width: node.width,
-                zIndex: isFocused ? 20 : node.kind === "source_board" ? 10 : 12,
-              }}
-            >
-              {/* Counter-scaled zoom-invariant node chrome (stays >=14px screen-space when zoomed out or focused) */}
-              {camera.scale < 0.9 || isFocused ? (
-                <div
-                  data-node-lod-pill="true"
-                  className="canvas-node-lod-pill pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/96 px-2.5 py-1 backdrop-blur-md"
-                  style={{
-                    transform: `scale(${counterScale})`,
-                    boxShadow: "var(--shadow-float)",
-                  }}
-                >
-                  <span
-                    className="size-2 shrink-0 rounded-full"
+          {/* Spawned Generative UI Nodes */}
+          {nodes.map((node) => {
+            const isFocused = focusedNodeId === node.id;
+            const isPassed =
+              node.kind === "ready_seal"
+                ? true
+                : node.kind === "image_approval"
+                  ? humanApproved
+                  : node.gate
+                    ? gates[node.gate] >= 0.72
+                    : false;
+            return (
+              <motion.div
+                key={node.id}
+                data-canvas-node="true"
+                data-focused={isFocused ? "true" : "false"}
+                data-passed={isPassed ? "true" : "false"}
+                initial={{ opacity: 0, scale: 0.9, y: 24 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                onPointerDown={() => onFocusNode(node.id)}
+                className="canvas-node absolute cursor-default select-text"
+                style={{
+                  left: node.x,
+                  top: node.y,
+                  width: node.width,
+                  zIndex: isFocused ? 20 : node.kind === "source_board" ? 10 : 12,
+                }}
+              >
+                {/* Counter-scaled zoom-invariant node chrome (stays >=14px screen-space when zoomed out or focused) */}
+                {camera.scale < 0.9 || isFocused ? (
+                  <div
+                    data-node-lod-pill="true"
+                    className="canvas-node-lod-pill pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)]/96 px-2.5 py-1 backdrop-blur-md"
                     style={{
-                      backgroundColor: isPassed
-                        ? "var(--pass)"
-                        : isFocused
-                          ? "var(--accent)"
-                          : "var(--border-strong)",
+                      transform: `scale(${counterScale})`,
+                      boxShadow: "var(--shadow-float)",
                     }}
-                    aria-hidden="true"
-                  />
-                  <span className="max-w-[180px] truncate text-[13px] font-semibold text-[var(--ink)]">
-                    {getNodeLabel(node)}
-                  </span>
-                  {camera.scale < 0.92 ? (
+                  >
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: isPassed
+                          ? "var(--pass)"
+                          : isFocused
+                            ? "var(--accent)"
+                            : "var(--border-strong)",
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="max-w-[180px] truncate text-[13px] font-semibold text-[var(--ink)]">
+                      {getNodeLabel(node)}
+                    </span>
+                    {camera.scale < 0.92 ? (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onZoomToNode(node.id);
+                        }}
+                        aria-label={t("canvas.zoomToCardAria", {
+                          label: getNodeLabel(node),
+                        })}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--ink)] hover:text-white"
+                      >
+                        <Focus className="size-3" aria-hidden="true" />
+                        <span>100%</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onZoomToNode(node.id);
+                        onToggleReader(node.id);
                       }}
-                      aria-label={t("canvas.zoomToCardAria", {
-                        label: getNodeLabel(node),
-                      })}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--ink)] hover:text-white"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-[13px] font-semibold text-white transition-opacity duration-150 hover:opacity-90"
                     >
-                      <Focus className="size-3" aria-hidden="true" />
-                      <span>100%</span>
+                      <BookOpen className="size-3" aria-hidden="true" />
+                      <span>{t("canvas.focusCardAction")}</span>
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleReader(node.id);
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-[13px] font-semibold text-white transition-opacity duration-150 hover:opacity-90"
+                  </div>
+                ) : null}
+                {readerOpen && readerNode?.id === node.id ? (
+                  <div
+                    data-reader-docked-placeholder="true"
+                    className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[var(--border-strong)] bg-[var(--surface)]/85 px-6 py-10 text-center"
                   >
-                    <BookOpen className="size-3" aria-hidden="true" />
-                    <span>{t("canvas.focusCardAction")}</span>
-                  </button>
-                </div>
-              ) : null}
-              {readerOpen && readerNode?.id === node.id ? (
-                <div
-                  data-reader-docked-placeholder="true"
-                  className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[var(--border-strong)] bg-[var(--surface)]/85 px-6 py-10 text-center"
-                >
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--accent)]">
-                    <BookOpen className="size-3.5" aria-hidden="true" />
-                    <span>{t("reader.titleBadge")}</span>
-                  </span>
-                  <span className="atelier-body font-semibold text-[var(--ink)]">
-                    {getNodeLabel(node)}
-                  </span>
-                  <span className="atelier-sm text-[var(--ink-muted)]">
-                    {t("reader.dockedPlaceholder")}
-                  </span>
-                </div>
-              ) : (
-                renderNode(node, {
-                  onPointerDown: (event: ReactPointerEvent) => {
-                    if (event.button !== 0) return;
-                    const target = event.target as HTMLElement;
-                    if (target.closest("button, input, textarea, select, label")) return;
-                    event.stopPropagation();
-                    onFocusNode(node.id);
-                    const dragEvent = {
-                      type: "START_NODE_DRAG" as const,
-                      pointerId: event.pointerId,
-                      nodeId: node.id,
-                      pointerX: event.clientX,
-                      pointerY: event.clientY,
-                      startX: node.x,
-                      startY: node.y,
-                    };
-                    pointerStateRef.current = canvasPointerTransition(
-                      pointerStateRef.current,
-                      dragEvent,
-                    );
-                    dispatchPointer(dragEvent);
-                    try {
-                      viewportRef.current?.setPointerCapture(event.pointerId);
-                    } catch {
-                      // Ignore synthetic/canceled pointer capture errors
-                    }
-                  },
-                })
-              )}
-            </motion.div>
-          );
-        })}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--accent)]">
+                      <BookOpen className="size-3.5" aria-hidden="true" />
+                      <span>{t("reader.titleBadge")}</span>
+                    </span>
+                    <span className="atelier-body font-semibold text-[var(--ink)]">
+                      {getNodeLabel(node)}
+                    </span>
+                    <span className="atelier-sm text-[var(--ink-muted)]">
+                      {t("reader.dockedPlaceholder")}
+                    </span>
+                  </div>
+                ) : (
+                  renderNode(node, {
+                    onPointerDown: (event: ReactPointerEvent) => {
+                      if (event.button !== 0) return;
+                      const target = event.target as HTMLElement;
+                      if (target.closest("button, input, textarea, select, label")) return;
+                      event.stopPropagation();
+                      onFocusNode(node.id);
+                      const dragEvent = {
+                        type: "START_NODE_DRAG" as const,
+                        pointerId: event.pointerId,
+                        nodeId: node.id,
+                        pointerX: event.clientX,
+                        pointerY: event.clientY,
+                        startX: node.x,
+                        startY: node.y,
+                      };
+                      pointerStateRef.current = canvasPointerTransition(
+                        pointerStateRef.current,
+                        dragEvent,
+                      );
+                      dispatchPointer(dragEvent);
+                      try {
+                        viewportRef.current?.setPointerCapture(event.pointerId);
+                      } catch {
+                        // Ignore synthetic/canceled pointer capture errors
+                      }
+                    },
+                  })
+                )}
+              </motion.div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Top-Right Readability & Mobile Zoom Capsule (Zero header or bottom-dock collision on all viewports) */}
@@ -898,8 +905,11 @@ export function InfiniteCanvas({
           data-visual-editor={visualEditor ? "true" : undefined}
           aria-label={t("reader.titleBadge")}
           onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto fixed inset-x-0 top-[56px] bottom-0 z-40 flex w-full flex-col overflow-hidden rounded-t-[20px] border-t border-[var(--border-strong)] bg-[var(--surface)]/98 backdrop-blur-md sm:inset-x-auto sm:top-[68px] sm:right-4 sm:bottom-4 sm:w-[min(560px,calc(100vw-32px))] sm:rounded-[24px] sm:border"
-          style={{ boxShadow: "var(--shadow-node-active)" }}
+          className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full flex-col overflow-hidden rounded-t-[20px] border-t border-[var(--border-strong)] bg-[var(--surface)] sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[min(560px,calc(100vw-32px))] sm:rounded-[24px] sm:border"
+          style={{
+            top: "var(--workspace-header-height, 56px)",
+            boxShadow: "var(--shadow-node-active)",
+          }}
         >
           <div className="reader-editor-header flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">

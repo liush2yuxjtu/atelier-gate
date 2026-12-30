@@ -194,3 +194,49 @@ test("site assembly publishes only its public inputs and rejects private output"
   assert.equal(blocked.status, 1);
   assert.match(blocked.stderr, /Non-public entry in site output/);
 });
+
+test("local OAuth hydrator prefers fresh credentials, strips shared refresh tokens, and respects isolation", async () => {
+  const { hydrateLocalCodexOAuth } = await import("../../../../server/localOAuth.mjs");
+  const fakeHome = await mkdtemp(join(scratch, "oauth-home-"));
+  const futureExp = Math.floor((Date.now() + 3_600_000) / 1000);
+  const fakeJwt = [
+    Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url"),
+    Buffer.from(JSON.stringify({ exp: futureExp, "https://api.openai.com/auth": { chatgpt_account_id: "acct_fixture" } })).toString("base64url"),
+    "sig",
+  ].join(".");
+  await mkdir(join(fakeHome, ".pi", "agent"), { recursive: true });
+  await writeFile(join(fakeHome, ".pi", "agent", "auth.json"), JSON.stringify({
+    "openai-codex": { access: fakeJwt, refresh: "pi-secret-refresh", expires: futureExp * 1000, accountId: "acct_pi" },
+  }));
+
+  const isolatedEnv = { ATELIER_GATE_ISOLATED: "1" };
+  assert.equal(hydrateLocalCodexOAuth({ env: isolatedEnv, homeDir: fakeHome, readKeychain: () => null }).hydrated, false);
+  assert.equal(isolatedEnv.PI_CODEX_OAUTH_JSON, undefined);
+
+  const piEnv = {};
+  const expiredKeychain = () => ({ "openai-codex": { access: "old", refresh: "kc-refresh", expires: Date.now() - 10_000 } });
+  const piResult = hydrateLocalCodexOAuth({ env: piEnv, homeDir: fakeHome, readKeychain: expiredKeychain });
+  assert.equal(piResult.hydrated, true);
+  assert.equal(piResult.source, "pi-agent-readonly");
+  const hydratedPi = JSON.parse(piEnv.PI_CODEX_OAUTH_JSON)["openai-codex"];
+  assert.equal(hydratedPi.access, fakeJwt);
+  assert.equal(hydratedPi.refresh, "");
+  assert.equal(hydratedPi.accountId, "acct_pi");
+
+  const kcEnv = {};
+  const freshKeychain = () => ({ "openai-codex": { access: fakeJwt, refresh: "kc-refresh", expires: futureExp * 1000, accountId: "acct_kc" } });
+  const kcResult = hydrateLocalCodexOAuth({ env: kcEnv, homeDir: fakeHome, readKeychain: freshKeychain });
+  assert.equal(kcResult.source, "keychain");
+  assert.equal(JSON.parse(kcEnv.PI_CODEX_OAUTH_JSON)["openai-codex"].refresh, "kc-refresh");
+
+  await rm(join(fakeHome, ".pi", "agent", "auth.json"));
+  await mkdir(join(fakeHome, ".codex"), { recursive: true });
+  await writeFile(join(fakeHome, ".codex", "auth.json"), JSON.stringify({
+    tokens: { access_token: fakeJwt, refresh_token: "codex-secret-refresh" },
+  }));
+  const codexEnv = {};
+  const codexResult = hydrateLocalCodexOAuth({ env: codexEnv, homeDir: fakeHome, readKeychain: expiredKeychain });
+  assert.equal(codexResult.source, "codex-cli-readonly");
+  assert.equal(JSON.parse(codexEnv.PI_CODEX_OAUTH_JSON)["openai-codex"].refresh, "");
+  assert.equal(JSON.parse(codexEnv.PI_CODEX_OAUTH_JSON)["openai-codex"].accountId, "acct_fixture");
+});

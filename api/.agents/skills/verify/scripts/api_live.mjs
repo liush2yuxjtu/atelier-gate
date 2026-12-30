@@ -370,6 +370,23 @@ try {
   check("api_v2_company_stock_brief", structuredBrief.includes("SPU00017655 / S00012077") &&
     structuredBrief.includes("5–8%氨纶待确认"));
 
+  const referenceOnly = { ...sampleV2, fabric: null,
+    garmentSpec: { ...spec, fabric: null, fabricReference: "heavy" } };
+  const referenceDraft = await postV2("/api/export-handoff-pack", {
+    mode: "draft", garment: referenceOnly, locale: "en",
+  });
+  if (referenceDraft.json?.packId) createdPackDirs.push(join(TMP_HANDOFFS_DIR, referenceDraft.json.packId));
+  check("api_reference_draft_without_stock", referenceDraft.status === 200 &&
+    referenceDraft.json?.garmentSpec?.fabric === null && referenceDraft.json?.garmentSpec?.fabricReference === "heavy");
+  const referenceBrief = await readFile(join(TMP_HANDOFFS_DIR, referenceDraft.json.packId, "WORKER_BRIEF.md"), "utf8");
+  check("api_reference_brief_uses_benchmark", referenceBrief.includes("Heavy Leather · Stretch reference 0–5% · Swatch pending")
+    && !referenceBrief.includes("S00012077"));
+  const referenceFinal = await postV2("/api/export-handoff-pack", {
+    mode: "final", garment: referenceOnly, evaluation: ready.json,
+  });
+  if (referenceFinal.json?.packId) createdPackDirs.push(join(TMP_HANDOFFS_DIR, referenceFinal.json.packId));
+  check("api_reference_cannot_unlock_final", referenceFinal.status === 409);
+
   check("api_v2_atlas_sample_inspection_units", structuredBrief.includes("width=145 mm height=180 mm") &&
     structuredBrief.includes("试块直径=1.2 mm") && structuredBrief.includes("未排除报警=1 次") &&
     structuredBrief.includes("验针 · K11-10 · 量项超限") && structuredBrief.includes("合体未验证"));

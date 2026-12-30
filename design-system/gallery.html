@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atelier Gate · Design System Gallery</title>
+    <style>
+      :root {
+        --bg-canvas: #f5f4f0;
+        --bg-dot: #d6d3c9;
+        --studio-top: #f6f4ef;
+        --studio-mid: #f1eee7;
+        --studio-bottom: #eae6de;
+        --studio-gradient: linear-gradient(180deg, var(--studio-top) 0%, var(--studio-mid) 56%, var(--studio-bottom) 100%);
+        --surface: #ffffff;
+        --surface-subtle: #efede6;
+        --ink: #171614;
+        --ink-muted: #5c5b57;
+        --ink-subtle: #787670;
+        --ink-inverse: #ffffff;
+        --hairline: rgba(23, 22, 20, 0.08);
+        --hairline-strong: rgba(23, 22, 20, 0.16);
+        --accent: #d9381e;
+        --pass: #0f7b4f;
+        --warn: #b4690e;
+        --hint: #2563eb;
+        --hint-soft: rgba(37, 99, 235, 0.12);
+        --glass-bg: rgba(255, 255, 255, 0.86);
+        --glass-shadow: 0 10px 30px -10px rgba(23, 22, 20, 0.16), 0 1px 2px rgba(23, 22, 20, 0.06);
+        --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+        --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      [data-theme="dark"] {
+        --bg-canvas: #1d1c1a;
+        --bg-dot: #46433c;
+        --studio-top: #23211e;
+        --studio-mid: #1d1c19;
+        --studio-bottom: #171614;
+        --surface: #252420;
+        --surface-subtle: #2e2c27;
+        --ink: #f5f1e8;
+        --ink-muted: #c0b9ad;
+        --ink-subtle: #9e978b;
+        --ink-inverse: #171614;
+        --hairline: rgba(245, 241, 232, 0.11);
+        --hairline-strong: rgba(245, 241, 232, 0.22);
+        --accent: #ff8c72;
+        --glass-bg: rgba(37, 36, 32, 0.88);
+        --glass-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--bg-canvas);
+        background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+        background-size: 20px 20px;
+        color: var(--ink);
+        font-family: var(--font-body);
+        font-size: 16px;
+        line-height: 1.54;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      [data-reading="large"] body {
+        font-size: 19px;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        height: 48px;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--glass-bg);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .brand {
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: var(--accent);
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .quiet-btn {
+        appearance: none;
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 6px 13px;
+        font-size: 13px;
+        font-weight: 550;
+        cursor: pointer;
+        transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+      }
+
+      .quiet-btn:hover {
+        border-color: var(--hairline-strong);
+      }
+
+      .quiet-btn[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--ink-inverse);
+        border-color: var(--ink);
+      }
+
+      .page {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      .hero-title {
+        font-family: var(--font-display);
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+        margin: 0 0 8px;
+      }
+
+      .hero-sub {
+        margin: 0;
+        font-size: 16px;
+        color: var(--ink-muted);
+      }
+
+      .section {
+        background: var(--surface);
+        border: 1px solid var(--hairline);
+        border-radius: 20px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid var(--hairline);
+        padding-bottom: 12px;
+      }
+
+      .section-title {
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      .section-note {
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      /* Palette grid */
+      .swatch-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+        gap: 12px;
+      }
+
+      .swatch-card {
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .swatch-chip {
+        height: 76px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .swatch-info {
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .swatch-name {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .swatch-hex {
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Typography floor */
+      .type-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .type-row {
+        display: grid;
+        grid-template-columns: 160px 1fr;
+        align-items: baseline;
+        gap: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .type-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      .type-meta {
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Frosted Capsule Specimen */
+      .capsule-stage {
+        position: relative;
+        height: 150px;
+        border-radius: 16px;
+        border: 1px solid var(--hairline);
+        background: var(--studio-gradient);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 18px;
+      }
+
+      .capsule {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 4px;
+        border-radius: 999px;
+        border: 1px solid var(--hairline);
+        background: var(--glass-bg);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        box-shadow: var(--glass-shadow);
+      }
+
+      .capsule button {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--ink-muted);
+        font-size: 13px;
+        font-weight: 550;
+        padding: 6px 13px;
+        min-height: 34px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background-color 150ms var(--ease), color 150ms var(--ease);
+      }
+
+      .capsule button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--ink-inverse);
+      }
+
+      .capsule-div {
+        width: 1px;
+        height: 18px;
+        background: var(--hairline-strong);
+        margin: 0 3px;
+      }
+
+      /* Editorial Fabric Compare Specimen */
+      .compare-demo {
+        position: relative;
+        border-radius: 18px;
+        border: 1px solid var(--hairline);
+        background: var(--studio-gradient);
+        padding: 16px 16px 70px;
+      }
+
+      .runway-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--studio-gradient);
+      }
+
+      .runway-col {
+        appearance: none;
+        border: 0;
+        border-right: 1px solid var(--hairline);
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        text-align: center;
+        color: var(--ink);
+      }
+
+      .runway-col:last-child {
+        border-right: 0;
+      }
+
+      .runway-col.is-selected {
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+        background: rgba(255, 255, 255, 0.45);
+      }
+
+      .runway-figure {
+        height: 290px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 6px 4px;
+      }
+
+      .runway-caption {
+        border-top: 1px solid var(--hairline);
+        background: var(--glass-bg);
+        padding: 10px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .runway-name {
+        font-size: 14px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .runway-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 999px;
+        border: 1px solid rgba(23, 22, 20, 0.16);
+        display: inline-block;
+      }
+
+      .runway-metric {
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .locked-demo {
+        display: none;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 16px;
+      }
+
+      .compare-demo[data-mode="single"] .runway-grid {
+        display: none;
+      }
+
+      .compare-demo[data-mode="single"] .locked-demo {
+        display: grid;
+      }
+
+      .locked-stage {
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        background: var(--studio-gradient);
+        min-height: 360px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .locked-rail {
+        border: 1px solid var(--hairline);
+        border-radius: 14px;
+        background: var(--glass-bg);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .cta-btn {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 10px 16px;
+        cursor: pointer;
+      }
+
+      .compare-capsule-wrap {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 14px;
+        display: flex;
+        justify-content: center;
+      }
+
+      /* Parametric Dial Card */
+      .dial-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.7fr);
+        gap: 20px;
+        align-items: center;
+      }
+
+      .dial-paper {
+        background: var(--studio-top);
+        border: 1px solid var(--hairline);
+        border-radius: 16px;
+        padding: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .dial-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .dial-slider {
+        width: 100%;
+        accent-color: var(--ink);
+      }
+
+      .anchor-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .anchor-btn {
+        appearance: none;
+        border: 1px solid var(--hairline);
+        background: var(--surface-subtle);
+        color: var(--ink);
+        border-radius: 10px;
+        padding: 8px 6px;
+        font-size: 13px;
+        font-weight: 550;
+        cursor: pointer;
+      }
+
+      .anchor-btn[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--ink-inverse);
+        border-color: var(--ink);
+      }
+
+      /* Governance Table */
+      .rules-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      .rules-table th,
+      .rules-table td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--hairline);
+      }
+
+      .rules-table th {
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-weight: 600;
+      }
+
+      @media (max-width: 820px) {
+        .runway-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .locked-demo,
+        .dial-grid {
+          grid-template-columns: 1fr;
+        }
+        .type-row {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Atelier Gate · Design System</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="quiet-btn" id="toggle-reading" aria-pressed="false">
+          A+ Large Type
+        </button>
+        <button type="button" class="quiet-btn" id="toggle-theme" aria-pressed="false">
+          Dark Studio
+        </button>
+      </div>
+    </header>
+
+    <main class="page">
+      <section>
+        <h1 class="hero-title">Big Visuals · Few Words · No Developer Artifacts · Clean UX</h1>
+        <p class="hero-sub">
+          Offline visual specimen synced with DESIGN.md and design-system/tokens.json — warm alabaster studio,
+          13px readability floor, hairline restraint, and single frosted capsules.
+        </p>
+      </section>
+
+      <!-- 1. Palette -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">1. Warm Alabaster Palette &amp; Tactile Swatches</h2>
+          <span class="section-note">90%+ calm neutral surfaces · Vermilion reserved for primary CTA</span>
+        </div>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:#f5f4f0"></div>
+            <div class="swatch-info"><span class="swatch-name">Canvas Ground</span><span class="swatch-hex">#F5F4F0</span></div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:linear-gradient(180deg,#f6f4ef 0%,#eae6de 100%)"></div>
+            <div class="swatch-info"><span class="swatch-name">Studio Alabaster</span><span class="swatch-hex">#F6F4EF → #EAE6DE</span></div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:#171614"></div>
+            <div class="swatch-info"><span class="swatch-name">Editorial Ink</span><span class="swatch-hex">#171614</span></div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:#5c5b57"></div>
+            <div class="swatch-info"><span class="swatch-name">Muted Warm Stone</span><span class="swatch-hex">#5C5B57</span></div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:#d9381e"></div>
+            <div class="swatch-info"><span class="swatch-name">Gate Vermilion</span><span class="swatch-hex">#D9381E</span></div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip" style="background:#2563eb;opacity:0.2"></div>
+            <div class="swatch-info"><span class="swatch-name">D1 Confidence Fill</span><span class="swatch-hex">rgba(37,99,235,0.12)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Typography Floor -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">2. CJK-First Typography Floor (&gt;= 13px)</h2>
+          <span class="section-note">Local system stack · Zero external CDN · Infinite canvas 100% zoom default</span>
+        </div>
+        <div class="type-list">
+          <div class="type-row">
+            <span class="type-meta">Display · 24px / 700</span>
+            <span style="font-size:24px;font-weight:700;letter-spacing:-0.025em">Editorial Silhouette Studio · 廓形定稿画布</span>
+          </div>
+          <div class="type-row">
+            <span class="type-meta">Heading · 22px / 700</span>
+            <span style="font-size:22px;font-weight:700;letter-spacing:-0.02em">Woven Oxford · 低弹梭织对照</span>
+          </div>
+          <div class="type-row">
+            <span class="type-meta">Body · 17px / 1.54</span>
+            <span style="font-size:17px">Same sloper on a pixel-locked studio avatar reveals how stretch changes hem sweep and floor clearance.</span>
+          </div>
+          <div class="type-row">
+            <span class="type-meta">UI Control · 14px / 600</span>
+            <span style="font-size:14px;font-weight:600">Apply Slight stretch · 套用微弹弹力</span>
+          </div>
+          <div class="type-row">
+            <span class="type-meta">Caption Floor · 13px</span>
+            <span style="font-size:13px;color:var(--ink-muted)">61.8 cm · 8.5 cm clearance (absolute minimum size enforced by verify-design-system.mjs)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Single Frosted Capsule -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">3. Single Frosted Floating Capsule</h2>
+          <span class="section-note">At most ONE capsule per hero stage · Blur 16px · Hairline border</span>
+        </div>
+        <div class="capsule-stage">
+          <div class="capsule" id="demo-capsule" role="group" aria-label="Studio angles">
+            <button type="button" aria-pressed="true">Front</button>
+            <button type="button" aria-pressed="false">Back</button>
+            <button type="button" aria-pressed="false">45° Side</button>
+            <button type="button" aria-pressed="false">Fit</button>
+            <button type="button" aria-pressed="false">Pressure</button>
+            <span class="capsule-div" aria-hidden="true"></span>
+            <button type="button" aria-pressed="false">Side-by-side</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Editorial Fabric Compare -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">4. Editorial Fabric Compare Stage</h2>
+          <span class="section-note">Hairline 5-column runway strip &amp; 74% / 26% studio rail · Zero green/red borders or floor lines</span>
+        </div>
+        <div class="compare-demo" id="compare-demo" data-mode="grid">
+          <div class="runway-grid" id="runway-grid"></div>
+          <div class="locked-demo">
+            <div class="locked-stage" id="locked-figure"></div>
+            <aside class="locked-rail">
+              <div>
+                <div style="font-size:18px;font-weight:650" id="rail-name">Woven Oxford</div>
+                <div style="font-size:13px;color:var(--ink-muted)" id="rail-sub">Cotton Oxford · Same sloper &amp; Mia</div>
+              </div>
+              <div style="background:var(--surface-subtle);border:1px solid var(--hairline);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;justify-content:space-between;font-size:13px">
+                  <span style="color:var(--ink-muted)">Hem sweep</span>
+                  <strong id="rail-sweep" style="font-variant-numeric:tabular-nums">61.8 cm</strong>
+                </div>
+                <div style="height:5px;border-radius:999px;background:rgba(23,22,20,0.1);overflow:hidden">
+                  <div id="rail-bar" style="height:100%;width:69%;background:var(--ink);border-radius:999px"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink-subtle)">
+                  <span>Fluid 55.4 cm</span>
+                  <span>Structured 68.9 cm</span>
+                </div>
+              </div>
+              <button type="button" class="cta-btn">Apply Rigid stretch</button>
+            </aside>
+          </div>
+          <div class="compare-capsule-wrap">
+            <div class="capsule" role="group" aria-label="Compare layout">
+              <button type="button" id="mode-grid-btn" aria-pressed="true">Side-by-side</button>
+              <button type="button" id="mode-single-btn" aria-pressed="false">Single</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Parametric Dial Card -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">5. Parametric Dial Card</h2>
+          <span class="section-note">Warm drafting sheet · Ink baseline + vermilion dashed delta + 4 quiet anchors</span>
+        </div>
+        <div class="dial-grid">
+          <div class="dial-paper">
+            <svg id="dial-svg" viewBox="0 0 320 230" width="320" height="230" aria-label="Parametric flare preview">
+              <line x1="160" y1="18" x2="160" y2="212" stroke="#c8c5b8" stroke-dasharray="4 4" stroke-width="1" />
+              <path d="M124 34 L196 34 L214 196 L106 196 Z" fill="none" stroke="#171614" stroke-width="2" />
+              <path id="dial-delta" d="M124 34 L196 34 L240 196 L80 196 Z" fill="rgba(217,56,30,0.06)" stroke="#d9381e" stroke-dasharray="5 4" stroke-width="1.8" />
+            </svg>
+          </div>
+          <div class="dial-controls">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span style="font-size:15px;font-weight:600">Hem Flare Sweep</span>
+              <strong id="dial-readout" style="font-size:17px;font-variant-numeric:tabular-nums">+26 cm</strong>
+            </div>
+            <input id="dial-range" class="dial-slider" type="range" min="0" max="60" value="26" />
+            <div class="anchor-row" id="dial-anchors">
+              <button type="button" class="anchor-btn" data-val="0" aria-pressed="false">Column</button>
+              <button type="button" class="anchor-btn" data-val="26" aria-pressed="true">A-Line</button>
+              <button type="button" class="anchor-btn" data-val="44" aria-pressed="false">Soft Flare</button>
+              <button type="button" class="anchor-btn" data-val="60" aria-pressed="false">Full Circle</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Automated Anti-Ugly Bans -->
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">6. Automated Governance Bans</h2>
+          <span class="section-note">Verified by node scripts/verify-design-system.mjs</span>
+        </div>
+        <table class="rules-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Banned Pattern</th>
+              <th>Atelier Gate Standard</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Borders</td>
+              <td>Thick 2px green/red diagnostic card frames</td>
+              <td>1px hairline rgba(23,22,20,0.08) + #171614 active ink ring</td>
+            </tr>
+            <tr>
+              <td>Overlays</td>
+              <td>Bright green/red top floating pills &amp; dashed floor lines</td>
+              <td>Clean alabaster studio backdrop, zero overlay clutter</td>
+            </tr>
+            <tr>
+              <td>Typography</td>
+              <td>Hardcoded font sizes below 13px</td>
+              <td>Strict 13px caption floor, 14px UI, 17px body, CJK line-height 1.54</td>
+            </tr>
+            <tr>
+              <td>Copy Hygiene</td>
+              <td>Internal inventory, engine, or pressure jargon on designer screens</td>
+              <td>Human textile language + collapsed disclosure link</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <script>
+      const cloths = [
+        { id: "heavy", name: "Heavy Leather", sub: "Full-grain leather · Structured hold", sweep: 68.9, drop: 8.6, color: "#583e2e", flare: 40 },
+        { id: "woven", name: "Woven Oxford", sub: "Cotton Oxford · Clean architectural drape", sweep: 61.8, drop: 8.5, color: "#cbc4b5", flare: 31 },
+        { id: "sheer", name: "Sheer Chiffon", sub: "45° bias silk chiffon · Light veil", sweep: 60.3, drop: 8.7, color: "#c4b8ae", flare: 28 },
+        { id: "puffer", name: "Quilted Knit", sub: "Padded double knit · Balanced contour", sweep: 59.1, drop: 4.1, color: "#2c5e4a", flare: 25 },
+        { id: "knit", name: "High-Stretch Knit", sub: "Cotton jersey · Fluid vertical cling", sweep: 55.4, drop: 0.15, color: "#5a82a6", flare: 18 }
+      ];
+
+      let selectedId = "woven";
+
+      function silhouetteSvg(cloth, heightPx) {
+        const half = cloth.flare;
+        const opacity = cloth.id === "sheer" ? "0.62" : "0.94";
+        return `<svg viewBox="0 0 120 260" height="${heightPx}" aria-hidden="true">
+          <circle cx="60" cy="24" r="11" fill="#d8ccc2" />
+          <path d="M46 44 L74 44 L78 88 L${60 + half} 238 L${60 - half} 238 L42 88 Z" fill="${cloth.color}" fill-opacity="${opacity}" stroke="rgba(23,22,20,0.16)" stroke-width="1" />
+        </svg>`;
+      }
+
+      function renderCompare() {
+        const grid = document.getElementById("runway-grid");
+        grid.innerHTML = "";
+        for (const c of cloths) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "runway-col" + (c.id === selectedId ? " is-selected" : "");
+          btn.innerHTML = `
+            <div class="runway-figure">${silhouetteSvg(c, 248)}</div>
+            <div class="runway-caption">
+              <span class="runway-name"><span class="runway-dot" style="background:${c.color}"></span>${c.name}</span>
+              <span class="runway-metric">${c.sweep.toFixed(1)} cm · ${c.drop} cm</span>
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            selectedId = c.id;
+            renderCompare();
+          });
+          grid.appendChild(btn);
+        }
+
+        const active = cloths.find((c) => c.id === selectedId) || cloths[1];
+        document.getElementById("locked-figure").innerHTML = silhouetteSvg(active, 320);
+        document.getElementById("rail-name").textContent = active.name;
+        document.getElementById("rail-sub").textContent = active.sub;
+        document.getElementById("rail-sweep").textContent = `${active.sweep.toFixed(1)} cm`;
+        const pct = Math.max(20, Math.min(100, ((active.sweep - 46) / (68.9 - 46)) * 100));
+        document.getElementById("rail-bar").style.width = `${pct.toFixed(1)}%`;
+      }
+
+      renderCompare();
+
+      const compareDemo = document.getElementById("compare-demo");
+      const modeGridBtn = document.getElementById("mode-grid-btn");
+      const modeSingleBtn = document.getElementById("mode-single-btn");
+      modeGridBtn.addEventListener("click", () => {
+        compareDemo.dataset.mode = "grid";
+        modeGridBtn.setAttribute("aria-pressed", "true");
+        modeSingleBtn.setAttribute("aria-pressed", "false");
+      });
+      modeSingleBtn.addEventListener("click", () => {
+        compareDemo.dataset.mode = "single";
+        modeGridBtn.setAttribute("aria-pressed", "false");
+        modeSingleBtn.setAttribute("aria-pressed", "true");
+      });
+
+      document.querySelectorAll("#demo-capsule button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#demo-capsule button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+          btn.setAttribute("aria-pressed", "true");
+        });
+      });
+
+      const dialRange = document.getElementById("dial-range");
+      const dialDelta = document.getElementById("dial-delta");
+      const dialReadout = document.getElementById("dial-readout");
+      function updateDial(val) {
+        const num = Number(val);
+        dialRange.value = String(num);
+        dialReadout.textContent = `+${num} cm`;
+        const spread = 54 + num * 0.9;
+        dialDelta.setAttribute("d", `M124 34 L196 34 L${(160 + spread).toFixed(1)} 196 L${(160 - spread).toFixed(1)} 196 Z`);
+        document.querySelectorAll("#dial-anchors button").forEach((b) => {
+          b.setAttribute("aria-pressed", String(Number(b.dataset.val) === num));
+        });
+      }
+      dialRange.addEventListener("input", (e) => updateDial(e.target.value));
+      document.querySelectorAll("#dial-anchors button").forEach((b) => {
+        b.addEventListener("click", () => updateDial(b.dataset.val));
+      });
+
+      const themeBtn = document.getElementById("toggle-theme");
+      themeBtn.addEventListener("click", () => {
+        const isDark = document.documentElement.dataset.theme === "dark";
+        document.documentElement.dataset.theme = isDark ? "" : "dark";
+        themeBtn.setAttribute("aria-pressed", String(!isDark));
+      });
+
+      const readingBtn = document.getElementById("toggle-reading");
+      readingBtn.addEventListener("click", () => {
+        const isLarge = document.documentElement.dataset.reading === "large";
+        document.documentElement.dataset.reading = isLarge ? "" : "large";
+        readingBtn.setAttribute("aria-pressed", String(!isLarge));
+      });
+    </script>
+  </body>
+</html>

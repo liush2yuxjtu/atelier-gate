@@ -250,6 +250,32 @@ export function hasValidLocalChecks(localChecks) {
   return localChecks.every((entry) => validateLocalCheck(entry).ok);
 }
 
+export const BOOK_LOCAL_CRAFT_FAMILIES = /** @type {const} */ ([
+  "darts_seams_pleats",
+  "necklines_collars",
+  "sleeves_cuffs",
+  "hoods_shoulders",
+  "skirts_trousers_hems",
+  "closures_edges_linings",
+]);
+
+export function validateParametricDial(dial) {
+  if (!dial || typeof dial !== "object") return { ok: false, reason: "missing_dial" };
+  if (typeof dial.styleId !== "string" || !dial.styleId.trim()) return { ok: false, reason: "missing_style" };
+  if (!Number.isFinite(dial.valueCm) || dial.valueCm <= 0 || dial.valueCm >= 600) {
+    return { ok: false, reason: "invalid_value" };
+  }
+  return { ok: true, reason: "ok" };
+}
+
+export function validateLocalCraftSelection(item) {
+  if (!item || typeof item !== "object") return { ok: false, reason: "missing_item" };
+  if (typeof item.id !== "string" || !item.id.trim()) return { ok: false, reason: "missing_id" };
+  if (!BOOK_LOCAL_CRAFT_FAMILIES.includes(item.familyId)) return { ok: false, reason: "invalid_family" };
+  if (!["tier_a_3d", "tier_b_2d", "tier_c_spec"].includes(item.tier)) return { ok: false, reason: "invalid_tier" };
+  return { ok: true, reason: "ok" };
+}
+
 export function volumeTierForRatio(ratio) {
   if (!Number.isFinite(ratio) || ratio <= 1.15) return "fitted";
   if (ratio <= 1.55) return "soft_a";

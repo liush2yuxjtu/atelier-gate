@@ -467,7 +467,7 @@ def main():
                 try:
                     page = context.new_page()
                     receipts, errors, failures = wire_fixtures(page)
-                    page.goto(f"{origin}/app/?preset=clo-sya0942&dev=1")
+                    page.goto(f"{origin}/app/?view=classic&preset=clo-sya0942&dev=1")
                     if theme == "light" and width == 1280:
                         index = context.request.get(origin + STOCK_PATH)
                         assert index.ok and "application/json" in index.headers["content-type"]
@@ -477,7 +477,7 @@ def main():
                         (args.output / "browser-receipt.json").write_text(json.dumps([
                             item["garment"].get("garmentSpec") for item in receipts
                         ], ensure_ascii=False, indent=2))
-                        page.goto(f"{origin}/app/?preset=clo-sya0942&dev=1")
+                        page.goto(f"{origin}/app/?view=classic&preset=clo-sya0942&dev=1")
                     verify_layout(page, args.output, theme, width)
                     assert not errors and not failures, {"console": errors, "http": failures}
                 finally:

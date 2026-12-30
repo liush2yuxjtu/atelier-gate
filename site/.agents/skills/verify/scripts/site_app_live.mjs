@@ -240,7 +240,7 @@ errors = []
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
-    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers={"X-Atelier-Dev": "1"})
     page = ctx.new_page()
     page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
 
@@ -269,11 +269,24 @@ with sync_playwright() as p:
     assert dev_claim == "1", f"expected ag_dev_claim=1, got {dev_claim!r}"
     assert "ag_dev=1" in cookies, f"expected ag_dev=1 cookie, got {cookies!r}"
 
-    # 3. Flow-first default: zero background multi-thread pill on initial single-thread load
+    # The designer canvas is the default. Keep the classic workspace's regression
+    # checks on its own route so both surfaces are exercised.
+    page.locator(".fc-shell:not([inert])").wait_for()
+    assert page.locator("[data-road-step]").count() == 7
+    assert page.locator("[data-road-link]").count() == 6
+    page.locator("[data-node-id=views] [data-add-option]").click()
+    assert page.locator("[data-step=views]").count() == 2
+    assert page.locator("[data-on-road=true]").count() == 7
+    assert page.locator("[data-road-link]").count() == 6
+    page.goto(f"{base}/app?view=classic&dev=1&lang=en", wait_until="networkidle", timeout=25000)
+    # 3. Classic flow: zero background multi-thread pill on initial single-thread load
     initial_bg_pill_count = page.locator('[data-bg-threads-pill="true"]').count()
     assert initial_bg_pill_count == 0, f"expected 0 bg pills in default flow, got {initial_bg_pill_count}"
     # P0-3 regression check: draped-maxi collapsed scope pill must show Dress (not Top Only)
-    page.locator('button:has-text("Front & Back")').first.click()
+    page.get_by_role("button", name="Cards", exact=True).or_(
+        page.get_by_role("button", name="Open preset cards menu", exact=True)
+    ).first.click()
+    page.get_by_role("complementary").get_by_role("button", name="Front & Back", exact=True).click()
     page.wait_for_timeout(150)
     settings_pill_text = page.locator('[data-views-action="edit_settings"]').first.inner_text()
     assert "Dress" in settings_pill_text and "Top Only" not in settings_pill_text, (
@@ -286,12 +299,11 @@ with sync_playwright() as p:
         approval_node = page.locator('[data-canvas-node="true"]').filter(
             has=page.locator("h3", has_text="Detail Visual Sign-Off").or_(page.locator("h3", has_text="细节视觉定稿"))
         ).first
-        details_summary = approval_node.locator("details summary").first
-        if details_summary.count() > 0:
-            details_summary.click()
-            page.wait_for_timeout(80)
-        gen_btn = approval_node.locator('button[class*="w-full"][class*="bg-[var(--ink)]"], button[class*="w-full"][class*="bg-[var(--pass)]"]').first
-        gen_btn.click()
+        # Keep the optional settings folded. The batch button can precede
+        # the single-view action when a preset already has a back photo.
+        gen_btn = approval_node.get_by_role("button", name="Generate A/B")
+        gen_btn.wait_for(state="visible", timeout=5000)
+        gen_btn.press("Enter")
 
     # 4. Trigger generation on Project A (draped-maxi), immediately switch to Project B while A is in-flight
     trigger_single_gen()

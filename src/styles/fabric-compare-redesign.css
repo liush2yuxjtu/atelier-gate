@@ -1,0 +1,691 @@
+/* ==========================================================================
+   Atelier Gate · Editorial Luxury Fabric Compare Redesign (.dfc-*)
+   Overrides legacy diagnostic styling in src/index.css via higher specificity
+   Laws: Warm Alabaster Studio · >= 72% Visual Width · 82-92% Mia Height ·
+         Hairline Dividers · Zero Thick Green/Red Borders · Zero Floor Line ·
+         Single Frosted Capsule · Strict >= 13px Typography Floor
+   ========================================================================== */
+
+.dfc-stage[data-designer-compare="true"] {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 68px;
+  background: var(--ds-studio-gradient);
+  color: var(--ds-ink);
+  overflow: hidden;
+  font-family: var(--font-body);
+}
+
+/* --------------------------------------------------------------------------
+   Locked (Single) Studio Layout — Visual Stage >= 72% width + Calm Right Rail
+   -------------------------------------------------------------------------- */
+.dfc-stage[data-designer-compare="true"] .dfc-locked-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(244px, 26%, 296px);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-canvas-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border-radius: var(--ds-radius-stage);
+  background: var(--ds-studio-gradient);
+  border: 1px solid var(--ds-hairline);
+  overflow: hidden;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-locked-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-locked-img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: auto;
+  max-width: 96%;
+  height: 90%;
+  object-fit: contain;
+  object-position: center center;
+  display: none;
+  pointer-events: none;
+  user-select: none;
+  mix-blend-mode: multiply;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-locked-img.is-active {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .dfc-stage[data-designer-compare="true"] .dfc-locked-img,
+  .dfc-stage[data-designer-compare="true"] .dfc-grid-img {
+    mix-blend-mode: normal;
+  }
+}
+
+/* Calm Right Editorial Rail */
+.dfc-stage[data-designer-compare="true"] .dfc-panel {
+  background: var(--ds-rail-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-rail);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-panel-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ds-hairline);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-cloth-title {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  color: var(--ds-ink);
+  margin: 0;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-cloth-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ds-ink-muted);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ds-ink-muted);
+  margin: 0 0 8px;
+}
+
+/* 4 Clean Stretch Feel Pills (2x2 editorial grid, zero ERP codes) */
+.dfc-stage[data-designer-compare="true"] .dfc-tier-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn {
+  appearance: none;
+  border: 1px solid var(--ds-hairline);
+  background: var(--ds-paper-muted);
+  color: var(--ds-ink);
+  border-radius: var(--ds-radius-control);
+  padding: 8px 9px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition:
+    background-color 150ms var(--ds-ease),
+    border-color 150ms var(--ds-ease),
+    color 150ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn:hover {
+  background: var(--ds-paper);
+  border-color: var(--ds-hairline-strong);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn.is-active {
+  background: var(--ds-ink);
+  color: var(--ds-ink-inverse);
+  border-color: var(--ds-ink);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn-top strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn-top span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-tier-btn-hint {
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.76;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quiet 5-Fabric Tactile Strip */
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-pill {
+  appearance: none;
+  border: 1px solid var(--ds-hairline);
+  background: var(--ds-paper);
+  color: var(--ds-ink);
+  border-radius: var(--ds-radius-pill);
+  padding: 6px 11px 6px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition:
+    border-color 150ms var(--ds-ease),
+    background-color 150ms var(--ds-ease),
+    color 150ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-pill:hover {
+  border-color: var(--ds-hairline-strong);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-pill.is-active {
+  background: var(--ds-ink);
+  color: var(--ds-ink-inverse);
+  border-color: var(--ds-ink);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid rgba(23, 22, 20, 0.16);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-pill.is-active .dfc-swatch-dot {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot[data-cloth="heavy"] {
+  background: var(--ds-swatch-heavy);
+}
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot[data-cloth="woven"] {
+  background: var(--ds-swatch-woven);
+}
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot[data-cloth="sheer"] {
+  background: radial-gradient(circle at 35% 35%, #eae3dc 0%, var(--ds-swatch-sheer) 100%);
+}
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot[data-cloth="puffer"] {
+  background: var(--ds-swatch-puffer);
+}
+.dfc-stage[data-designer-compare="true"] .dfc-swatch-dot[data-cloth="knit"] {
+  background: var(--ds-swatch-knit);
+}
+
+/* Subtle Monochrome Hem-Width Visual Bar & Quiet Metrics */
+.dfc-stage[data-designer-compare="true"] .dfc-span-bar {
+  background: var(--ds-paper-muted);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-metric-pair {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-metric-label {
+  color: var(--ds-ink-muted);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-metric-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-metric-note {
+  font-size: 13px;
+  color: var(--ds-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-span-track {
+  position: relative;
+  height: 5px;
+  width: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: rgba(23, 22, 20, 0.1);
+  overflow: hidden;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-span-fill {
+  height: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-ink);
+  transition: width 220ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-span-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ds-ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-route-note {
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-hairline);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ds-ink-muted);
+}
+
+/* Primary CTA + Quiet Collapsed Disclosure */
+.dfc-stage[data-designer-compare="true"] .dfc-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-apply-btn {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: var(--ds-accent);
+  color: #ffffff;
+  border-radius: var(--ds-radius-pill);
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition:
+    background-color 160ms var(--ds-ease),
+    transform 140ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-apply-btn:hover {
+  background: var(--ds-accent-hover);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink-muted);
+  border-radius: var(--ds-radius-control);
+  padding: 4px 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-left: 0;
+  transition: color 150ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-btn:hover,
+.dfc-stage[data-designer-compare="true"] .dfc-erp-btn.is-active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ds-ink);
+}
+
+/* Collapsed Catalog Audit Drawer (calm monochrome when opened) */
+.dfc-stage[data-designer-compare="true"] .dfc-erp-drawer {
+  border-top: 1px solid var(--ds-hairline);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-note {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ds-ink-muted);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-row {
+  appearance: none;
+  border: 1px solid var(--ds-hairline);
+  background: var(--ds-paper);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ds-ink);
+  transition: border-color 140ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-row.is-selected {
+  border-color: var(--ds-ink);
+  background: var(--ds-paper-muted);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-mono {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ds-ink);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-status {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-ink-muted);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-erp-issue {
+  font-size: 13px;
+  color: var(--ds-ink-muted);
+  white-space: normal;
+}
+
+/* --------------------------------------------------------------------------
+   5-Cloth Editorial Runway Strip (Grid Mode)
+   Zero thick green/red borders · Hairline dividers · 84-90% Full-Height Mia
+   -------------------------------------------------------------------------- */
+.dfc-stage[data-designer-compare="true"] .dfc-grid-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-5 {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  border-radius: var(--ds-radius-stage);
+  border: 1px solid var(--ds-hairline);
+  background: var(--ds-studio-gradient);
+  overflow: hidden;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-card {
+  appearance: none;
+  position: relative;
+  border: 0;
+  border-right: 1px solid var(--ds-hairline);
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  min-height: 0;
+  transition: background-color 180ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-card:last-child {
+  border-right: 0;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-card:hover {
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: none;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-card.is-selected {
+  box-shadow: inset 0 0 0 1.5px var(--ds-ink);
+  background: rgba(255, 255, 255, 0.48);
+  z-index: 2;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-cell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  aspect-ratio: auto;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+  mix-blend-mode: multiply;
+  transition: transform 220ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-card:hover .dfc-grid-img {
+  transform: scale(1.015);
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-meta {
+  flex-shrink: 0;
+  padding: 10px 8px 12px;
+  border-top: 1px solid var(--ds-hairline);
+  background: var(--ds-rail-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ds-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.dfc-stage[data-designer-compare="true"] .dfc-grid-metric {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ds-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   ONE Frosted Bottom Capsule (DESIGN.md Single-Capsule Law)
+   -------------------------------------------------------------------------- */
+.dfc-stage[data-designer-compare="true"] .fabric-preview-caption {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  inset: auto 16px 14px;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dfc-stage[data-designer-compare="true"] .fabric-preview-capsule {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-bg);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
+  box-shadow: var(--ds-glass-shadow);
+  pointer-events: auto;
+}
+
+.dfc-stage[data-designer-compare="true"] .fabric-preview-capsule button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-ink-muted);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ds-ease),
+    color 150ms var(--ds-ease);
+}
+
+.dfc-stage[data-designer-compare="true"] .fabric-preview-capsule button:hover {
+  color: var(--ds-ink);
+}
+
+.dfc-stage[data-designer-compare="true"] .fabric-preview-capsule button[aria-pressed="true"] {
+  background: var(--ds-ink);
+  color: var(--ds-ink-inverse);
+}
+
+.dfc-stage[data-designer-compare="true"] .lv-cap-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--ds-hairline-strong);
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Responsive & Visual Editor Integration Clearance
+   -------------------------------------------------------------------------- */
+@media (max-width: 820px) {
+  .dfc-stage[data-designer-compare="true"] .dfc-locked-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(280px, 1.35fr) minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .dfc-stage[data-designer-compare="true"] .dfc-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-y: auto;
+  }
+
+  .dfc-stage[data-designer-compare="true"] .dfc-grid-card {
+    border-bottom: 1px solid var(--ds-hairline);
+    min-height: 260px;
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-visual-editor="true"] .dfc-stage[data-designer-compare="true"] {
+    padding-inline-end: max(28%, 350px);
+  }
+
+  [data-visual-editor="true"] .dfc-stage[data-designer-compare="true"] .fabric-preview-caption {
+    left: 16px;
+    right: max(28%, 350px);
+    bottom: 14px;
+  }
+}

@@ -1,0 +1,730 @@
+/* ==========================================================================
+   Atelier Gate · Node 05 Full-Bleed Craft Pin Stage & Canvas Satellite Nodes
+   Design Constitution: Big Visuals · Few Words · >= 13px Floor · No New Window
+   ========================================================================== */
+
+.cpps-stage,
+.cpps-node-panel,
+.cpps-pattern-node {
+  --cpps-paper: var(--ds-paper, #ffffff);
+  --cpps-paper-warm: var(--ds-paper-muted, #faf8f4);
+  --cpps-subtle: var(--surface-subtle, #efede6);
+  --cpps-ink: var(--ds-ink, #171614);
+  --cpps-ink-inverse: var(--ds-ink-inverse, #ffffff);
+  --cpps-muted: var(--ds-ink-muted, #5c5b57);
+  --cpps-hairline: var(--ds-hairline, rgba(23, 22, 20, 0.1));
+  --cpps-hairline-strong: var(--ds-hairline-strong, rgba(23, 22, 20, 0.18));
+  --cpps-accent: var(--ds-accent, #d9381e);
+  --cpps-pass: var(--ds-pass, #0f7b4f);
+  --cpps-pass-soft: var(--pass-soft, #e6f4ee);
+  --cpps-accent-soft: var(--ds-accent-soft, #faeae7);
+  --cpps-glass: var(--ds-glass-bg, rgba(255, 255, 255, 0.88));
+  --cpps-ease: var(--ds-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--cpps-ink);
+}
+
+.cpps-stage :where(button, input),
+.cpps-node-panel :where(button, input),
+.cpps-pattern-node :where(button, input) {
+  font-family: inherit;
+  font-size: 13px;
+  color: inherit;
+}
+
+.cpps-stage :where(button),
+.cpps-node-panel :where(button),
+.cpps-pattern-node :where(button) {
+  cursor: pointer;
+}
+
+.cpps-stage :where(button, input):focus-visible,
+.cpps-node-panel :where(button, input, summary):focus-visible,
+.cpps-pattern-node :where(button, input):focus-visible {
+  outline: 2px solid var(--cpps-accent);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   1. 100% Full-Bleed Garment Photo Stage
+   -------------------------------------------------------------------------- */
+.cpps-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--ds-studio-gradient, linear-gradient(180deg, #edeae2 0%, #e2ded5 100%));
+  outline: none;
+}
+
+.cpps-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   2. Four Direct Body Pins (.fc-pin Aesthetic + Count Badge)
+   -------------------------------------------------------------------------- */
+.cpps-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(23, 22, 20, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+  font-weight: 700;
+  color: #171614;
+  white-space: nowrap;
+  transition:
+    transform 150ms var(--cpps-ease),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.cpps-pin:hover {
+  transform: translate(-50%, -50%) scale(1.04);
+  background: #ffffff;
+  border-color: rgba(23, 22, 20, 0.28);
+}
+
+.cpps-pin.is-active {
+  z-index: 12;
+  background: var(--cpps-ink);
+  border-color: var(--cpps-accent);
+  color: var(--cpps-ink-inverse);
+}
+
+.cpps-pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cpps-accent);
+  flex: none;
+}
+
+.cpps-pin.is-done .cpps-pin-dot {
+  background: var(--cpps-pass);
+}
+
+.cpps-pin.is-active .cpps-pin-dot {
+  background: var(--cpps-accent);
+}
+
+.cpps-pin-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--cpps-pass);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.cpps-pin.is-active .cpps-pin-count {
+  background: var(--cpps-accent);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   3. Single Floating Bottom Glass Capsule (ONE Capsule Per Stage)
+   -------------------------------------------------------------------------- */
+.cpps-capsule {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 16;
+  max-width: calc(100% - 20px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline-strong);
+  background: var(--cpps-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 28px -10px rgba(23, 22, 20, 0.26), 0 1px 3px rgba(23, 22, 20, 0.08);
+}
+
+.cpps-capsule-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cpps-capsule-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.cpps-capsule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper);
+  color: var(--cpps-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cpps-capsule-chip:hover {
+  border-color: var(--cpps-hairline-strong);
+  background: var(--cpps-subtle);
+}
+
+.cpps-capsule-chip.is-confirmed {
+  background: var(--cpps-ink);
+  border-color: var(--cpps-ink);
+  color: var(--cpps-ink-inverse);
+}
+
+.cpps-capsule-chip.is-confirmed:hover {
+  opacity: 0.9;
+}
+
+.cpps-capsule-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--cpps-hairline-strong);
+  flex: none;
+}
+
+.cpps-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-ink);
+  background: var(--cpps-ink);
+  color: var(--cpps-ink-inverse);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cpps-all-btn:hover {
+  background: var(--cpps-accent);
+  border-color: var(--cpps-accent);
+  color: #ffffff;
+}
+
+.cpps-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* --------------------------------------------------------------------------
+   4. Connected Canvas Satellite Node — Craft Detail Library (380 x 500)
+   -------------------------------------------------------------------------- */
+.cpps-node-panel {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--cpps-paper);
+  border-radius: inherit;
+}
+
+.cpps-node-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper-warm);
+}
+
+.cpps-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper);
+  color: var(--cpps-muted);
+  flex: none;
+}
+
+.cpps-search:focus-within {
+  border-color: var(--cpps-ink);
+}
+
+.cpps-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  color: var(--cpps-ink);
+}
+
+.cpps-search input::placeholder {
+  color: var(--cpps-muted);
+}
+
+.cpps-node-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cpps-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+
+.cpps-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+
+.cpps-pill-row::-webkit-scrollbar {
+  display: none;
+}
+
+.cpps-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper);
+  color: var(--cpps-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.cpps-pill:hover {
+  border-color: var(--cpps-hairline-strong);
+  background: var(--cpps-subtle);
+}
+
+.cpps-pill[aria-pressed="true"] {
+  background: var(--cpps-ink);
+  border-color: var(--cpps-ink);
+  color: var(--cpps-ink-inverse);
+}
+
+.cpps-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cpps-pass);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.cpps-pill[aria-pressed="true"] .cpps-pill-badge {
+  background: var(--cpps-accent);
+  color: #ffffff;
+}
+
+.cpps-node-selected {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+
+.cpps-node-selected::-webkit-scrollbar {
+  display: none;
+}
+
+.cpps-node-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cpps-node-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cpps-row {
+  flex: none;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border-radius: 12px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper);
+  overflow: hidden;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.cpps-row:hover {
+  border-color: var(--cpps-hairline-strong);
+  background: var(--cpps-paper-warm);
+}
+
+.cpps-row.is-selected {
+  border-color: var(--cpps-ink);
+  background: var(--cpps-subtle);
+}
+
+.cpps-row-main {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+
+.cpps-row-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper-warm);
+  color: var(--cpps-ink);
+  flex: none;
+}
+
+.cpps-row.is-selected .cpps-row-icon {
+  background: var(--cpps-ink);
+  border-color: var(--cpps-ink);
+  color: var(--cpps-ink-inverse);
+}
+
+.cpps-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cpps-row-label {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--cpps-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cpps-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--cpps-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cpps-row-hint {
+  font-size: 13px;
+  color: var(--cpps-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cpps-tier-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cpps-muted);
+  white-space: nowrap;
+}
+
+.cpps-tier-badge.is-3d {
+  color: var(--cpps-accent);
+}
+
+.cpps-row-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline-strong);
+  background: var(--cpps-paper);
+  color: var(--cpps-ink);
+  flex: none;
+}
+
+.cpps-row.is-selected .cpps-row-toggle {
+  background: var(--cpps-ink);
+  border-color: var(--cpps-ink);
+  color: var(--cpps-ink-inverse);
+}
+
+.cpps-row-action {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  border: 0;
+  border-inline-start: 1px solid var(--cpps-hairline);
+  background: transparent;
+  color: var(--cpps-muted);
+}
+
+.cpps-row-action:hover {
+  background: var(--cpps-subtle);
+  color: var(--cpps-ink);
+}
+
+.cpps-empty {
+  margin: 18px 4px;
+  font-size: 13px;
+  color: var(--cpps-muted);
+  text-align: center;
+}
+
+.cpps-more-row {
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+
+.cpps-more-btn {
+  align-self: center;
+  margin-top: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper);
+  color: var(--cpps-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cpps-more-btn:hover {
+  border-color: var(--cpps-hairline-strong);
+  background: var(--cpps-subtle);
+}
+
+/* Collapsible Book Citations */
+.cpps-references {
+  margin-top: 6px;
+  border-top: 1px solid var(--cpps-hairline);
+  padding-top: 6px;
+  flex: none;
+}
+
+.cpps-references summary {
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cpps-ink);
+  cursor: pointer;
+}
+
+.cpps-references details {
+  margin-inline-start: 10px;
+  border-bottom: 1px solid var(--cpps-hairline);
+}
+
+.cpps-references details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.cpps-references details summary span {
+  color: var(--cpps-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.cpps-references ul {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.cpps-references li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 4px 14px;
+  font-size: 13px;
+}
+
+.cpps-references li span + span {
+  color: var(--cpps-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+/* --------------------------------------------------------------------------
+   5. Connected Canvas Satellite Node — 2D Pattern Check (580 x 540)
+   -------------------------------------------------------------------------- */
+.cpps-pattern-node {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--cpps-paper);
+  border-radius: inherit;
+}
+
+.cpps-pattern-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--cpps-hairline);
+  background: var(--cpps-paper-warm);
+}
+
+.cpps-pattern-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cpps-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cpps-pattern-receipt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--cpps-hairline-strong);
+  background: var(--cpps-paper);
+  color: var(--cpps-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cpps-pattern-receipt.is-pass {
+  border-color: var(--cpps-pass);
+  background: var(--cpps-pass-soft);
+  color: var(--cpps-pass);
+}
+
+.cpps-pattern-receipt.is-fail {
+  border-color: var(--cpps-accent);
+  background: var(--cpps-accent-soft);
+  color: var(--cpps-accent);
+}
+
+.cpps-pattern-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--cpps-paper);
+}
+
+@media (max-width: 520px) {
+  .cpps-kbd {
+    display: none;
+  }
+
+  .cpps-search input {
+    font-size: 16px;
+  }
+}
