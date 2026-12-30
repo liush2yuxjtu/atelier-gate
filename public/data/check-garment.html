@@ -4975,7 +4975,7 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
     if (CUSTOM_PIECES[id]) {
       const cp = CUSTOM_PIECES[id];
       nu = hi ? 84 : 42; nv = hi ? 56 : 22;
-      if (cp.guidance) {
+      if (cp.probe) {
         nu = Math.max(48, Math.min(92, Math.ceil(cp.wCm/.45)));
         nv = Math.max(36, Math.min(64, Math.ceil(cp.hCm/.48)));
       }
@@ -5665,9 +5665,9 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
     return `<svg class="lpc-pip-svg" viewBox="0 0 160 104" aria-hidden="true"><path d="M 42 16 Q 80 8 118 16 L 124 88 Q 80 96 36 88 Z" fill="rgba(26,86,219,0.08)" stroke="#1a56db" stroke-width="1.6"/><line x1="80" y1="12" x2="80" y2="90" stroke="rgba(23,22,20,0.35)" stroke-dasharray="3 3" stroke-width="1"/><line x1="44" y1="52" x2="116" y2="52" stroke="rgba(26,86,219,0.4)" stroke-dasharray="2 2" stroke-width="1"/></svg>`;
   }
 
-  // Match the net edge, clipping length, mesh density and contact model of guidance.py.
+  // Match the net edge, clipping length, mesh density and contact model of measurement.py.
   // This uses a separate unscaled WASM probe, independent of the preview flare slider.
-  function measureOpening(sleeve, band, stretch, target, arm) {
+  function measureOpening(sleeve, band, stretch, arm) {
     function hem(pc) {
       const p = pc.ptsCm;
       const spans = [];
@@ -5698,7 +5698,7 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
     const w = Math.max(...cut.map(p=>p[0]))-lo;
     if (hits>2 || Math.min(w,h)<2 || (band && Math.abs(flat-10*w)>.1))
       throw new Error('请核对净样方向和袖克夫形状');
-    const patch = {op:'tube', guidance:true, wCm:+w.toFixed(2), hCm:+h.toFixed(2),
+    const patch = {op:'tube', probe:true, wCm:+w.toFixed(2), hCm:+h.toFixed(2),
       ptsCm:cut.map(([x,y])=>[+(x-lo).toFixed(3),+y.toFixed(3)])};
     const id = 'custom:opening-probe';
     let raw, solved;
@@ -5729,16 +5729,13 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
     const tol=flare>5 ? Math.max(5,flare,Math.abs(flat-rim)) : 5;
     const contact=arm===null ? null : arm+8*Math.PI;
     const pred=contact===null ? free : .5*(free+contact+Math.hypot(free-contact,2*tol));
-    let desired=target;
-    if (contact!==null) desired=target>contact+tol ? target-tol**2/(target-contact) : contact;
-    const reason=contact!==null && free<=contact+tol && target<=contact+3*tol ? 'contact_limited'
-      : Math.abs(pred-target)<=tol ? (flare>5 ? 'flare_uncertain':'within_tolerance') : 'outside_tolerance';
-    const change=reason==='outside_tolerance';
     return {zone:'sleeve',piece:pc.name,edge:band?'cuff_outer':'cuff_hem',flat_mm:+flat.toFixed(3),
-      arm_mm:arm,target_mm:target,observed_mm:+pred.toFixed(2),action:change?'adjust':'keep',reason,
-      delta_mm:change ? +((desired-free)*flat/free).toFixed(2) : 0,backend:'wasm-5mm'};
+      sleeve_join_mm:+join.toFixed(3),rim_mm:+rim.toFixed(3),free_mm:+free.toFixed(3),
+      transfer_mm:+(Math.max(0,join-flat)*share).toFixed(3),flare_mm:+flare.toFixed(3),
+      contact_mm:contact===null ? null : +contact.toFixed(3),smoothing_mm:+tol.toFixed(3),
+      arm_mm:arm,observed_mm:+pred.toFixed(3),backend:'wasm-5mm',
+      limitations:['local_panel',arm===null?'free_hanging':'estimated_contact']};
   }
-
 
   function downloadReceipt(receipt) {
     const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' });
@@ -5780,8 +5777,8 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
       value: ev.value,
       stretch_tier: state.stretch,
       verdict: ev.verdict,
-      ...(state.guidance?.key === state.structure && state.guidance.stretch === state.stretch ?
-        {guidance: state.guidance.result} : {}),
+      ...(state.measurement?.key === state.structure && state.measurement.stretch === state.stretch ?
+        {measurement: state.measurement.result} : {}),
       metrics: {
         silhouette_width_ratio: ev.widthRatio,
         wave_count: ev.waveCount,
@@ -6077,28 +6074,23 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
     const guideButton = shell.querySelector('[data-role=guide-btn]');
     const guideDialog = document.createElement('dialog');
     guideDialog.className = 'lpc-guide';
-    guideDialog.innerHTML = '<header><strong>袖口净样</strong><button class="lpc-btn" type="button" aria-label="关闭袖口建议">×</button></header>'+
-      '<label>目标围长 · 毫米<input type="number" inputmode="decimal" min="0.1" step="any" name="finish" required></label>'+
+    guideDialog.innerHTML = '<header><strong>袖口净样</strong><button class="lpc-btn" type="button" aria-label="关闭袖口测量">×</button></header>'+
       '<label>臂围 · 毫米<input type="number" inputmode="decimal" min="0.1" step="any" name="girth" placeholder="仅贴臂处填写"></label>'+
       '<label>袖克夫<select name="band"></select></label>'+
       '<output aria-live="polite"></output><small>沿底边测量。局部估算需试穿复核。</small>';
     shell.append(guideDialog);
-    const finish = guideDialog.querySelector('[name=finish]');
     const girth = guideDialog.querySelector('[name=girth]');
     const bands = guideDialog.querySelector('select');
     const note = guideDialog.querySelector('output');
-    const advice = {contact_limited:'受臂围限制',flare_uncertain:'喇叭口变化大',within_tolerance:'在容差内'};
     function updateGuide() {
-      state.guidance = null;
+      state.measurement = null;
       note.textContent = '';
-      if (!finish.checkValidity() || !girth.checkValidity()) return;
+      if (!girth.checkValidity()) return;
       try {
         const result = measureOpening(CUSTOM_PIECES[state.structure],CUSTOM_PIECES[bands.value],
-          state.stretch,finish.valueAsNumber,girth.value===''?null:girth.valueAsNumber);
-        state.guidance = {key:state.structure,stretch:state.stretch,result};
-        const action = result.action==='keep' ? '保留初版 · '+advice[result.reason] :
-          (result.delta_mm>0?'放大 ':'收小 ')+Math.abs(result.delta_mm).toFixed(1)+' 毫米';
-        note.textContent = '预计 '+result.observed_mm.toFixed(1)+' 毫米　'+action;
+          state.stretch,girth.value===''?null:girth.valueAsNumber);
+        state.measurement = {key:state.structure,stretch:state.stretch,result};
+        note.textContent = '净样 '+result.flat_mm.toFixed(1)+' 毫米　预计 '+result.observed_mm.toFixed(1)+' 毫米';
       } catch (e) { note.textContent = e.message; }
     }
     guideDialog.querySelector('button').onclick = () => guideDialog.close();
@@ -6108,7 +6100,7 @@ It is not shown because the **expand** core setting is currently disabled. Enabl
       const pc = CUSTOM_PIECES[state.structure];
       if (!pc || !runtime.wasmReady) { showToast('局部精检不可用'); return; }
       if (guideDialog.dataset.piece !== state.structure) {
-        finish.value = ''; girth.value = '';
+        girth.value = '';
         bands.replaceChildren(new Option('无',''));
         Object.entries(CUSTOM_PIECES).filter(([,item])=>item!==pc && item.batch===pc.batch)
           .forEach(([k,item])=>bands.add(new Option(item.name,k)));
