@@ -38,7 +38,7 @@ const VALUE_OPTIONS = {
 const HELP = `Atelier Gate (Node 22+)
 
   atelier-gate doctor [--json]
-  atelier-gate atlas [--search <text> --kind <kind> --axis <code> | --item <id> --measure <json> | --fs <name> --piece <key>]
+  atelier-gate atlas [--search <text> --kind <kind> --axis <code> | --item <id> [--measure <json>] [--settings <json> --pattern-out <file>] | --fs <name> --piece <key>]
     [--list-pieces] [--settings <json>] [--pattern-out <path>] [--json]
   atelier-gate health [--url <origin>] [--json]
   atelier-gate presets [--group views|structure|macro|handoff] [--json]

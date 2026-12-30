@@ -157,4 +157,4 @@ See [SOURCES.md](SOURCES.md) for upstream references (Anthropic's `/verify`, Sup
 
 ## Pattern atlas
 
-Use `node scripts/sync-pattern-atlas.mjs` with check-garment 0.7+ when updating the embedded checker. Run `npm run verify`. Validate the bridge on Boat with the site skill. A saved reference must leave local 3D receipts, fit and gate readiness unchanged.
+Use `node scripts/sync-pattern-atlas.mjs` with check-garment 0.9+ when updating the embedded checker. Run `npm run verify`. Validate the bridge on Boat with the site skill. A saved reference must leave local 3D receipts, fit and gate readiness unchanged.

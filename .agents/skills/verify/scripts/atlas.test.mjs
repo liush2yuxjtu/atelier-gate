@@ -61,3 +61,35 @@ test("partial specifications retain their dimension in both handoff formats", ()
     assert.match(text,/neck=410 mm shoulderSlope=17°/);
   }
 });
+
+test("saved samples and inspection records use the embedded definitions", async () => {
+  const { inspections, componentIds } = await import("../../../../shared/atlas-inspections.mjs");
+  const page = await readFile(new URL("../../../../public/data/check-garment.html", import.meta.url), "utf8");
+  const { rows } = JSON.parse(page.split("window.__PATTERN_INDEX__=")[1].split(";\n")[0]);
+  assert.equal(inspections.size, 47);
+  assert.equal(componentIds.size, 80);
+  assert.deepEqual([...componentIds], rows.filter(r => r.kind === "sample").map(r => r.parent));
+  for (const { id, inspection } of rows.filter(r => r.inspection)) {
+    assert.deepEqual(inspections.get(id).inspection, inspection);
+  }
+  const study = { ...ref, kind:"sample", id:"sample:P05-03", values:{}, status:"PASS", measurements:{width:145,height:180} };
+  assert.equal(patternReference(study).status, "UNVERIFIED");
+  assert.equal(patternReference({ ...study, id:"sample:unknown" }), null);
+  assert.equal(patternReference({ ...study, measurements:{width:0} }), null);
+  const values = { required:24, checked:24, limit:1.2, testSize:1.2, startTest:true, endTest:true, unresolved:1 };
+  const needle = { ...ref, kind:"craft", id:"K11-10", status:"PASS", values };
+  assert.equal(patternReference(needle).status, "FAIL");
+  assert.equal(patternReference({ ...needle, values:{checked:24} }).status, "UNVERIFIED");
+  assert.equal(patternReference({ ...needle, values:{...values,unresolved:0} }).status, "PASS");
+  for (const change of [{checked:.5}, {unexpected:0}, {startTest:0}])
+    assert.equal(patternReference({ ...needle, values:{...values,...change} }), null);
+  const pull = { ...ref, kind:"craft", id:"K11-07", values:{force:46,seconds:10} };
+  const input = { garment:{ ...CONFIRMED_GARMENT,garmentSpec:{patternReferences:[study,needle,pull]} }, packId:"sample",
+    imageEntries:[],locale:"en",createdAt:"2026-12-30T00:00:00Z" };
+  const workerBriefMd = buildWorkerBriefMarkdown(input);
+  for (const text of [workerBriefMd,buildOfflineGalleryHtml({ ...input, workerBriefMd })]) {
+    assert.match(text,/width=145 mm height=180 mm/);
+    assert.match(text,/K11-10.*out of range.*testSize=1.2 mm.*startTest=yes.*unresolved=1 times/);
+    assert.match(text,/force=46 N seconds=10 s/);
+  }
+});

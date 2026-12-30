@@ -78,4 +78,4 @@ pnpm build
 
 ## Pattern atlas
 
-On Boat run `python3 site/.agents/skills/verify/scripts/atlas_live.py dist proof --before old` with a previous build under old. Read back the matched captures and app.json. Exercise the Simon collar stand, a failing sleeve reading, its correction, removal, reload and a pocket tag. Require zero page errors and failed responses. Run the stock reader on the same build.
+On Boat run `python3 site/.agents/skills/verify/scripts/atlas_live.py dist proof --before old` with a previous build under old. Read back the matched captures and app.json. Exercise the Simon collar stand, a failing sleeve reading, its correction, removal, reload and a pocket tag. Resize a pocket study and reopen it after reload. Check incomplete, failing and corrected needle records. Compare the pocket and needle views with the previous build. Require zero page errors and failed responses. Run the stock reader on the same build.

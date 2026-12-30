@@ -48,4 +48,4 @@ Read the locked T-shirt measurements from the final handoff. Compare the eight a
 
 ## Pattern references
 
-Use a local check-garment 0.7+ installation. Verify `node bin/atelier-gate.mjs atlas --axis V5 --json` returns 67 entries. Inspect `atlas --fs simon --piece collar --json` for an actual draft. Run `node --test .agents/skills/verify/scripts/atlas.test.mjs` for worker brief and gallery escaping, units and separation from approval state. Keep atlas drafting local. The hosted MCP exposes no general file exporter.
+Use a local check-garment 0.9+ installation. Require 80 entries from `atlas --kind sample --json`. Verify that `K11-10` retains the test diameter in mm, the unresolved alarm count and the recalculated verdict in the isolated HTTP handoff. Verify `node bin/atelier-gate.mjs atlas --axis V5 --json` returns 67 entries. Inspect `atlas --fs simon --piece collar --json` for an actual draft. Run `node --test .agents/skills/verify/scripts/atlas.test.mjs` for worker brief and gallery escaping, units and separation from approval state. Keep atlas drafting local. The hosted MCP exposes no general file exporter.

@@ -328,8 +328,14 @@ try {
 
   const { SAMPLE_PRESETS } = await import(join(APP_ROOT, "src/lib/samples.ts"));
   const preset = SAMPLE_PRESETS.find(({ id }) => id === "clo-myz0571");
-  const sampleV2 = { ...preset.garment, humanApproved: true };
+  const sampleV2 = { ...preset.garment, garmentSpec: { ...preset.garment.garmentSpec }, humanApproved: true };
   const spec = sampleV2.garmentSpec;
+  spec.patternReferences = [
+    { kind: "sample", id: "sample:P05-03", label: "贴袋样片", status:"UNVERIFIED", fitVerified:false,
+      measurements:{width:145, height:180}, values:{} },
+    { kind:"craft", id:"K11-10", label:"验针", status:"FAIL", fitVerified:false, measurements:{},
+      values:{required:24, checked:24, limit:1.2, testSize:1.2, startTest:true, endTest:true, unresolved:1} },
+  ];
   const blockedV2 = {
     ...sampleV2,
     garmentSpec: {
@@ -363,6 +369,10 @@ try {
     structuredBrief.includes("针织原型") && structuredBrief.includes("独立另裁领"));
   check("api_v2_company_stock_brief", structuredBrief.includes("SPU00017655 / S00012077") &&
     structuredBrief.includes("5–8%氨纶待确认"));
+
+  check("api_v2_atlas_sample_inspection_units", structuredBrief.includes("width=145 mm height=180 mm") &&
+    structuredBrief.includes("试块直径=1.2 mm") && structuredBrief.includes("未排除报警=1 次") &&
+    structuredBrief.includes("验针 · K11-10 · 量项超限") && structuredBrief.includes("合体未验证"));
 
   const approvedPom = {
     chest: 94, waist: 76, hip: 95, shoulder: 38, armhole: 20.5, neckCirc: 39.6, cuff: 20, length: 56,

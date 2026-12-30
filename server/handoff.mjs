@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
+import { inspections } from "../shared/atlas-inspections.mjs";
 import { isCountReference, patternReferences } from "../shared/pattern-reference.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 
@@ -837,12 +838,21 @@ function patternNotes(garment, isEn) {
     : { PASS: "量项符合", FAIL: "量项超限", UNVERIFIED: "未验证" };
   const rows = patternReferences(garment.garmentSpec).map((r) => {
     const text = (obj, body = false) => Object.entries(obj).map(([key, value]) => {
+      const field = !body && inspections.get(r.id)?.inspection.fields.find(f => f.key === key);
+      if (field) {
+        const name = isEn ? key : field.name;
+        if (field.unit === "bool") return name + "=" + (isEn ? (value ? "yes" : "no") : (value ? "是" : "否"));
+        const units = { "次":"times", "包":"packs", "片":"pcs", "处":"spots", "个":"pcs", "针":"stitches", "件":"pcs" };
+        return name + "=" + value + " " + (isEn ? units[field.unit] ?? field.unit : field.unit);
+      }
       const count = key === "folds" || (["target", "actual"].includes(key) && isCountReference(r.id));
       const unit = body ? (key === "shoulderSlope" ? "°" : " mm") :
         typeof value === "boolean" ? "" : key === "ratio" ? "×" : count ? (isEn ? " pcs" : " 个") : " cm";
       return key + "=" + value + unit;
     }).join(" ");
-    return [r.label, r.id, tag[r.status], text(r.values), text(r.measurements, true)].filter(Boolean).join(" · ");
+    const sample = r.kind === "sample" || (r.kind === "part" && r.measurements.width != null);
+    const note = sample ? (isEn ? "Net sample, no seam allowance" : "示例净样 · 无缝份") : "";
+    return [r.label, r.id, tag[r.status], note, text(r.values), text(r.measurements, true)].filter(Boolean).join(" · ");
   });
   const title = isEn ? "Pattern atlas · Fit unverified" : "纸样图谱 · 合体未验证";
   return { rows, title };

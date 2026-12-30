@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -561,7 +562,8 @@ export function App() {
     Object.values(threadStore.threads)[0];
   const presetId = activeThread.threadId;
   const garment = activeThread.garment;
-  useEffect(() => {
+  // Persist the readings before the updated result becomes visible.
+  useLayoutEffect(() => {
     if (activeThread.threadId === activeThread.basePresetId) savePatternReferences(garment, presetId);
   }, [activeThread.basePresetId, activeThread.threadId, garment, presetId]);
   const nodes = activeThread.nodes;

@@ -1,5 +1,7 @@
+import { componentIds, inspections, inspectCraft } from "./atlas-inspections.mjs";
+
 // A reference is an editable drafting note. It never changes localChecks or gate readiness.
-const kinds = new Set(["family", "tag", "operation", "category", "garment", "local", "piece", "part", "design", "fs-piece", "collar", "sleeve", "book", "craft"]);
+const kinds = new Set(["family", "tag", "operation", "category", "garment", "local", "piece", "part", "sample", "design", "fs-piece", "collar", "sleeve", "book", "craft"]);
 
 // The contract test compares these IDs with every count rule in the embedded atlas.
 // A missing tolerance on an unfinished length must never turn cm into a piece count.
@@ -25,6 +27,21 @@ export function patternReference(entry) {
   const values = readings(entry.values, true);
   const measurements = readings(entry.measurements, false);
   if (!values || !measurements) return null;
+  const check = inspections.get(entry.id);
+  if (check) {
+    if (entry.kind !== "craft" || Object.keys(measurements).length) return null;
+    try {
+      const { status } = inspectCraft(check, values);
+      return { id: entry.id, label: check.label, kind: "craft", values, measurements, status, fitVerified: false };
+    } catch { return null; }
+  }
+  const sample = entry.id.startsWith("sample:");
+  if (sample !== (entry.kind === "sample")) return null;
+  if (sample || componentIds.has(entry.id)) {
+    if (sample ? !componentIds.has(entry.id.slice(7)) || Object.keys(values).length : entry.kind !== "part") return null;
+    if (Object.entries(measurements).some(([key, n]) =>
+      !["width", "height"].includes(key) || n < 5 || n > 5000)) return null;
+  }
   return {
     id: entry.id, label: entry.label, kind: entry.kind,
     status: Object.keys(values).length && ["part", "sleeve", "collar", "craft"].includes(entry.kind)
