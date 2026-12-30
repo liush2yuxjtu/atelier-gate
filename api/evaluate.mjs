@@ -167,6 +167,7 @@ export default async function handler(req, res) {
             backResolved,
             apiKey,
             topology: garment.garmentSpec?.topology,
+            garment,
           }).catch(() => ({ optionHints: {}, costUsd: 0, latencyMs: 0 }))
         : Promise.resolve({ optionHints: undefined, costUsd: 0, latencyMs: 0 }),
     ]);

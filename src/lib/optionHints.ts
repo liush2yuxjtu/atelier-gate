@@ -1,4 +1,14 @@
-import type { FieldHintResult, OptionProbabilityHint } from "./types";
+import {
+  clampVolumeRatio,
+  predictLocalVolumeHint,
+  volumeTierForRatio,
+} from "../../shared/garment-spec.mjs";
+import type {
+  FieldHintResult,
+  GarmentPackage,
+  OptionProbabilityHint,
+  VolumeTier,
+} from "./types";
 
 export const HINT_ABSTAIN_THRESHOLD = 0.45;
 export const HINT_PRIMARY_THRESHOLD = 0.6;
@@ -190,4 +200,141 @@ export function resolveOptionHintVisual(
   }
 
   return empty;
+}
+
+const VOLUME_EXPECTATION_ANCHORS: Record<VolumeTier, number> = {
+  fitted: 1.0,
+  soft_a: 1.32,
+  balloon: 1.82,
+  full_flare: 2.55,
+};
+
+export interface VolumePredictionHint {
+  status: "primary" | "split" | "abstain" | "hidden";
+  predictedRatio: number | null;
+  predictedTier: VolumeTier | null;
+  percent: number | null;
+  probText: string;
+  reasonCode?: "missing_back" | "low_confidence";
+  source: "remote" | "local" | "none";
+}
+
+function estimateContinuousRatioFromHint(fieldHint: FieldHintResult): number | null {
+  const entries = (fieldHint.distribution && fieldHint.distribution.length > 0
+    ? fieldHint.distribution
+    : fieldHint.top) ?? [];
+  let weightedSum = 0;
+  let totalWeight = 0;
+  for (const entry of entries) {
+    if (!Number.isFinite(entry.probability) || entry.probability <= 0) continue;
+    const numeric = Number(entry.value);
+    const anchor =
+      Number.isFinite(numeric) && numeric >= 1.0 && numeric <= 3.5
+        ? numeric
+        : VOLUME_EXPECTATION_ANCHORS[entry.value as VolumeTier];
+    if (anchor === undefined) continue;
+    weightedSum += anchor * entry.probability;
+    totalWeight += entry.probability;
+  }
+  if (totalWeight <= 0) return null;
+  return clampVolumeRatio(weightedSum / totalWeight);
+}
+
+/**
+ * Resolves a continuous predicted volume/fullness ratio + bare `%` confidence badge.
+ * - Prefers live `luna-decisions` `feel_volume` hint when available.
+ * - Hydrates immediately (`0ms`) via deterministic local fallback when remote hint is absent.
+ * - Abstains cleanly when top probability < 45%, and suppresses `0%` / `100%` extremes.
+ * - Strictly read-only: NEVER auto-commits the user's selected fullness ratio.
+ */
+export function resolveVolumePredictionHint(
+  fieldHint: FieldHintResult | undefined,
+  garment?: Partial<GarmentPackage> | null,
+  showHints = true,
+  threshold?: number,
+): VolumePredictionHint {
+  if (!showHints) {
+    return {
+      status: "hidden",
+      predictedRatio: null,
+      predictedTier: null,
+      percent: null,
+      probText: "",
+      source: "none",
+    };
+  }
+
+  const effectiveHint =
+    fieldHint ??
+    (garment ? (predictLocalVolumeHint(garment) as FieldHintResult | null) ?? undefined : undefined);
+  const source: "remote" | "local" | "none" = fieldHint
+    ? "remote"
+    : effectiveHint
+      ? "local"
+      : "none";
+
+  if (!effectiveHint) {
+    return {
+      status: "abstain",
+      predictedRatio: null,
+      predictedTier: null,
+      percent: null,
+      probText: "",
+      reasonCode: "low_confidence",
+      source: "none",
+    };
+  }
+
+  if (
+    effectiveHint.status === "abstain" ||
+    effectiveHint.maxProbability < HINT_ABSTAIN_THRESHOLD
+  ) {
+    return {
+      status: "abstain",
+      predictedRatio: null,
+      predictedTier: null,
+      percent: null,
+      probText: "",
+      reasonCode: effectiveHint.reasonCode ?? "low_confidence",
+      source,
+    };
+  }
+
+  const percent = Math.round(effectiveHint.maxProbability * 100);
+  if (
+    percent <= 0 ||
+    percent >= 100 ||
+    (threshold !== undefined && isOutsideHintThreshold(effectiveHint.maxProbability, threshold))
+  ) {
+    return {
+      status: "hidden",
+      predictedRatio: null,
+      predictedTier: null,
+      percent: null,
+      probText: "",
+      source,
+    };
+  }
+
+  const predictedRatio = estimateContinuousRatioFromHint(effectiveHint);
+  if (predictedRatio === null) {
+    return {
+      status: "abstain",
+      predictedRatio: null,
+      predictedTier: null,
+      percent: null,
+      probText: "",
+      reasonCode: "low_confidence",
+      source,
+    };
+  }
+
+  return {
+    status: effectiveHint.status,
+    predictedRatio,
+    predictedTier: volumeTierForRatio(predictedRatio) as VolumeTier,
+    percent,
+    probText: `${percent}%`,
+    source,
+  };
 }

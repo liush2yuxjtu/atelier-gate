@@ -6,6 +6,7 @@ import {
   applyV2GateRequirements,
   hasLockedV2Measurements,
   hasReadyV2Fabric,
+  predictLocalVolumeHint,
   TOPOLOGY_OPTIONS,
 } from "../shared/garment-spec.mjs";
 import { buildGarmentClarification } from "../shared/module01-clarifier.mjs";
@@ -444,6 +445,13 @@ const TOPOLOGY_CHOICE_DESCRIPTIONS = {
   facing_rib: "Facing or a rib band finishes the edge.",
 };
 
+const VOLUME_CHOICE_DESCRIPTIONS = {
+  fitted: "Close-fitted or straight column silhouette (~1.00x fullness, minimal flare or gathers).",
+  soft_a: "Gentle soft A-line or subtle ease flare (~1.30x fullness, light drape waves).",
+  balloon: "Voluminous gathered, puff, lantern, or sculpted mid-fullness (~1.80x fullness, distinct soft folds).",
+  full_flare: "Generous full flare, heavy pleats, or sweeping cascading volume (~2.20x-3.00x fullness, deep rhythmic folds).",
+};
+
 const FRONT_VISIBLE_CLOSURE_VALUES = new Set([
   "front_half_zip",
   "front_full_zip",
@@ -865,12 +873,18 @@ export async function evaluateOptionHintsWithLuna({
   backResolved,
   apiKey,
   topology,
+  garment,
 }) {
   const imageDataUrls = [];
   if (frontResolved) imageDataUrls.push(frontResolved);
   if (backResolved) imageDataUrls.push(backResolved);
   if (!apiKey || imageDataUrls.length === 0) {
-    return { optionHints: {}, costUsd: 0, latencyMs: 0 };
+    const localVolume = garment ? predictLocalVolumeHint(garment) : null;
+    return {
+      optionHints: localVolume ? { feel_volume: localVolume } : {},
+      costUsd: 0,
+      latencyMs: 0,
+    };
   }
 
   const hasBackPhoto = Boolean(backResolved);
@@ -885,28 +899,39 @@ export async function evaluateOptionHintsWithLuna({
     callLunaDecisions({ promptText, imageDataUrls, questions: batchA, apiKey }),
     callLunaDecisions({ promptText, imageDataUrls, questions: batchB, apiKey }),
   ];
+  const fastConfirmed = {};
+  const fastQuestions = [];
   if (topology) {
-    const confirmed = {};
-    const questions = [];
     for (const [field, choices] of Object.entries(TOPOLOGY_OPTIONS)) {
       if (choices.includes(topology[field])) {
-        confirmed[field] = topology[field];
+        fastConfirmed[field] = topology[field];
         continue;
       }
-      questions.push({
+      fastQuestions.push({
         name: "topology_" + field,
         type: "choice",
         instructions: "Identify " + field + " from visible garment construction. Keep probabilities low when seams or views are obscured.",
         choices: criteriaToChoices(Object.fromEntries(choices.map((value) => [value, TOPOLOGY_CHOICE_DESCRIPTIONS[value]]))),
       });
     }
-    if (questions.length > 0) {
-      calls.push(callLunaDecisions({
-        promptText: promptText + "\nUse these explicit selections as context only: " + JSON.stringify(confirmed),
-        imageDataUrls, questions, apiKey, timeoutMs: 950,
-      }));
-    }
   }
+  fastQuestions.push({
+    name: "feel_volume",
+    type: "choice",
+    instructions:
+      "Inspect visible garment fullness, gathers, pleats, and hem or sleeve expansion in the reference photo(s). Classify fullness ratio from fitted (1.0x) to full_flare (2.2x-3.0x). Keep probabilities low when silhouette or volume is occluded.",
+    choices: criteriaToChoices(VOLUME_CHOICE_DESCRIPTIONS),
+  });
+  calls.push(callLunaDecisions({
+    promptText:
+      Object.keys(fastConfirmed).length > 0
+        ? promptText + "\nUse these explicit selections as context only: " + JSON.stringify(fastConfirmed)
+        : promptText,
+    imageDataUrls,
+    questions: fastQuestions,
+    apiKey,
+    timeoutMs: 950,
+  }));
   const settled = await Promise.allSettled(calls);
 
   const mergedAnswers = {};
@@ -920,8 +945,18 @@ export async function evaluateOptionHintsWithLuna({
     }
   }
 
+  const parsedHints = parseOptionHintsFromAnswers(mergedAnswers, { hasBackPhoto });
+  if (!parsedHints.feel_volume && garment) {
+    const localVolume = predictLocalVolumeHint({
+      ...garment,
+      frontImage: frontResolved ? (garment.frontImage || "present") : "",
+      backImage: backResolved ? (garment.backImage || "present") : null,
+    });
+    if (localVolume) parsedHints.feel_volume = localVolume;
+  }
+
   return {
-    optionHints: parseOptionHintsFromAnswers(mergedAnswers, { hasBackPhoto }),
+    optionHints: parsedHints,
     costUsd,
     latencyMs,
   };
@@ -1025,6 +1060,15 @@ export function evaluateDeterministicFallback(garment, { front, back }, visionCo
   }, garment);
   const routing = evaluateGateRoutingTransition(null, { hasInput: visionCount > 0, gates });
   const passed = routing.passedGateCount;
+  const fallbackOptionHints = {};
+  if (front || back) {
+    const localVolume = predictLocalVolumeHint({
+      ...garment,
+      frontImage: front ? (garment.frontImage || "present") : "",
+      backImage: back ? (garment.backImage || "present") : null,
+    });
+    if (localVolume) fallbackOptionHints.feel_volume = localVolume;
+  }
   return {
     provider: "luna-decisions",
     model: "atelier-deterministic-fallback",
@@ -1054,8 +1098,8 @@ export function evaluateDeterministicFallback(garment, { front, back }, visionCo
     topCandidates: [],
     intentPatch: {},
     intentMeta: null,
-    optionHints: {},
-    optionHintsLatencyMs: 0,
+    optionHints: fallbackOptionHints,
+    optionHintsLatencyMs: 1,
     clarification: buildGarmentClarification(garment, {
       gates,
       hasFront: Boolean(front),

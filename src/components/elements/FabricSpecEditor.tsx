@@ -1,13 +1,21 @@
-import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  clampVolumeRatio,
   CUFF_ELASTIC_TIERS,
+  flareExpansionForRatio,
   hasCompleteTopology,
   INTERLINING_FIRMNESS,
   INTERLINING_ZONES,
   QUALITY_TIERS,
   TOPOLOGY_OPTIONS,
   TOPSTITCH_OPTIONS,
+  VOLUME_RATIO_MAX,
+  VOLUME_RATIO_MIN,
+  VOLUME_RATIO_STEP,
+  VOLUME_TIER_ANCHORS,
   VOLUME_TIERS,
+  volumeTierForRatio,
 } from "../../../shared/garment-spec.mjs";
 import {
   defaultForceForFabric,
@@ -17,7 +25,11 @@ import {
 import { toFabricSelection, type FabricCatalogEntry } from "../../lib/fabricCatalog";
 import { buildGarmentFeel, getGarmentSpec } from "../../lib/garmentSpec";
 import { useI18n } from "../../lib/i18n";
-import { isOutsideHintThreshold, resolveOptionHintVisual } from "../../lib/optionHints";
+import {
+  isOutsideHintThreshold,
+  resolveOptionHintVisual,
+  resolveVolumePredictionHint,
+} from "../../lib/optionHints";
 import { getShirtChestMinimum, refreshShirtTargets } from "../../lib/shirtEase";
 import type {
   FabricElasticityTier,
@@ -25,9 +37,11 @@ import type {
   NodeHintProps,
   SloperTryOnAudit,
   TopologyField,
+  VolumeTier,
 } from "../../lib/types";
 import { Fabric3DPreviewPlaceholder } from "./Fabric3DPreviewPlaceholder";
 import { OptionConfirmedCheck, OptionHintBar, OptionHintProb } from "./OptionHintPrimitives";
+import { ResponsiveVolumeSvg } from "./ResponsiveVolumeSvg";
 import { StockFabricPicker } from "./StockFabricPicker";
 
 const TOPOLOGY_FIELDS = Object.keys(TOPOLOGY_OPTIONS) as TopologyField[];
@@ -54,10 +68,6 @@ const OPTION_DRAWINGS = {
   single_fold: "M8 21h32v7H8z M13 33h22",
   binding: "M10 20h28q6 0 6 5t-6 5H10q-6 0-6-5t6-5z",
   facing_rib: "M8 18h32v14H8z M14 20v10m7-10v10m7-10v10m6-10v10",
-  fitted: "M15 11h18l-2 29H17z",
-  soft_a: "M15 11h18l7 29H8z",
-  balloon: "M15 11h18q21 19 0 29H15q-21-10 0-29z",
-  full_flare: "M15 11h18l13 27q-22 9-44 0z M19 18l-5 20m15-20 5 20",
   loose: "M12 13h24v24H12z",
   soft_gather: "M10 13h28l-7 24H17z M17 30q7 4 14 0",
   tight_balloon: "M9 13h30q7 16-8 24H17Q2 29 9 13z M17 31q7 4 14 0",
@@ -211,6 +221,7 @@ export function FabricSpecEditor({
 
   function setFeel(next: Partial<Pick<typeof feel, "volumeTier" | "cuffElasticTier" | "interlining" | "qualityTier" | "topstitch" | "interliningFirmness" | "specialCraftAlert">>) {
     const merged = { ...feel, ...next };
+    const preserveCustomFullness = next.volumeTier === undefined && feel.customFullnessVerified === true;
     onChange({
       garmentSpec: {
         ...spec,
@@ -219,10 +230,60 @@ export function FabricSpecEditor({
           topstitch: merged.topstitch,
           interliningFirmness: merged.interliningFirmness,
           specialCraftAlert: merged.specialCraftAlert,
+          ...(preserveCustomFullness
+            ? {
+                fullnessRatio: feel.fullnessRatio,
+                flareExpansionCm: feel.flareExpansionCm,
+                customFullnessVerified: true,
+              }
+            : {}),
         }),
       },
     }, t("v2.section.feel"));
   }
+
+  function setContinuousVolume(rawRatio: number) {
+    const ratio = clampVolumeRatio(rawRatio);
+    const derivedTier = volumeTierForRatio(ratio) as VolumeTier;
+    const flareExpansionCm = flareExpansionForRatio(ratio);
+    onChange({
+      garmentSpec: {
+        ...spec,
+        feel: buildGarmentFeel(derivedTier, feel.cuffElasticTier, feel.interlining, {
+          qualityTier: feel.qualityTier,
+          topstitch: feel.topstitch,
+          interliningFirmness: feel.interliningFirmness,
+          specialCraftAlert: feel.specialCraftAlert,
+          fullnessRatio: ratio,
+          flareExpansionCm,
+          customFullnessVerified: true,
+        }),
+      },
+    }, `${t("v2.volume")} ${ratio.toFixed(2)}×`);
+  }
+
+  const volumeRatio = clampVolumeRatio(
+    Number.isFinite(feel.fullnessRatio)
+      ? feel.fullnessRatio
+      : VOLUME_TIER_ANCHORS[feel.volumeTier] ?? VOLUME_RATIO_MIN,
+  );
+  const volumeRatioPct =
+    ((volumeRatio - VOLUME_RATIO_MIN) / (VOLUME_RATIO_MAX - VOLUME_RATIO_MIN)) * 100;
+  const volumePrediction = useMemo(
+    () => resolveVolumePredictionHint(optionHints?.feel_volume, garment, showHints),
+    [optionHints?.feel_volume, garment, showHints],
+  );
+  const predictedRatio = volumePrediction.predictedRatio;
+  const predictedRatioPct =
+    predictedRatio !== null
+      ? ((predictedRatio - VOLUME_RATIO_MIN) / (VOLUME_RATIO_MAX - VOLUME_RATIO_MIN)) * 100
+      : null;
+  const activeVolumeTier = volumeTierForRatio(volumeRatio) as VolumeTier;
+  const isVolumeMatched =
+    feel.customFullnessVerified === true &&
+    predictedRatio !== null &&
+    Math.abs(volumeRatio - predictedRatio) <= 0.05;
+
   const hasInterlining = INTERLINING_ZONES.some((zone) => feel.interlining[zone]);
   const currentQualityTier = feel.qualityTier ?? "standard";
   const currentTopstitch = feel.topstitch ?? "hidden";
@@ -250,7 +311,7 @@ export function FabricSpecEditor({
       <div className="fabric-spec-controls">
         <div className="spec-section-bar" role="group" aria-label={t("v2.sections")}>
           {SECTIONS.map((id) => (
-            <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}>
+            <button key={id} type="button" aria-pressed={section === id} data-spec-section={id} onClick={() => setSection(id)}>
               {t(`v2.section.${id}`)}
               {id === "topology" && !hasCompleteTopology(topology) ? <span className="spec-required-dot" aria-hidden="true" /> : null}
             </button>
@@ -595,16 +656,112 @@ export function FabricSpecEditor({
                   ))}
                 </div>
               </fieldset>
-              <fieldset className="spec-option-group">
-                <legend>{t("v2.volume")}</legend>
-                <div className="spec-option-grid">
-                  {VOLUMES.map((tier) => (
-                    <button key={tier} type="button" aria-pressed={feel.volumeTier === tier}
-                      data-selected={feel.volumeTier === tier} className="luna-opt spec-option"
-                      onClick={() => setFeel({ volumeTier: tier })}>
-                      <OptionDrawing option={tier} />{t(`v2.volume.${tier}`)}
+              <fieldset
+                className="spec-option-group spec-volume-card"
+                data-volume-control="true"
+                data-volume-ratio={volumeRatio.toFixed(2)}
+                data-volume-predicted={predictedRatio !== null ? predictedRatio.toFixed(2) : undefined}
+                data-volume-hint-status={volumePrediction.status}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <div className="spec-volume-head">
+                  <legend className="spec-volume-legend">
+                    <span>{t("v2.volume")}</span>
+                    <span className="spec-volume-tier-tag">{t(`v2.volume.${activeVolumeTier}`)}</span>
+                    {showHints && !feel.customFullnessVerified && volumePrediction.status === "abstain" ? (
+                      <span className="spec-quiet"> · {t("v2.hint.manual")}</span>
+                    ) : null}
+                  </legend>
+                  <span
+                    className={`spec-volume-readout tabular-nums${feel.customFullnessVerified ? " is-confirmed" : ""}`}
+                    data-volume-confirmed={feel.customFullnessVerified ? "true" : "false"}
+                  >
+                    {feel.customFullnessVerified ? (
+                      <Check size={11} strokeWidth={3} aria-hidden="true" />
+                    ) : null}
+                    <span>{volumeRatio.toFixed(2)}×</span>
+                  </span>
+                </div>
+
+                <div className="spec-volume-stage">
+                  <ResponsiveVolumeSvg
+                    ratio={volumeRatio}
+                    predictedRatio={predictedRatio}
+                    confirmed={feel.customFullnessVerified === true}
+                  />
+                  {predictedRatio !== null && volumePrediction.probText ? (
+                    <button
+                      type="button"
+                      className={`spec-volume-hint-pill tabular-nums${isVolumeMatched ? " is-matched" : ""}`}
+                      data-volume-hint-badge="true"
+                      title={t("v2.volume.adoptHint", { ratio: predictedRatio.toFixed(2) })}
+                      onClick={() => setContinuousVolume(predictedRatio)}
+                    >
+                      {!isVolumeMatched ? (
+                        <span className="luna-hint-diamond" aria-hidden="true" />
+                      ) : null}
+                      <span>{volumePrediction.probText}</span>
                     </button>
-                  ))}
+                  ) : null}
+                </div>
+
+                <div className="spec-volume-slider-block">
+                  <div className="spec-volume-track-wrap">
+                    <div className="spec-volume-track-rail" aria-hidden="true">
+                      <span
+                        className="spec-volume-track-fill"
+                        style={{ width: `${volumeRatioPct}%` }}
+                      />
+                    </div>
+                    {predictedRatio !== null && predictedRatioPct !== null ? (
+                      <button
+                        type="button"
+                        className={`spec-volume-hint-pin${isVolumeMatched ? " is-matched" : ""}`}
+                        data-volume-hint-marker="true"
+                        style={{ left: `${predictedRatioPct}%` }}
+                        aria-label={t("v2.volume.adoptHint", { ratio: predictedRatio.toFixed(2) })}
+                        title={t("v2.volume.adoptHint", { ratio: predictedRatio.toFixed(2) })}
+                        onClick={() => setContinuousVolume(predictedRatio)}
+                      >
+                        <span className="spec-volume-hint-diamond" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    <input
+                      type="range"
+                      className="spec-volume-range"
+                      data-volume-slider="true"
+                      aria-label={t("v2.volume.sliderAria")}
+                      min={VOLUME_RATIO_MIN}
+                      max={VOLUME_RATIO_MAX}
+                      step={VOLUME_RATIO_STEP}
+                      value={volumeRatio}
+                      onChange={(event) => setContinuousVolume(Number(event.target.value))}
+                    />
+                  </div>
+
+                  <div className="spec-volume-anchors" role="group" aria-label={t("v2.volume")}>
+                    {VOLUMES.map((tier) => {
+                      const anchorRatio = VOLUME_TIER_ANCHORS[tier];
+                      const isNear = Math.abs(volumeRatio - anchorRatio) <= 0.05;
+                      const isHinted =
+                        !feel.customFullnessVerified && volumePrediction.predictedTier === tier;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          className={`spec-volume-anchor${isNear ? " is-active" : ""}${isHinted ? " is-hinted" : ""}`}
+                          data-volume-anchor={tier}
+                          aria-pressed={isNear}
+                          onClick={() => setContinuousVolume(anchorRatio)}
+                        >
+                          <span>{t(`v2.volume.${tier}`)}</span>
+                          <span className="spec-volume-anchor-num tabular-nums">
+                            {anchorRatio.toFixed(1)}×
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </fieldset>
               <fieldset className="spec-option-group">

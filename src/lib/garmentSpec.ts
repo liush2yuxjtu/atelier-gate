@@ -1,4 +1,9 @@
-import { CUFF_ELASTIC_TIERS, VOLUME_TIERS } from "../../shared/garment-spec.mjs";
+import {
+  CUFF_ELASTIC_TIERS,
+  flareExpansionForRatio,
+  VOLUME_TIERS,
+  volumeTierForRatio,
+} from "../../shared/garment-spec.mjs";
 import type {
   CuffElasticTier,
   GarmentFeel,
@@ -8,22 +13,53 @@ import type {
   VolumeTier,
 } from "./types";
 
+type BuildGarmentFeelOptions = Partial<
+  Pick<
+    GarmentFeel,
+    | "qualityTier"
+    | "topstitch"
+    | "interliningFirmness"
+    | "specialCraftAlert"
+    | "fullnessRatio"
+    | "flareExpansionCm"
+    | "customFullnessVerified"
+  >
+>;
+
 export function buildGarmentFeel(
   volumeTier: VolumeTier,
   cuffElasticTier: CuffElasticTier,
   interlining: Interlining,
-  craft?: Partial<Pick<GarmentFeel, "qualityTier" | "topstitch" | "interliningFirmness" | "specialCraftAlert">>,
+  craft?: BuildGarmentFeelOptions,
 ): GarmentFeel {
+  const hasCustomFullness =
+    craft?.fullnessRatio !== undefined && Number.isFinite(craft.fullnessRatio);
+  const resolvedVolumeTier: VolumeTier = hasCustomFullness
+    ? (volumeTierForRatio(craft.fullnessRatio!) as VolumeTier)
+    : volumeTier;
+  const fullnessRatio = hasCustomFullness
+    ? Number(craft.fullnessRatio!.toFixed(2))
+    : VOLUME_TIERS[volumeTier].fullnessRatio;
+  const flareExpansionCm = hasCustomFullness
+    ? (craft?.flareExpansionCm !== undefined && Number.isFinite(craft.flareExpansionCm)
+      ? Math.round(craft.flareExpansionCm * 10) / 10
+      : flareExpansionForRatio(fullnessRatio))
+    : VOLUME_TIERS[volumeTier].flareExpansionCm;
+
   return {
-    volumeTier,
+    volumeTier: resolvedVolumeTier,
     cuffElasticTier,
     interlining,
     qualityTier: craft?.qualityTier ?? "standard",
     topstitch: craft?.topstitch ?? "hidden",
     interliningFirmness: craft?.interliningFirmness ?? "medium",
     specialCraftAlert: craft?.specialCraftAlert ?? false,
-    ...VOLUME_TIERS[volumeTier],
-    ...CUFF_ELASTIC_TIERS[cuffElasticTier],
+    ...(craft?.customFullnessVerified !== undefined
+      ? { customFullnessVerified: craft.customFullnessVerified }
+      : {}),
+    flareExpansionCm,
+    fullnessRatio,
+    cuffContractionRatio: CUFF_ELASTIC_TIERS[cuffElasticTier].cuffContractionRatio,
   };
 }
 

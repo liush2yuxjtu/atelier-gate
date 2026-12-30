@@ -530,3 +530,56 @@ test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist rec
   assert.match(enBrief, /1 mm force 0\.005 kgf → 10 mm step \(high-stretch branch\)/);
   assert.doesNotMatch(enBrief, /[\u4e00-\u9fff]/, "EN cloth test audit must stay free of CJK");
 });
+
+test("evaluate wires feel_volume into luna-decisions with fast local-first fallback", async (t) => {
+  // Offline fallback includes deterministic feel_volume hint when visual views exist
+  const offline = await call(evaluate, {
+    body: {
+      garment: { ...CONFIRMED_GARMENT, silhouette: "draped", ruchingStyle: "side_gather", ruchingDensity: 65 },
+    },
+  });
+  assert.equal(offline.code, 200);
+  assert.ok(offline.body.optionHints?.feel_volume, "offline fallback should provide feel_volume hint");
+  assert.ok(["primary", "split"].includes(offline.body.optionHints.feel_volume.status));
+
+  // Live luna-decisions request sends feel_volume question and respects returned probabilities
+  let sawFeelVolumeQuestion = false;
+  t.mock.method(globalThis, "fetch", async (_url, request) => {
+    const body = JSON.parse(request.body);
+    const names = body.questions.map(({ name }) => name);
+    if (names.includes("feel_volume")) {
+      sawFeelVolumeQuestion = true;
+      return Response.json({
+        answers: [
+          {
+            name: "feel_volume",
+            choice: "balloon",
+            confidence: 0.86,
+            probabilities: { balloon: 0.86, soft_a: 0.14, fitted: 0, full_flare: 0 },
+          },
+        ],
+      });
+    }
+    if (names.includes("gate_views")) {
+      return Response.json({
+        answers: [
+          ...Object.keys(PASSING_GATES).map((key) => ({ name: "gate_" + key, probability: 0.95 })),
+          { name: "next_element", choice: "ready_seal", confidence: 0.95 },
+          { name: "overall_ready", probability: 0.95 },
+        ],
+      });
+    }
+    return Response.json({ answers: [] });
+  });
+  t.after(() => { delete process.env.AI_GATEWAY_API_KEY; });
+  process.env.AI_GATEWAY_API_KEY = "fixture-only";
+
+  const live = await call(evaluate, {
+    body: { garment: CONFIRMED_GARMENT, includeOptionHints: true },
+  });
+  assert.equal(live.code, 200, JSON.stringify(live.body));
+  assert.equal(sawFeelVolumeQuestion, true);
+  assert.equal(live.body.optionHints?.feel_volume?.status, "primary");
+  assert.equal(live.body.optionHints?.feel_volume?.top?.[0]?.value, "balloon");
+  assert.equal(live.body.optionHints?.feel_volume?.maxProbability, 0.86);
+});

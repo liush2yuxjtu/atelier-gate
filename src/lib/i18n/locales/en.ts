@@ -165,6 +165,8 @@ export const enMessages = {
   "v2.volume.soft_a": "Soft A-line",
   "v2.volume.balloon": "Balloon",
   "v2.volume.full_flare": "Full flare",
+  "v2.volume.sliderAria": "Fullness volume ratio",
+  "v2.volume.adoptHint": "Use suggested {ratio}×",
   "v2.cuff": "Cuff feel",
   "v2.cuff.loose": "Loose",
   "v2.cuff.soft_gather": "Soft gather",

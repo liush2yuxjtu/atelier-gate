@@ -167,6 +167,8 @@ export const zhCNMessages: MessageDict = {
   "v2.volume.soft_a": "微 A 自然散",
   "v2.volume.balloon": "蓬松灯笼",
   "v2.volume.full_flare": "大摆流瀑",
+  "v2.volume.sliderAria": "廓形量感倍率",
+  "v2.volume.adoptHint": "采纳参考 {ratio}×",
   "v2.cuff": "袖口手感",
   "v2.cuff.loose": "自然松口",
   "v2.cuff.soft_gather": "轻收贴腕",

@@ -16,11 +16,166 @@ export const VOLUME_TIERS = {
   full_flare: { flareExpansionCm: 32, fullnessRatio: 2.2 },
 };
 
+export const VOLUME_RATIO_MIN = 1.0;
+export const VOLUME_RATIO_MAX = 3.0;
+export const VOLUME_RATIO_STEP = 0.05;
+
+export const VOLUME_TIER_ANCHORS = Object.freeze({
+  fitted: 1.0,
+  soft_a: 1.3,
+  balloon: 1.8,
+  full_flare: 2.2,
+});
+
+export function clampVolumeRatio(ratio) {
+  const safe = Number.isFinite(ratio) ? ratio : VOLUME_RATIO_MIN;
+  const clamped = Math.min(VOLUME_RATIO_MAX, Math.max(VOLUME_RATIO_MIN, safe));
+  return Number((Math.round(clamped / VOLUME_RATIO_STEP) * VOLUME_RATIO_STEP).toFixed(2));
+}
+
+export function flareExpansionForRatio(ratio) {
+  const r = Number.isFinite(ratio) ? Math.max(VOLUME_RATIO_MIN, Math.min(4.0, ratio)) : VOLUME_RATIO_MIN;
+  let cm;
+  if (r <= 1.3) {
+    cm = ((r - 1.0) / 0.3) * 10;
+  } else if (r <= 1.8) {
+    cm = 10 + ((r - 1.3) / 0.5) * 8;
+  } else if (r <= 2.2) {
+    cm = 18 + ((r - 1.8) / 0.4) * 14;
+  } else {
+    cm = 32 + ((r - 2.2) / 0.8) * 24;
+  }
+  return Math.round(Math.max(0, Math.min(80, cm)) * 10) / 10;
+}
+
+export function predictLocalVolumeHint(garment) {
+  if (!garment || typeof garment !== "object") return null;
+  const hasVisual = Boolean(garment.frontImage || garment.backImage);
+  if (!hasVisual) {
+    return {
+      status: "abstain",
+      top: [],
+      distribution: [],
+      maxProbability: 0.25,
+      reasonCode: "low_confidence",
+    };
+  }
+
+  let targetRatio = null;
+  let strength = 0;
+
+  if (garment.sleeveCut === "bell_flare") {
+    targetRatio = 2.45;
+    strength = 2.4;
+  } else if (garment.sleeveCut === "bishop_puff") {
+    targetRatio = 1.95;
+    strength = 2.2;
+  } else if (garment.sleeveCut === "dolman") {
+    targetRatio = 1.75;
+    strength = 1.9;
+  }
+
+  if (garment.ruchingStyle && garment.ruchingStyle !== "smooth") {
+    const density = Number.isFinite(garment.ruchingDensity) ? garment.ruchingDensity : 55;
+    const normalized = Math.max(0, Math.min(1, (density - 10) / 85));
+    const ruchingRatio =
+      garment.ruchingStyle === "accordion_pleat" || garment.ruchingStyle === "box_pleat"
+        ? 1.75 + normalized * 0.95
+        : 1.35 + normalized * 0.75;
+    targetRatio = targetRatio === null ? ruchingRatio : targetRatio * 0.45 + ruchingRatio * 0.55;
+    strength = Math.max(strength, 2.25);
+  }
+
+  if (garment.silhouette === "bodycon") {
+    const base = 1.02;
+    targetRatio = targetRatio === null ? base : targetRatio * 0.55 + base * 0.45;
+    strength = Math.max(strength, 2.6);
+  } else if (garment.silhouette === "skimming") {
+    const base = Number.isFinite(garment.easeLevel) && garment.easeLevel >= 45 ? 1.45 : 1.3;
+    targetRatio = targetRatio === null ? base : targetRatio * 0.55 + base * 0.45;
+    strength = Math.max(strength, 2.1);
+  } else if (garment.silhouette === "draped") {
+    const base = garment.garmentLength === "maxi" || garment.garmentLength === "midi" ? 1.95 : 1.7;
+    targetRatio = targetRatio === null ? base : targetRatio * 0.6 + base * 0.4;
+    strength = Math.max(strength, 2.2);
+  } else if (garment.silhouette === "architectural") {
+    const base = garment.scopeTarget === "dress_only" ? 2.4 : 2.1;
+    targetRatio = targetRatio === null ? base : targetRatio * 0.6 + base * 0.4;
+    strength = Math.max(strength, 2.2);
+  }
+
+  if (targetRatio === null || strength <= 0) {
+    return {
+      status: "abstain",
+      top: [],
+      distribution: [
+        { value: "soft_a", probability: 0.34 },
+        { value: "fitted", probability: 0.28 },
+        { value: "balloon", probability: 0.22 },
+        { value: "full_flare", probability: 0.16 },
+      ],
+      maxProbability: 0.34,
+      reasonCode: "low_confidence",
+    };
+  }
+
+  const anchors = [
+    ["fitted", 1.0],
+    ["soft_a", 1.32],
+    ["balloon", 1.82],
+    ["full_flare", 2.45],
+  ];
+  const raw = anchors.map(([value, center]) => ({
+    value,
+    weight: Math.exp(-Math.pow((center - targetRatio) * strength, 2)) + 0.03,
+  }));
+  const sum = raw.reduce((acc, item) => acc + item.weight, 0);
+  const distribution = raw
+    .map((item) => ({
+      value: item.value,
+      probability: Number(Math.min(0.88, Math.max(0.03, item.weight / sum)).toFixed(4)),
+    }))
+    .sort((a, b) => b.probability - a.probability);
+
+  const totalNorm = distribution.reduce((acc, item) => acc + item.probability, 0);
+  const normalized = distribution.map((item) => ({
+    value: item.value,
+    probability: Number((item.probability / totalNorm).toFixed(4)),
+  }));
+  const p1 = normalized[0].probability;
+  const p2 = normalized[1]?.probability ?? 0;
+
+  if (p1 < 0.45) {
+    return {
+      status: "abstain",
+      top: [],
+      distribution: normalized,
+      maxProbability: p1,
+      reasonCode: "low_confidence",
+    };
+  }
+
+  const isSplit = (p2 >= 0.25 && (p1 < 0.7 || p1 - p2 < 0.2)) || (p1 < 0.6 && p2 >= 0.2);
+  return {
+    status: isSplit ? "split" : "primary",
+    top: isSplit ? [normalized[0], normalized[1]] : [normalized[0]],
+    distribution: normalized,
+    maxProbability: p1,
+  };
+}
+
 export const CUFF_ELASTIC_TIERS = {
   loose: { cuffContractionRatio: 1 },
   soft_gather: { cuffContractionRatio: 0.85 },
   tight_balloon: { cuffContractionRatio: 0.71 },
 };
+
+export function volumeTierForRatio(ratio) {
+  if (!Number.isFinite(ratio) || ratio <= 1.15) return "fitted";
+  if (ratio <= 1.55) return "soft_a";
+  if (ratio <= 2.05) return "balloon";
+  return "full_flare";
+}
 
 export const INTERLINING_ZONES = /** @type {const} */ (["collarFuse", "placketFuse", "cuffFuse"]);
 export const QUALITY_TIERS = /** @type {const} */ (["basic", "standard", "premium"]);
@@ -80,6 +235,18 @@ export function hasFabricPhysics(physics) {
 
 export function hasReadyV2Fabric(spec) {
   const { fabric, feel, topology } = spec ?? {};
+  const hasValidFullness =
+    typeof feel?.volumeTier === "string" && Object.hasOwn(VOLUME_TIERS, feel.volumeTier) &&
+    (
+      (VOLUME_TIERS[feel.volumeTier].flareExpansionCm === feel.flareExpansionCm &&
+        VOLUME_TIERS[feel.volumeTier].fullnessRatio === feel.fullnessRatio) ||
+      (feel.customFullnessVerified === true &&
+        Number.isFinite(feel.fullnessRatio) && feel.fullnessRatio >= 1.0 && feel.fullnessRatio <= 4.0 &&
+        Number.isFinite(feel.flareExpansionCm) && feel.flareExpansionCm >= 0 && feel.flareExpansionCm <= 80)
+    );
+  const hasValidCuff =
+    typeof feel?.cuffElasticTier === "string" && Object.hasOwn(CUFF_ELASTIC_TIERS, feel.cuffElasticTier) &&
+    CUFF_ELASTIC_TIERS[feel.cuffElasticTier].cuffContractionRatio === feel.cuffContractionRatio;
   return spec?.schemaVersion === 2 &&
     typeof fabric?.skuId === "string" && fabric.skuId.trim().length > 0 &&
     ["in_stock", "sample"].includes(fabric.availability) &&
@@ -91,11 +258,8 @@ export function hasReadyV2Fabric(spec) {
     (feel?.topstitch === undefined || TOPSTITCH_OPTIONS.includes(feel.topstitch)) &&
     (feel?.interliningFirmness === undefined || INTERLINING_FIRMNESS.includes(feel.interliningFirmness)) &&
     (feel?.specialCraftAlert === undefined || typeof feel.specialCraftAlert === "boolean") &&
-    typeof feel?.volumeTier === "string" && Object.hasOwn(VOLUME_TIERS, feel.volumeTier) &&
-    typeof feel?.cuffElasticTier === "string" && Object.hasOwn(CUFF_ELASTIC_TIERS, feel.cuffElasticTier) &&
-    VOLUME_TIERS[feel.volumeTier].flareExpansionCm === feel.flareExpansionCm &&
-    VOLUME_TIERS[feel.volumeTier].fullnessRatio === feel.fullnessRatio &&
-    CUFF_ELASTIC_TIERS[feel.cuffElasticTier].cuffContractionRatio === feel.cuffContractionRatio;
+    hasValidFullness &&
+    hasValidCuff;
 }
 
 export function hasLockedV2Measurements(spec) {

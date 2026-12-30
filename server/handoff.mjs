@@ -589,7 +589,10 @@ function describeV2Spec(spec, isEn) {
     dart: format([label(topology?.dart)]),
     feel: format([
       label(feel?.qualityTier), label(feel?.topstitch),
-      label(feel?.volumeTier), label(feel?.cuffElasticTier),
+      feel?.customFullnessVerified && Number.isFinite(feel?.fullnessRatio)
+        ? `${label(feel?.volumeTier)} (${Number(feel.fullnessRatio).toFixed(2)}× / +${Number(feel.flareExpansionCm ?? 0)} cm)`
+        : label(feel?.volumeTier),
+      label(feel?.cuffElasticTier),
       ...INTERLINING_ZONES.filter((zone) => feel?.interlining?.[zone] === true).map(label),
       INTERLINING_ZONES.some((zone) => feel?.interlining?.[zone] === true) ? label(feel?.interliningFirmness) : "",
       feel?.specialCraftAlert === true ? (isEn ? "Pre-cost screen required" : "需核价 1 分钟初筛") : "",

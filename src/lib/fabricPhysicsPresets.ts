@@ -249,7 +249,9 @@ export function resolveClothPhysics(
     thickness,
     ruchingRatio: ruch.ratio,
     ruchingStrength: ruch.strength,
-    swatchSizeM: VOLUME_SWATCH_SIZE[feel.volumeTier],
+    swatchSizeM: Number.isFinite(feel.fullnessRatio)
+      ? Math.max(0.39, Math.min(0.56, 0.39 + Math.max(0, Math.min(2, feel.fullnessRatio - 1)) * 0.085))
+      : VOLUME_SWATCH_SIZE[feel.volumeTier],
   };
 }
 

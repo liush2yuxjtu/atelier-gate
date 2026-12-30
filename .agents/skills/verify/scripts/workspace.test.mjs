@@ -7,8 +7,16 @@ import { createInitialWorkspaceThreadsStore, createWorkspaceThreadState, workspa
 import { WORKSPACE_PRESET_IDS, workspacePresetId } from "../../../../site/preset-ids.js";
 import { sanitizeEvent } from "../../../../server/telemetry.mjs";
 import { buildZeroContextSpecs } from "../../../../server/handoff.mjs";
-import { hasReadyV2Fabric } from "../../../../shared/garment-spec.mjs";
+import {
+  clampVolumeRatio,
+  flareExpansionForRatio,
+  hasReadyV2Fabric,
+  predictLocalVolumeHint,
+  volumeTierForRatio,
+} from "../../../../shared/garment-spec.mjs";
 import { buildGarmentFeel } from "../../../../src/lib/garmentSpec.ts";
+import { resolveVolumePredictionHint } from "../../../../src/lib/optionHints.ts";
+import { computeVolumeGeometry } from "../../../../src/lib/volumeGeometry.ts";
 import { CONFIRMED_GARMENT, PASSING_GATES } from "./fixtures.mjs";
 
 const garment = { ...SAMPLE_PRESETS[0].garment, ...CONFIRMED_GARMENT };
@@ -215,4 +223,100 @@ test("sample-maker craft fields validate in v2 spec and flow cleanly into biling
   assert.match(enFeelEntry[1], /Crisp interlining/);
   assert.match(enFeelEntry[1], /Pre-cost screen required/);
   assert.equal(/[\u4e00-\u9fff]/.test(`${enFeelEntry[0]}:${enFeelEntry[1]}`), false);
+});
+
+test("continuous fullness slider values validate in v2 spec, predict first without auto-commit, and drive smooth parametric SVG geometry", () => {
+  const baseGarment = SAMPLE_PRESETS.find((preset) => preset.id === "clo-myz0571")?.garment;
+  assert.ok(baseGarment?.garmentSpec);
+
+  // Continuous exact value 1.70x with smooth flare expansion
+  assert.equal(clampVolumeRatio(1.71), 1.7);
+  assert.equal(flareExpansionForRatio(1.0), 0);
+  assert.equal(flareExpansionForRatio(1.3), 10);
+  assert.equal(flareExpansionForRatio(1.7), 16.4);
+  assert.equal(flareExpansionForRatio(1.8), 18);
+  assert.equal(flareExpansionForRatio(2.2), 32);
+  assert.equal(flareExpansionForRatio(2.6), 44);
+
+  const continuousFeel = buildGarmentFeel(
+    volumeTierForRatio(1.7),
+    "loose",
+    { collarFuse: false, placketFuse: false, cuffFuse: false },
+    { fullnessRatio: 1.7, flareExpansionCm: flareExpansionForRatio(1.7), customFullnessVerified: true },
+  );
+  assert.equal(continuousFeel.fullnessRatio, 1.7);
+  assert.equal(continuousFeel.flareExpansionCm, 16.4);
+  assert.equal(continuousFeel.volumeTier, "balloon");
+  assert.equal(continuousFeel.customFullnessVerified, true);
+
+  const continuousSpec = { ...baseGarment.garmentSpec, feel: continuousFeel };
+  assert.equal(hasReadyV2Fabric(continuousSpec), true);
+
+  // Fail-closed when unverified arbitrary ratio or out-of-bounds ratio is injected
+  assert.equal(
+    hasReadyV2Fabric({ ...continuousSpec, feel: { ...continuousFeel, customFullnessVerified: false } }),
+    false,
+  );
+  assert.equal(
+    hasReadyV2Fabric({ ...continuousSpec, feel: { ...continuousFeel, fullnessRatio: 5.5 } }),
+    false,
+  );
+
+  // Handoff specs format continuous ratio cleanly without CJK leakage in en
+  const enSpecs = buildZeroContextSpecs({ ...baseGarment, garmentSpec: continuousSpec }, "en");
+  const feelEntry = enSpecs.find(([, v]) => /1\.70×/.test(v));
+  assert.ok(feelEntry, "EN handoff should include continuous 1.70x fullness ratio");
+  assert.equal(/[\u4e00-\u9fff]/.test(`${feelEntry[0]}:${feelEntry[1]}`), false);
+
+  // Prediction-first (D1/D2): bare % only, abstains below 45%, suppresses 0%/100% extremes
+  const remoteHint = {
+    status: "primary",
+    top: [{ value: "balloon", probability: 0.86 }],
+    distribution: [
+      { value: "balloon", probability: 0.86 },
+      { value: "soft_a", probability: 0.14 },
+    ],
+    maxProbability: 0.86,
+  };
+  const resolvedRemote = resolveVolumePredictionHint(remoteHint, baseGarment, true);
+  assert.equal(resolvedRemote.status, "primary");
+  assert.equal(resolvedRemote.probText, "86%");
+  assert.equal(resolvedRemote.predictedRatio, 1.75);
+  assert.equal(/luna|mcp|api|gpt/i.test(resolvedRemote.probText), false);
+
+  const abstained = resolveVolumePredictionHint(
+    { status: "abstain", top: [], distribution: [], maxProbability: 0.38, reasonCode: "low_confidence" },
+    baseGarment,
+    true,
+  );
+  assert.equal(abstained.status, "abstain");
+  assert.equal(abstained.predictedRatio, null);
+  assert.equal(abstained.probText, "");
+
+  const extremeSuppressed = resolveVolumePredictionHint(
+    { status: "primary", top: [{ value: "fitted", probability: 1.0 }], distribution: [{ value: "fitted", probability: 1.0 }], maxProbability: 1.0 },
+    baseGarment,
+    true,
+  );
+  assert.equal(extremeSuppressed.status, "hidden");
+  assert.equal(extremeSuppressed.predictedRatio, null);
+
+  // Local-first prediction abstains cleanly when no visual image is present
+  const noImageLocal = predictLocalVolumeHint({ frontImage: "", backImage: null, silhouette: null });
+  assert.equal(noImageLocal.status, "abstain");
+
+  // Parametric SVG geometry scales smoothly across 1.00x -> 1.70x -> 2.60x -> 3.00x
+  const g100 = computeVolumeGeometry(1.0);
+  const g170 = computeVolumeGeometry(1.7);
+  const g260 = computeVolumeGeometry(2.6);
+  const g300 = computeVolumeGeometry(3.0);
+  assert.ok(g100.hemHalfW < g170.hemHalfW && g170.hemHalfW < g260.hemHalfW && g260.hemHalfW < g300.hemHalfW);
+  assert.ok(g100.dartOpacity > 0.9 && g170.dartOpacity === 0);
+  assert.ok(g100.gatherOpacity === 0 && g170.gatherOpacity > 0.9);
+  assert.equal(g100.folds.length, 0);
+  assert.ok(g170.folds.length >= 2 && g260.folds.length > g170.folds.length);
+  for (const g of [g100, g170, g260, g300]) {
+    assert.equal(g.bodyOutlinePath.includes("NaN"), false);
+    assert.equal(g.waistbandPath.includes("NaN"), false);
+  }
 });

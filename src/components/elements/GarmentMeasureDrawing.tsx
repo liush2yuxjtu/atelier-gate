@@ -283,8 +283,11 @@ export function GarmentMeasureDrawing({
   const lengthCm = pom?.length ?? (isTee ? 58 : 63);
   const activeValue = active ? pom?.[active] ?? null : null;
 
+  const fullnessRatio = spec?.feel.fullnessRatio;
   const volBoost =
-    volumeTier === "full_flare" ? 0.08 : volumeTier === "balloon" ? 0.05 : volumeTier === "soft_a" ? 0.02 : 0;
+    Number.isFinite(fullnessRatio)
+      ? clamp(((fullnessRatio as number) - 1.0) * 0.065, 0, 0.12)
+      : volumeTier === "full_flare" ? 0.08 : volumeTier === "balloon" ? 0.05 : volumeTier === "soft_a" ? 0.02 : 0;
   const chestScale = clamp(1.0 + (chestCm - 98) / 140, 0.88, 1.32);
   const waistScale = clamp(1.0 + (waistCm - 86) / 135 + volBoost * 0.5, 0.88, 1.35);
   const hipScale = clamp(1.0 + (hipCm - 102) / 145 + volBoost, 0.90, 1.42);

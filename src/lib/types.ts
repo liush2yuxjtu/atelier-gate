@@ -356,6 +356,7 @@ export interface GarmentFeel {
   topstitch?: TopstitchOption;
   interliningFirmness?: InterliningFirmness;
   specialCraftAlert?: boolean;
+  customFullnessVerified?: boolean;
   flareExpansionCm: number;
   fullnessRatio: number;
   cuffContractionRatio: number;
@@ -648,6 +649,7 @@ export type OptionHintField =
   | "closure"
   | "closureLocation"
   | "hardwareFinish"
+  | "feel_volume"
   | TopologyHintField;
 
 export interface OptionProbabilityHint {
