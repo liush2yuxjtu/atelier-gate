@@ -212,21 +212,17 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
         "fabric", fabric, "fabric_drape", isEn ? "Fabric Drape" : "面料垂坠", "03_fabric_drape", "reference",
       );
     }
-    const addTechnicalFlat = async () => {
-      if (!canPackSlot("detail") || (!body.dxfImageDataUrl && !garment.technicalSvg)) return;
-      const technicalFlat = await resolveLocalImageBuffer(body.dxfImageDataUrl || garment.technicalSvg);
+    const addDesignDetailSketch = async () => {
+      if (!canPackSlot("detail") || !garment.technicalSvg) return;
+      const detailSketch = await resolveLocalImageBuffer(garment.technicalSvg);
       pushImage(
         "detail",
-        technicalFlat ?? await readBundledTechnicalFlat(garment.technicalSvg),
-        "technical_flat",
-        body.dxfImageDataUrl
-          ? isEn
-            ? `Uploaded DXF 2D Pattern (${garment.dxfName || "pattern.dxf"})`
-            : `上传 DXF 2D 纸样渲染（${garment.dxfName || "pattern.dxf"}）`
-          : isEn
-            ? "Technical Flat / 2D Pattern Reference"
-            : "款式线稿 / 2D 裁片参考（Technical Flat）",
-        deliverySlots ? "04_technical_flat" : "03_technical_flat",
+        detailSketch ?? await readBundledTechnicalFlat(garment.technicalSvg),
+        "design_detail",
+        isEn
+          ? "Garment Silhouette & Detail Sketch"
+          : "款式廓形与细节参考图",
+        deliverySlots ? "04_design_detail" : "03_design_detail",
         "reference",
       );
     };
@@ -254,7 +250,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       galleryList.splice(galleryList.indexOf(preferredDetail), 1);
       galleryList.unshift(preferredDetail);
     } else {
-      await addTechnicalFlat();
+      await addDesignDetailSketch();
     }
 
     let zoomIdx = 1;
@@ -304,7 +300,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
         else angleIdx++;
       }
     }
-    if (preferredDetail) await addTechnicalFlat();
+    if (preferredDetail) await addDesignDetailSketch();
 
     const localChecks = garment.garmentSpec?.localChecks;
     for (const [idx, check] of (Array.isArray(localChecks) ? localChecks : []).entries()) {
@@ -400,6 +396,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
     ];
     const files = imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest);
     const handoffFormat = "design_spec_image_set";
+    const handoffAudience = ["designer", "sample_maker"];
     const mode = draft ? "draft" : "final";
     const deliveryLedger = deliverySlots && [...deliverySlots.values()].map(({ slotId, sourceNodeIds, wired }) => {
       const entry = packedSlots.get(slotId);
@@ -419,7 +416,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       ...(deliveryLedger ? { deliveryLedger } : {}),
     };
     if (graphLineage || deliveryLedger) {
-      const manifest = { packId, handoffFormat, mode, files, createdAt, ...lineageFields };
+      const manifest = { packId, handoffFormat, handoffAudience, mode, files, createdAt, ...lineageFields };
       zipEntries.push({
         name: "manifest.json",
         data: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8"),
@@ -449,6 +446,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       garmentSpec: garment.garmentSpec?.schemaVersion === 2 ? garment.garmentSpec : undefined,
       garmentTitle: garment.title || "Untitled Garment",
       handoffFormat,
+      handoffAudience,
       mode,
       imageCount: imageEntries.length,
       zoomInCount,

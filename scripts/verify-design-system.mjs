@@ -414,4 +414,22 @@ if (shortcut) {
 }
 console.log("[PASS] CraftPinPopoverStage.tsx has no developer shortcut chrome in JSX");
 
+// 9. Zero Pattern-Expert Artifacts Gate (Designer + Sample Maker Visual Design Gate only)
+const patternExpertAudit = [
+  ["FloraCanvasApp.tsx", readRel("src/components/road/FloraCanvasApp.tsx"), [/Pattern2dNodePanel/, /\bpattern_2d\b/]],
+  ["roadState.ts", readRel("src/components/road/roadState.ts"), [/\bpattern_2d\b/, /\bspawnPattern2dNode\b/]],
+  ["OptionPort.tsx", readRel("src/components/road/OptionPort.tsx"), [/\bpattern_2d\b/]],
+  ["CraftPinPopoverStage.tsx", craftStage, [/Pattern2dNodePanel/, /data-pattern-2d-node/, /data-open-2d-node/, /CraftBookReferences/]],
+  ["ParametricDialCard.tsx", readRel("src/components/elements/ParametricDialCard.tsx"), [/data-flat-pattern/, /parametricDial\.viewPattern/]],
+  ["SloperFabric3DNode.tsx", readRel("src/components/elements/SloperFabric3DNode.tsx"), [/sf3d\.bookToggle/, /sf3d-book-notes/]],
+  ["server/handoff.mjs", readRel("server/handoff.mjs"), [/打版规格图集/, /起版工单/, /纸样图谱/, /Pattern Work Order/, /Pattern atlas/]],
+  ["api/export-handoff-pack.mjs", readRel("api/export-handoff-pack.mjs"), [/Uploaded DXF 2D Pattern/, /2D 裁片参考/]],
+];
+for (const [label, src, patterns] of patternExpertAudit) {
+  for (const re of patterns) {
+    assert.ok(!re.test(src), `${label} leaked removed pattern-expert artifact matching ${re}`);
+  }
+}
+console.log(`[PASS] Zero pattern-expert artifacts verified across ${patternExpertAudit.length} canvas & handoff files`);
+
 console.log("\nALL DESIGN SYSTEM VERIFICATION CHECKS PASSED.");

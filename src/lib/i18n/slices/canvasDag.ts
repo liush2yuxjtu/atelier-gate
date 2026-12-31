@@ -24,7 +24,7 @@ export const canvasDagEn = {
   "canvasDag.predict.reason.volume": "Tune silhouette & fullness",
   "canvasDag.predict.reason.details": "Lock fit, closure & crafts",
   "canvasDag.predict.reason.tryon": "Assemble full garment try-on",
-  "canvasDag.predict.reason.send": "Package verified lookbook",
+  "canvasDag.predict.reason.send": "Package visual handoff image pack",
 
   // Lineage target image pill
   "canvasDag.lineage.targetImage": "Target: {title}",
@@ -46,8 +46,6 @@ export const canvasDagEn = {
   // Satellite node titles
   "canvasDag.satellite.craftDetailTitle": "Craft Detail",
   "canvasDag.satellite.craftDetailZone": "{zone} Craft",
-  "canvasDag.satellite.pattern2dTitle": "2D Pattern",
-  "canvasDag.satellite.pattern2dNamed": "2D · {label}",
   "canvasDag.satellite.viewsControlsTitle": "Views",
   "canvasDag.satellite.fabricControlsTitle": "Fabric",
   "canvasDag.satellite.volumeControlsTitle": "Volume",
@@ -219,7 +217,7 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   "canvasDag.predict.reason.volume": "精调廓形与松量",
   "canvasDag.predict.reason.details": "锁定版型、开合与工艺",
   "canvasDag.predict.reason.tryon": "汇总上游开启上身试穿",
-  "canvasDag.predict.reason.send": "打包核验后的交付稿",
+  "canvasDag.predict.reason.send": "打包设计师与车版师锁版图包",
 
   // Lineage target image pill
   "canvasDag.lineage.targetImage": "关联主图：{title}",
@@ -241,8 +239,6 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   // Satellite node titles
   "canvasDag.satellite.craftDetailTitle": "工艺详情",
   "canvasDag.satellite.craftDetailZone": "{zone}工艺",
-  "canvasDag.satellite.pattern2dTitle": "2D 样板",
-  "canvasDag.satellite.pattern2dNamed": "2D · {label}",
   "canvasDag.satellite.viewsControlsTitle": "视角控制",
   "canvasDag.satellite.fabricControlsTitle": "面料控制",
   "canvasDag.satellite.volumeControlsTitle": "量感控制",

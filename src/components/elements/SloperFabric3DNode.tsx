@@ -34,7 +34,6 @@ import {
   createSloperDynamicState,
   createSloperStageRenderer,
   deformSloperForFabric,
-  evaluateSloperBookAdvice,
   getFabricCatalogItem,
   getFabricsByTier,
   mat4LookAtLocal,
@@ -300,11 +299,6 @@ export function SloperFabric3DNode({
   const compareRest = useMemo(
     () => deformSloperForFabric(sloperId, compareFabric, grainDeg),
     [sloperId, compareFabric, grainDeg],
-  );
-
-  const bookAdvice = useMemo(
-    () => evaluateSloperBookAdvice(sloperId, dualMode ? [tunedPrimaryFabric, compareFabric] : [tunedPrimaryFabric]),
-    [sloperId, tunedPrimaryFabric, compareFabric, dualMode],
   );
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -1341,34 +1335,6 @@ export function SloperFabric3DNode({
               </>
             )}
           </div>
-
-          {bookAdvice.length > 0 ? (
-            <details className="sf3d-book-notes">
-              <summary>{tr("sf3d.bookToggle")}</summary>
-              <ul>
-                {bookAdvice.map((entry, idx) => {
-                  const fabName = tr(`sf3d.fabric.${entry.presetId}.name` as SloperFabric3dKey);
-                  const pageStr = entry.pages
-                    .map((pg) => tr("sf3d.bookPage", { volume: pg.volume, page: pg.page }))
-                    .join(" · ");
-                  const msg =
-                    entry.id === "sleeve_cap_ease_by_thickness" && entry.easeCm
-                      ? tr("sf3d.advice.sleeve_cap_ease_by_thickness", {
-                          fabric: fabName,
-                          min: entry.easeCm[0],
-                          max: entry.easeCm[1],
-                        })
-                      : tr(`sf3d.advice.${entry.id}` as SloperFabric3dKey, { fabric: fabName });
-                  return (
-                    <li key={`${entry.id}-${entry.presetId}-${idx}`}>
-                      <span>{msg}</span>
-                      <span className="sf3d-book-ref">{pageStr}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          ) : null}
         </footer>
       ) : null}
     </section>

@@ -10,9 +10,9 @@ import type { MessageDict } from "./en.ts";
 
 export const zhCNMessages: MessageDict = {
   // Document metadata
-  "meta.appTitle": "Atelier Gate · 设计师输入核验画布",
+  "meta.appTitle": "Atelier Gate · 视觉设计锁版与车版师交接画布",
   "meta.appDescription":
-    "在无限视觉画布上核验八项成衣工艺门控，零打字导出零上下文起版交付图包。",
+    "在无限视觉画布上锁定成衣视觉设计门控，一键导出设计师与车版师交接图包。",
 
   // Language switcher
   "locale.switchToZh": "切换语言为简体中文",
@@ -53,7 +53,7 @@ export const zhCNMessages: MessageDict = {
   "cardTitle.corset_shaping": "束身鱼骨与省道",
   "cardTitle.ruching_pleats": "抽褶、打褶与橡筋",
   "cardTitle.image_approval": "细节视觉定稿",
-  "cardTitle.ready_seal": "打版规格图集",
+  "cardTitle.ready_seal": "视觉设计锁版图包",
 
   // Garment specification
   "v2.fabricTitle": "选料与试料",
@@ -647,7 +647,7 @@ export const zhCNMessages: MessageDict = {
   "readySeal.imageCount": "{count} 张图集 · {size}",
   "readySeal.setBreakdown": "{ref} 原图 · {zoom} 局部特写 · {angle} 不同视角",
   "readySeal.noJsonBadge": "纯视觉图集",
-  "readySeal.contentsImageSet": "高清图集 · 离线画廊 · 制版说明",
+  "readySeal.contentsImageSet": "高清图集 · 离线画廊 · 交接说明",
   "readySeal.specColor": "主色",
   "readySeal.sampledFallback": "已采样",
   "readySeal.specFabric": "面料",
@@ -663,7 +663,7 @@ export const zhCNMessages: MessageDict = {
   "readySeal.generateVisual": "自动批量生成细节定稿图集",
   "readySeal.regenerateBatch": "调整 / 重新批量生成细节图",
   "readySeal.packing": "打包中...",
-  "readySeal.downloadZip": "下载打版图集 (.zip)",
+  "readySeal.downloadZip": "下载锁版图包 (.zip)",
   "readySeal.openGallery": "打开离线图库",
   "readySeal.receiptTitle": "打包完成",
   "readySeal.receiptMeta": "{count} 张图 · {kb} KB",

@@ -232,7 +232,7 @@ test("final handoff rejects missing gates and duplicate views while explicit dra
   const draft = await call(exportHandoff, { body: { garment, mode: "draft", locale: "en" } });
   assert.equal(draft.code, 200);
   assert.equal(draft.body.mode, "draft");
-  assert.match(draft.body.galleryHtml, /Reference Pack/);
+  assert.match(draft.body.galleryHtml, /Designer Draft Pack/);
 });
 
 test("concurrent final archives remain distinct and contain only approved candidate plates", async (t) => {
@@ -259,7 +259,7 @@ test("concurrent final archives remain distinct and contain only approved candid
     const paths = zipFiles(await readFile(join(scratch, "atelier-handoffs", receipt.packId, "handoff.zip")));
     assert.deepEqual([...paths.keys()].sort(), [
       "WORKER_BRIEF.md", "gallery.html", "images/01_reference_front.jpg", "images/02_reference_back.jpg",
-      "images/03_technical_flat.svg", "images/zoom_01_APPROVED.png",
+      "images/03_design_detail.svg", "images/zoom_01_APPROVED.png",
     ]);
     assert.ok(paths.get("WORKER_BRIEF.md").toString().includes(title));
     assert.doesNotMatch(paths.get("gallery.html").toString(), /Candidate Preview|Pending plate|Rejected plate|href="data:image\/svg/);
@@ -345,12 +345,13 @@ test("delivery ledger and ZIP images match after server verification of the grap
     assert.deepEqual(ledger.fabric.sourceNodeIds, ["fabric"]);
     assert.deepEqual(Object.values(ledger).map(({ zipPath }) => zipPath), [
       "images/01_reference_front.jpg", "images/02_reference_back.jpg", "images/03_fabric_drape.webp",
-      "images/05_tryon_look.png", "images/04_technical_flat.svg",
+      "images/05_tryon_look.png", "images/04_design_detail.svg",
     ]);
     assert.deepEqual(manifest.files.map(({ role, specRole }) => [role, specRole]), [
       ["front_reference", "reference"], ["back_reference", "reference"], ["fabric_drape", "reference"],
-      ["tryon_look", "different_angle"], ["technical_flat", "reference"],
+      ["tryon_look", "different_angle"], ["design_detail", "reference"],
     ]);
+    assert.deepEqual(manifest.handoffAudience, ["designer", "sample_maker"]);
     assert.deepEqual(archive.get(ledger.fabric.zipPath), await readFile("public/data/fabric-compare/woven/front.webp"));
     assert.deepEqual(archive.get(ledger.tryon.zipPath), Buffer.from(PIXEL_PNG, "base64"));
   });
@@ -507,10 +508,13 @@ test("module 01 work order persists hold reason, provisional items, follow-ups, 
   assert.equal(draftEn.body.workOrder.measurementMethods.length, 8);
   const enFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", draftEn.body.packId, "handoff.zip")));
   const enBrief = enFiles.get("WORKER_BRIEF.md").toString("utf8");
-  assert.match(enBrief, /## 4\. Pattern Work Order & Clarification/);
+  assert.match(enBrief, /# Visual Design Gate Image Pack/);
+  assert.match(enBrief, /Designer Handoff · Sample Maker Handoff/);
+  assert.match(enBrief, /## 4\. Visual Gate Lock & Sample-Maker Handoff Notes/);
   assert.match(enBrief, /Waiting for physical back sample verification/);
   assert.match(enBrief, /Hip-skimming clean straight hem/);
-  assert.match(enBrief, /POM Measurement Methods/);
+  assert.match(enBrief, /Reference Measurements & Methods/);
+  assert.doesNotMatch(enBrief, /Pattern Work Order|Pattern atlas/, "EN brief must not contain pattern-expert artifacts");
   assert.doesNotMatch(enBrief, /[\u4e00-\u9fff]/, "EN WORKER_BRIEF.md must remain free of CJK");
 
   const draftZh = await call(exportHandoff, {
@@ -525,10 +529,13 @@ test("module 01 work order persists hold reason, provisional items, follow-ups, 
   assert.equal(draftZh.body.workOrder.status, "PROVISIONAL_DRAFT");
   const zhFiles = zipFiles(await readFile(join(scratch, "atelier-handoffs", draftZh.body.packId, "handoff.zip")));
   const zhBrief = zhFiles.get("WORKER_BRIEF.md").toString("utf8");
-  assert.match(zhBrief, /## 4\. 起版工单与澄清结论/);
-  assert.match(zhBrief, /暂定做法与试样待验效果/);
+  assert.match(zhBrief, /# 视觉设计锁版图包/);
+  assert.match(zhBrief, /设计师交接 · 车版师交接/);
+  assert.match(zhBrief, /## 4\. 视觉锁版与车版师试样核对/);
+  assert.match(zhBrief, /暂定做法与车版师试样待验效果/);
   assert.match(zhBrief, /关联追问/);
-  assert.match(zhBrief, /核心部位量法口径/);
+  assert.match(zhBrief, /核心部位参考尺寸与量法口径/);
+  assert.doesNotMatch(zhBrief, /打版规格图集|起版工单|纸样图谱/, "ZH brief must not contain pattern-expert artifacts");
 });
 
 test("clo3d official cloth-test rules enforce F04/F05 boundaries and persist receipt in bilingual handoffs", async () => {

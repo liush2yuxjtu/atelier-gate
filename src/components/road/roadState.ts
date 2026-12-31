@@ -13,7 +13,6 @@ export const STEPS = ["photo", "views", "fabric", "volume", "details", "tryon", 
 export type Step = typeof STEPS[number];
 export const SATELLITE_KINDS = [
   "craft_detail",
-  "pattern_2d",
   "views_controls",
   "fabric_controls",
   "volume_controls",
@@ -95,14 +94,6 @@ export type CraftDetailNode = {
   zone: Details["dot"] | "all";
   query?: string;
 };
-export type Pattern2dNode = {
-  kind: "pattern_2d";
-  parentDetailsId: string;
-  entryId: string;
-  atlasRefId: string;
-  label: string;
-  labelEn: string;
-};
 export type ViewsControlsNode = {
   kind: "views_controls";
   parentNodeId: string;
@@ -121,7 +112,6 @@ export type TryOnControlsNode = {
 };
 export type Satellite =
   | CraftDetailNode
-  | Pattern2dNode
   | ViewsControlsNode
   | FabricControlsNode
   | VolumeControlsNode
@@ -298,7 +288,6 @@ const sizes: Record<NodeKind, [number, number]> = {
   tryon: [380, 490],
   send: [460, 540],
   craft_detail: [400, 560],
-  pattern_2d: [580, 560],
   views_controls: [390, 390],
   fabric_controls: [450, 580],
   volume_controls: [460, 620],
@@ -314,7 +303,7 @@ export function isSatellite(data: Content): data is Satellite {
 }
 
 export function satelliteParentId(data: Satellite): string {
-  if (data.kind === "craft_detail" || data.kind === "pattern_2d") {
+  if (data.kind === "craft_detail") {
     return data.parentDetailsId;
   }
   return data.parentNodeId;
@@ -493,7 +482,6 @@ function insert(road: Road, from: Card, data: Content, position?: Position, meta
   if (isSatellite(data)) {
     const nextSat: Record<SatelliteKind, number> = {
       craft_detail: 1,
-      pattern_2d: 1,
       views_controls: 1,
       fabric_controls: 1,
       volume_controls: 1,
@@ -726,39 +714,6 @@ export function spawnCraftDetailNode(
   return { road: nextRoad, nodeId: nextRoad.cards[nextRoad.cards.length - 1].id };
 }
 
-export function spawnPattern2dNode(
-  road: Road,
-  sourceCard: Card,
-  parentDetailsId: string,
-  entry: { id: string; atlasRefId: string; label: string; labelEn: string },
-): { road: Road; nodeId: string } {
-  const realFrom = road.cards.find((c) => c.id === sourceCard.id) ?? sourceCard;
-  const existing = road.cards.find(
-    (c) =>
-      c.data.kind === "pattern_2d" &&
-      c.data.parentDetailsId === parentDetailsId &&
-      c.data.entryId === entry.id,
-  );
-  if (existing) return { road, nodeId: existing.id };
-  const targetImg = resolveCardTargetImage(road, realFrom);
-  const pos = spaceBeside(road, realFrom, "pattern_2d");
-  const nextRoad = insert(
-    road,
-    realFrom,
-    {
-      kind: "pattern_2d",
-      parentDetailsId,
-      entryId: entry.id,
-      atlasRefId: entry.atlasRefId,
-      label: entry.label,
-      labelEn: entry.labelEn,
-    },
-    pos,
-    { parentIds: [realFrom.id], targetImageId: targetImg.photoCardId },
-  );
-  return { road: nextRoad, nodeId: nextRoad.cards[nextRoad.cards.length - 1].id };
-}
-
 export function spawnVolumeDialNode(
   road: Road,
   fromCard: Card,
@@ -817,8 +772,6 @@ function cardDataFingerprint(card: Card): string {
       return `details:${d.sized ? `${d.fit}:${d.size}` : "unsized"}:${d.quality}:${d.closure ?? ""}:${d.crafts.map(c => `${c.id}:${c.status}`).join(",")}`;
     case "craft_detail":
       return `craft_detail:${d.parentDetailsId}:${d.zone}`;
-    case "pattern_2d":
-      return `pattern_2d:${d.parentDetailsId}:${d.entryId}:${d.atlasRefId}`;
     case "views_controls":
     case "fabric_controls":
     case "volume_controls":
@@ -1087,7 +1040,7 @@ export function resolveSendSlotLedger(
     makeEntry("back", backSources, Boolean(backUrl), "images/02_reference_back.jpg", backUrl || undefined),
     makeEntry("fabric", fabricSources, Boolean(fabricAssetUrl), "images/03_fabric_drape.webp", fabricAssetUrl || undefined),
     makeEntry("tryon", tryonSources, Boolean(tryonAssetUrl), "images/05_tryon_look.png", tryonAssetUrl || undefined),
-    makeEntry("detail", detailSources, detailHasPlate || detailHasVolumeOrFlat, "images/04_technical_flat.svg", viewSet.plates[0]?.imageUrl || garment?.technicalSvg || undefined),
+    makeEntry("detail", detailSources, detailHasPlate || detailHasVolumeOrFlat, "images/04_design_detail.svg", viewSet.plates[0]?.imageUrl || garment?.technicalSvg || undefined),
   ];
 }
 
@@ -1788,7 +1741,6 @@ export function validRoad(value: unknown, preset: string): value is Road {
     }
     if (isSatellite(c.data)) {
       if (c.data.kind === "craft_detail" && typeof c.data.parentDetailsId !== "string") return false;
-      if (c.data.kind === "pattern_2d" && (typeof c.data.parentDetailsId !== "string" || typeof c.data.atlasRefId !== "string")) return false;
       if (
         (c.data.kind === "views_controls" ||
           c.data.kind === "fabric_controls" ||

@@ -7,15 +7,13 @@ import {
   type CSSProperties, type ChangeEvent,
 } from "react";
 import { LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
-import { LOCAL_CRAFT_CATALOG } from "../../../shared/local-craft-families.mjs";
 import { mapEvaluateToStepProbs, predictNextNodes } from "../../lib/canvasDecisions";
 import { useLiveFabricSnapshot } from "../../lib/liveFabricSnapshot";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
 import { SAMPLE_PRESETS, type SamplePreset } from "../../lib/samples";
 import { getTelemetryHeaders, trackWorkspace } from "../../lib/telemetry";
-import type { LocalCraftSelection } from "../../lib/types";
-import { CraftDetailNodePanel, Pattern2dNodePanel } from "../elements/CraftPinPopoverStage";
+import { CraftDetailNodePanel } from "../elements/CraftPinPopoverStage";
 import { PhotoCard, ViewsCard, ViewsControlsNodePanel, photoFrom } from "./RoadMedia";
 import { OptionPort } from "./OptionPort";
 import { DetailsCard, FabricCard, FabricControlsNodePanel, fabricUrl } from "./RoadDesign";
@@ -27,7 +25,7 @@ import {
   isSatellite, isStep, mainCard, pushHistory, recordTryOnJob, redoHistory, removeOption, resetHistory,
   resolveCardTargetImage, resolveLineageSet, resolveParentIds, resolveSendInputs, resolveSendSlotLedger,
   resolveTryOnInputs, retargetCardImage, sameLook, satelliteParentId, selectConflictWinner, sendSlotForStep,
-  spawnControlNode, spawnCraftDetailNode, spawnPattern2dNode, spawnVolumeDialNode, tidyRoadLayout,
+  spawnControlNode, spawnCraftDetailNode, spawnVolumeDialNode, tidyRoadLayout,
   toggleCardLock, toggleTryOnInput, undoHistory, variantLetter, wireNodeToImageSet, wireNodeToInputSource,
   type Card, type Choices, type Content, type Details, type Fabric, type Input, type NodeKind, type Photo,
   type Position, type Road, type RoadHistory, type SendSlotId, type Step, type TryOnControlLock,
@@ -65,7 +63,6 @@ function NodeBody({
   onOpenControls,
   onBranchVolume,
   onOpenCraftNode,
-  onOpen2dNode,
   onToggleTryOnInput,
   onUpdateTryOnJob,
   onUpdateTryOnConfig,
@@ -91,7 +88,6 @@ function NodeBody({
   onOpenControls: (parentCard: Card) => void;
   onBranchVolume: (fromCard: Card, styleId: string) => void;
   onOpenCraftNode: (zone: Details["dot"] | "all") => void;
-  onOpen2dNode: (parentDetailsId: string, entry: { id: string; atlasRefId: string; label: string; labelEn: string }) => void;
   onToggleTryOnInput: (tryonId: string, inputCardId: string) => void;
   onUpdateTryOnJob: (tryonId: string, job: TryOnJobResult | null) => void;
   onUpdateTryOnConfig: (
@@ -239,43 +235,7 @@ function NodeBody({
             selections={parentData.crafts}
             onChange={next => editById(parentCard.id, { ...parentData, crafts: next })}
             onChangeZone={zone => edit({ ...data, zone })}
-            onOpen2dNode={entry => onOpen2dNode(parentCard.id, entry)}
             onLaunchLocal3D={launch}
-          />
-        </div>
-      );
-    }
-    case "pattern_2d": {
-      const parentCard =
-        road.cards.find(c => c.id === data.parentDetailsId && c.data.kind === "details") ??
-        mainCard(road, "details");
-      const parentData = parentCard.data as Details;
-      return (
-        <div className="fc-media fc-media-panel">
-          <Pattern2dNodePanel
-            entryId={data.entryId}
-            atlasRefId={data.atlasRefId}
-            label={data.label}
-            labelEn={data.labelEn}
-            onReceipt={status => {
-              const catalogEntry = LOCAL_CRAFT_CATALOG.find(item => item.id === data.entryId);
-              const existing = parentData.crafts.find(item => item.id === data.entryId);
-              const nextItem: LocalCraftSelection = existing
-                ? { ...existing, status: "confirmed", notes: [existing.notes, status].filter(Boolean).join("\n") }
-                : {
-                    id: data.entryId,
-                    familyId: catalogEntry?.familyId ?? "necklines_collars",
-                    tier: catalogEntry?.tier ?? "tier_b_2d",
-                    label: data.label,
-                    status: "confirmed",
-                    notes: status,
-                    selectedAt: new Date().toISOString(),
-                  };
-              const nextCrafts = existing
-                ? parentData.crafts.map(item => (item.id === data.entryId ? nextItem : item))
-                : [...parentData.crafts, nextItem];
-              editById(parentCard.id, { ...parentData, crafts: nextCrafts });
-            }}
           />
         </div>
       );
@@ -340,9 +300,6 @@ function OptionLabel({ data, main }: { data: Content; main: Choices }) {
       label = data.zone === "all"
         ? translateCanvasDag(t, locale, "canvasDag.satellite.craftDetailTitle")
         : t(`road.details.zone.${data.zone}` as MessageKey);
-      break;
-    case "pattern_2d":
-      label = locale === "zh-CN" ? data.label : data.labelEn;
       break;
     case "views_controls":
     case "fabric_controls":
@@ -1170,19 +1127,6 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
       frame(pair, 1.02, true, false, spawned);
     }
   }
-  function open2dNode(
-    sourceCard: Card,
-    parentDetailsId: string,
-    entry: { id: string; atlasRefId: string; label: string; labelEn: string },
-  ) {
-    const { road: next, nodeId } = spawnPattern2dNode(latest.current, sourceCard, parentDetailsId, entry);
-    commitRoad(next);
-    compare(null);
-    const list = place(next.cards, choices(next).photo.source, null);
-    const spawned = list.find(c => c.id === nodeId);
-    select(nodeId);
-    if (spawned) frame([spawned], 1.02, true, false, spawned);
-  }
   function branchVolumeStyle(fromCard: Card, styleId: string) {
     const { road: next, nodeId } = spawnVolumeDialNode(latest.current, fromCard, styleId);
     commitRoad(next);
@@ -1339,8 +1283,6 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     switch (kind) {
       case "craft_detail":
         return translateCanvasDag(t, locale, "canvasDag.satellite.craftDetailTitle");
-      case "pattern_2d":
-        return translateCanvasDag(t, locale, "canvasDag.satellite.pattern2dTitle");
       case "views_controls":
         return translateCanvasDag(t, locale, "canvasDag.satellite.viewsControlsTitle");
       case "fabric_controls":
@@ -1891,7 +1833,6 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                   onOpenControls={parentCard => openControlNode(parentCard)}
                   onBranchVolume={(fromCard, styleId) => branchVolumeStyle(fromCard, styleId)}
                   onOpenCraftNode={zone => openCraftNode(node, zone)}
-                  onOpen2dNode={(parentDetailsId, entry) => open2dNode(node, parentDetailsId, entry)}
                   onToggleTryOnInput={(tryonId, inputCardId) =>
                     commitRoad(old => {
                       const currentCard = old.cards.find(c => c.id === tryonId);

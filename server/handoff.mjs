@@ -3,8 +3,6 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { identifyRasterImage } from "./images.mjs";
 import { getTeeFitTier, INTERLINING_ZONES, LEGACY_POM_KEYS, POM_KEYS, isPomValue } from "../shared/garment-spec.mjs";
-import { inspections } from "../shared/atlas-inspections.mjs";
-import { isCountReference, patternReferences } from "../shared/pattern-reference.mjs";
 import { buildPatternWorkOrder } from "../shared/module01-clarifier.mjs";
 import { LOCKED_COMPARE_CLOTHS, getErpStretchTier } from "../shared/fabric-stretch-tiers.mjs";
 
@@ -515,8 +513,8 @@ function hexToRgbTuple(hex) {
 }
 
 const V2_LABELS = {
-  knit_negative_ease: ["针织原型", "Knit block"],
-  woven_positive_ease: ["梭织原型", "Woven block"],
+  knit_negative_ease: ["针织贴合", "Knit close-fit"],
+  woven_positive_ease: ["梭织常规", "Woven regular"],
   separate_collar: ["独立另裁领", "Separate collar"],
   integrated_collar: ["连裁立领", "Cut-on collar"],
   bound_collar: ["滚边捆条领", "Bound neckline"],
@@ -553,7 +551,7 @@ const V2_LABELS = {
   medium: ["挺括中衬", "Medium interlining"],
   crisp: ["骨感硬衬", "Crisp interlining"],
   designer_estimate: ["设计师初估", "Designer estimate"],
-  pattern_master_verified: ["版师核准", "Patternmaker verified"],
+  pattern_master_verified: ["车版师核准", "Sample-maker verified"],
   chest: ["胸围", "Chest"],
   waist: ["腰围", "Waist"],
   hip: ["摆/臀围", "Hem / hip"],
@@ -577,8 +575,8 @@ const SHIRT_FIT_LABELS = {
 };
 
 const SHIRT_FIT_REVIEW = {
-  relaxed: ["较宽松腰围待版师复核。肩宽上限待复核。", "Ask the patternmaker to review the relaxed waist and shoulder width limit."],
-  loose: ["宽松臀围待版师复核。肩宽上限待复核。", "Ask the patternmaker to review the loose hip and shoulder width limit."],
+  relaxed: ["较宽松腰围待车版师试样核对。肩宽上限待核对。", "Ask the sample maker to verify the relaxed waist and shoulder width on the sample."],
+  loose: ["宽松臀围待车版师试样核对。肩宽上限待核对。", "Ask the sample maker to verify the loose hip and shoulder width on the sample."],
 };
 
 const REFERENCE_NAMES = {
@@ -741,8 +739,8 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
         `${map.corsetBoning[garment.corsetBoning] || "Soft unboned bodice"} · ${map.ruchingStyle[garment.ruchingStyle] || "Smooth flat surface"}${garment.ruchingStyle && garment.ruchingStyle !== "smooth" && garment.ruchingZone ? ` (${map.ruchingZone[garment.ruchingZone] || garment.ruchingZone})` : ""}`,
       ],
       [
-        "Pattern",
-        `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "Standard A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? ` (DXF attached: ${garment.dxfName})` : ""}`,
+        "Reference Fit & Form",
+        `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "Standard A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}`,
       ],
       ["Exclusions", exclusions],
     ];
@@ -810,8 +808,8 @@ export function buildZeroContextSpecs(garment, locale = "zh-CN") {
       `${map.corsetBoning[garment.corsetBoning] || "无鱼骨"} · ${map.ruchingStyle[garment.ruchingStyle] || "平滑"}${garment.ruchingStyle && garment.ruchingStyle !== "smooth" && garment.ruchingZone ? `（${map.ruchingZone[garment.ruchingZone] || garment.ruchingZone}）` : ""}`,
     ],
     [
-      "基码人台与纸样 / Pattern",
-      `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}${garment.dxfName ? `（附 DXF：${garment.dxfName}）` : ""}`,
+      "参考尺码与人台 / Reference Fit & Form",
+      `${structured?.measurements ?? (garment.sizeBase || "M")} · ${map.avatarStandard[garment.avatarStandard] || "标准 A-Pose"}${!structured && measureParts.length ? ` · ${measureParts.join(" / ")}` : ""}`,
     ],
     [
       "背面与搭配剥离 / Exclusions",
@@ -848,32 +846,6 @@ function localCheckRows(garment, imageEntries) {
     return [[check.zone, check.ratio, check.finishedEdgeCm, check.pairedEdgeCm, check.precisionMm,
       check.backend, check.status, receipts.get(index)?.sha256 ?? check.receiptSha256]];
   });
-}
-
-function patternNotes(garment, isEn) {
-  const tag = isEn
-    ? { PASS: "Measurements within limits", FAIL: "Measurements out of range", UNVERIFIED: "Unverified" }
-    : { PASS: "量项符合", FAIL: "量项超限", UNVERIFIED: "未验证" };
-  const rows = patternReferences(garment.garmentSpec).map((r) => {
-    const text = (obj, body = false) => Object.entries(obj).map(([key, value]) => {
-      const field = !body && inspections.get(r.id)?.inspection.fields.find(f => f.key === key);
-      if (field) {
-        const name = isEn ? key : field.name;
-        if (field.unit === "bool") return name + "=" + (isEn ? (value ? "yes" : "no") : (value ? "是" : "否"));
-        const units = { "次":"times", "包":"packs", "片":"pcs", "处":"spots", "个":"pcs", "针":"stitches", "件":"pcs" };
-        return name + "=" + value + " " + (isEn ? units[field.unit] ?? field.unit : field.unit);
-      }
-      const count = key === "folds" || (["target", "actual"].includes(key) && isCountReference(r.id));
-      const unit = body ? (key === "shoulderSlope" ? "°" : " mm") :
-        typeof value === "boolean" ? "" : key === "ratio" ? "×" : count ? (isEn ? " pcs" : " 个") : " cm";
-      return key + "=" + value + unit;
-    }).join(" ");
-    const sample = r.kind === "sample" || (r.kind === "part" && r.measurements.width != null);
-    const note = sample ? (isEn ? "Net sample, no seam allowance" : "示例净样 · 无缝份") : "";
-    return [r.label, r.id, tag[r.status], note, text(r.values), text(r.measurements, true)].filter(Boolean).join(" · ");
-  });
-  const title = isEn ? "Pattern atlas · Fit unverified" : "纸样图谱 · 合体未验证";
-  return { rows, title };
 }
 
 function localCheckHeaders(isEn) {
@@ -931,15 +903,11 @@ export function buildWorkerBriefMarkdown({
     "",
   ] : [];
 
-  const atlas = patternNotes(garment, isEn);
-  if (atlas.rows.length) receiptTable.push("", "## " + atlas.title, "",
-    ...atlas.rows.map((r) => "- " + localCheckMarkdownCell(r)), "");
-
   const dials = Array.isArray(garment.garmentSpec?.parametricDials) ? garment.garmentSpec.parametricDials : [];
   if (dials.length) {
     receiptTable.push(
       "",
-      isEn ? "## Parametric Silhouette Dials" : "## 廓形连续调节锁定项",
+      isEn ? "## Visual Silhouette Locks" : "## 廓形视觉锁定项",
       "",
       ...dials.map((d) => `- ${localCheckMarkdownCell(d.label)} (${localCheckMarkdownCell(d.styleId)}): ${d.valueCm} cm (${isEn ? "baseline" : "基准"} ${d.baselineCm} cm)`),
       "",
@@ -950,9 +918,9 @@ export function buildWorkerBriefMarkdown({
   if (crafts.length) {
     receiptTable.push(
       "",
-      isEn ? "## 6-Family Local Craft Selections" : "## 原书六大族局部工艺清单",
+      isEn ? "## Locked Craft Details (Sample Maker)" : "## 局部工艺锁定清单（车版师照图做样）",
       "",
-      ...crafts.map((c) => `- ${localCheckMarkdownCell(c.label)} [${localCheckMarkdownCell(c.familyId)} / ${localCheckMarkdownCell(c.tier)}]${c.bookRef ? ` · ${localCheckMarkdownCell(c.bookRef)}` : ""}`),
+      ...crafts.map((c) => `- ${localCheckMarkdownCell(c.label)} [${localCheckMarkdownCell(c.familyId)}]`),
       "",
     );
   }
@@ -970,9 +938,9 @@ export function buildWorkerBriefMarkdown({
 
   if (!isEn) {
     const workOrderLines = [
-      "## 4. 起版工单与澄清结论",
+      "## 4. 视觉锁版与车版师试样核对",
       "",
-      `- **工单状态**：${workOrder.statusLabel}`,
+      `- **锁版状态**：${workOrder.statusLabel}`,
       `- **冲突与条件检查**：${workOrder.contradictionCount === 0 ? "0 处阻断冲突" : `${workOrder.contradictionCount} 处冲突待解`} · ${workOrder.triggerCount} 项条件提醒`,
       ...(workOrder.clothTestSummary
         ? [`- **测布与弹力核验**：${workOrder.clothTestSummary}`]
@@ -981,14 +949,14 @@ export function buildWorkerBriefMarkdown({
     if (workOrder.heldZones.length > 0) {
       workOrderLines.push(
         "",
-        "### 暂缓作图部位",
+        "### 待确认视觉部位",
         ...workOrder.heldZones.map((hz) => `- **${hz.zone}**：${hz.reason}`),
       );
     }
     if (workOrder.provisionalItems.length > 0) {
       workOrderLines.push(
         "",
-        "### 暂定做法与试样待验效果",
+        "### 暂定做法与车版师试样待验效果",
         ...workOrder.provisionalItems.map(
           (item) =>
             `- **${item.zone}**：暂定「${item.chosenOption}」｜试样验证：${item.verifyInSample}`,
@@ -1006,7 +974,7 @@ export function buildWorkerBriefMarkdown({
     }
     workOrderLines.push(
       "",
-      "### 核心部位量法口径",
+      "### 核心部位参考尺寸与量法口径",
       "",
       "| 部位 | 目标尺寸 (cm) | 量法口径 |",
       "|---|---:|---|",
@@ -1017,13 +985,14 @@ export function buildWorkerBriefMarkdown({
     );
 
     const lines = [
-      `# 打版规格图集 · ${garment.title || "Garment"}`,
+      `# 视觉设计锁版图包 · ${garment.title || "Garment"}`,
       "",
+      `- **交接对象**：设计师交接 · 车版师交接`,
       `- **导出日期**：${new Date(createdAt).toLocaleDateString("zh-CN")}`,
       `- **图集组成**：${refCount} 张参考原图 · ${zoomCount} 张局部放大特写 · ${angleCount} 张不同视角图${receiptCount ? ` · ${receiptCount} 张局部 3D 回执` : ""}`,
-      `- **定稿状态**：${garment.humanApproved ? "设计师已选图确认" : "参考图"}`,
+      `- **定稿状态**：${garment.humanApproved ? "设计师已锁版确认" : "设计师草稿图包"}`,
       "",
-      "## 1. 图集清单",
+      "## 1. 锁版图集清单",
       "",
       "| # | 文件 | 视图类型 | 说明 |",
       "|---:|---|---|---|",
@@ -1032,14 +1001,14 @@ export function buildWorkerBriefMarkdown({
           `| ${idx + 1} | \`${img.path}\` | ${img.role === "local_check" ? "局部 3D 回执" : img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "局部特写" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "不同视角" : "参考原图"} | ${img.role === "local_check" ? localCheckMarkdownCell(img.label) : img.label} |`,
       ),
       "",
-      "## 2. 制版要点",
+      "## 2. 设计师与车版师交接要点",
       "",
       "1. 以正面与背面原图作为成衣整体比例与审美基准。",
-      "2. 原图遮挡或细节不清处，以设计师选定的局部特写与不同视角图为准。",
+      "2. 原图遮挡或细节不清处，以设计师锁定的局部特写与不同视角图为准。",
       "3. 排除非本款搭配单品（裤装、半裙、腰带、鞋包、首饰、头发与背景）。",
-      "4. 可直接打开同目录图库页面放大检视全部高清原图。",
+      "4. 本锁版图包直接用于设计师交接留档与车版师照图做样，可打开同目录离线画册放大检视全部高清原图。",
       "",
-      "## 3. 辅助工艺摘要",
+      "## 3. 视觉规格与面料工艺摘要",
       "",
       "| 规格项 | 说明 |",
       "|---|---|",
@@ -1052,9 +1021,9 @@ export function buildWorkerBriefMarkdown({
   }
 
   const workOrderLinesEn = [
-    "## 4. Pattern Work Order & Clarification",
+    "## 4. Visual Gate Lock & Sample-Maker Handoff Notes",
     "",
-    `- **Work Order Status**: ${workOrder.statusLabel}`,
+    `- **Gate Lock Status**: ${workOrder.statusLabel}`,
     `- **Conflict & Trigger Audit**: ${workOrder.contradictionCount === 0 ? "0 blocking conflicts" : `${workOrder.contradictionCount} blocking conflict(s)`} · ${workOrder.triggerCount} conditional notice(s)`,
     ...(workOrder.clothTestSummary
       ? [`- **Cloth & Stretch Audit**: ${workOrder.clothTestSummary}`]
@@ -1063,7 +1032,7 @@ export function buildWorkerBriefMarkdown({
   if (workOrder.heldZones.length > 0) {
     workOrderLinesEn.push(
       "",
-      "### Held Drafting Zones",
+      "### Held Visual Zones",
       ...workOrder.heldZones.map((hz) => `- **${hz.zone}**: ${hz.reason}`),
     );
   }
@@ -1088,7 +1057,7 @@ export function buildWorkerBriefMarkdown({
   }
   workOrderLinesEn.push(
     "",
-    "### POM Measurement Methods",
+    "### Reference Measurements & Methods",
     "",
     "| Point | Target (cm) | Method |",
     "|---|---:|---|",
@@ -1099,13 +1068,14 @@ export function buildWorkerBriefMarkdown({
   );
 
   const lines = [
-    `# Design Spec Image Set · ${garment.title || "Garment"}`,
+    `# Visual Design Gate Image Pack · ${garment.title || "Garment"}`,
     "",
+    `- **Handoff Target**: Designer Handoff · Sample Maker Handoff`,
     `- **Date**: ${new Date(createdAt).toLocaleDateString("en-US")}`,
     `- **Plates**: ${refCount} reference · ${zoomCount} zoom-in detail · ${angleCount} different-angle${receiptCount ? ` · ${receiptCount} local 3D check` : ""}`,
-    `- **Status**: ${garment.humanApproved ? "Designer Approved" : "Reference Only"}`,
+    `- **Status**: ${garment.humanApproved ? "Visual Design Gate Locked" : "Designer Draft Pack"}`,
     "",
-    "## 1. Image Index",
+    "## 1. Locked Image Index",
     "",
     "| # | File | View Type | Description |",
     "|---:|---|---|---|",
@@ -1114,14 +1084,14 @@ export function buildWorkerBriefMarkdown({
         `| ${idx + 1} | \`${img.path}\` | ${img.role === "local_check" ? "Local 3D Check" : img.specRole === "zoom_in" || img.role === "spec_zoom_in" ? "Zoom-In" : img.specRole === "different_angle" || img.role === "spec_different_angle" ? "Different Angle" : "Reference"} | ${img.role === "local_check" ? localCheckMarkdownCell(img.label) : img.label} |`,
     ),
     "",
-    "## 2. Pattern-Making Notes",
+    "## 2. Designer & Sample-Maker Handoff Notes",
     "",
-    "1. Follow the front and back reference photos as the overall garment baseline.",
-    "2. Resolve every occluded or ambiguous detail directly from the chosen zoom-in and different-angle images.",
+    "1. Follow the front and back reference photos as the overall garment visual baseline.",
+    "2. Resolve every occluded or ambiguous detail directly from the designer-locked zoom-in and different-angle plates.",
     "3. Exclude non-target styling items (trousers, skirts, belts, shoes, jewelry, hair, backdrop).",
-    "4. Open the bundled offline visual gallery to inspect every full-resolution plate.",
+    "4. Hand off this locked image pack directly between designer and sample maker; open the offline gallery for full-resolution plates.",
     "",
-    "## 3. Supporting Notes",
+    "## 3. Visual Spec & Fabric Notes",
     "",
     "| Attribute | Note |",
     "|---|---|",
@@ -1153,41 +1123,45 @@ export function buildOfflineGalleryHtml({
   const ui = isEn
     ? {
         htmlLang: "en",
-        docTitle: `Design Spec Image Set · ${garment.title || "Garment"}`,
+        docTitle: `Visual Design Gate Image Pack · ${garment.title || "Garment"}`,
         clickFull: "Click to view full size",
-        downloadZip: "Download Pack (.zip)",
-        copyBrief: "Copy Image Index",
+        downloadZip: "Download Handoff Pack (.zip)",
+        copyBrief: "Copy Handoff Notes",
         copied: "Copied",
         imageCount: `${displayImages.length} ${displayImages.length === 1 ? "image" : "images"}`,
-        approvalStatus: garment.humanApproved ? "Design Spec Image Set · Locked" : "Reference Pack",
+        approvalStatus: garment.humanApproved
+          ? "Visual Design Gate · Designer & Sample Maker Handoff"
+          : "Designer Draft Pack · Sample Maker Preview",
         dateStr: new Date(createdAt).toLocaleDateString("en-US"),
-        galleryAria: "Design spec image set gallery",
+        galleryAria: "Visual design gate handoff image gallery",
         secRef: "Reference Photos",
         secZoom: "Zoom-In Details",
         secAngle: "Additional Angles",
         badgeRef: "Reference",
         badgeZoom: "Zoom-In",
         badgeAngle: "Angle",
-        indexHeading: "Pattern Notes",
+        indexHeading: "Designer & Sample-Maker Handoff Notes",
       }
     : {
         htmlLang: "zh-CN",
-        docTitle: `打版规格图集 · ${garment.title || "Garment"}`,
+        docTitle: `视觉设计锁版图包 · ${garment.title || "Garment"}`,
         clickFull: "点击查看大图",
-        downloadZip: "下载交付包 (.zip)",
-        copyBrief: "复制制版说明",
+        downloadZip: "下载锁版图包 (.zip)",
+        copyBrief: "复制交接说明",
         copied: "已复制",
         imageCount: `${displayImages.length} 张图片`,
-        approvalStatus: garment.humanApproved ? "已确认" : "参考图",
+        approvalStatus: garment.humanApproved
+          ? "设计师已锁版 · 车版师交接包"
+          : "设计师草稿图包 · 车版师预览",
         dateStr: new Date(createdAt).toLocaleDateString("zh-CN"),
-        galleryAria: "打版规格图集画廊",
+        galleryAria: "视觉设计锁版图包画廊",
         secRef: "原始参考图",
         secZoom: "局部放大特写",
         secAngle: "不同视角图",
         badgeRef: "原图",
         badgeZoom: "特写",
         badgeAngle: "视角",
-        indexHeading: "制版说明",
+        indexHeading: "设计师与车版师交接说明",
       };
 
   const renderCard = (img, idx) => {
@@ -1249,7 +1223,6 @@ export function buildOfflineGalleryHtml({
       </div>
     </section>` : "";
 
-  const atlas = patternNotes(garment, isEn);
   const sectionsHtml = [
     zoomItems.length > 0
       ? `<section class="group-section"><h2 class="group-title">${escapeHtml(ui.secZoom)} (${zoomItems.length})</h2><div class="grid">${zoomItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div></section>`
@@ -1261,8 +1234,6 @@ export function buildOfflineGalleryHtml({
       ? `<section class="group-section"><h2 class="group-title">${escapeHtml(ui.secRef)} (${refItems.length})</h2><div class="grid">${refItems.map(({ img, idx }) => renderCard(img, idx)).join("\n")}</div></section>`
       : "",
     localSection,
-    atlas.rows.length ? `<section class="group-section"><h2 class="group-title">${atlas.title}</h2>
-      ${atlas.rows.map((r) => `<p>${escapeHtml(r)}</p>`).join("")}</section>` : "",
   ]
     .filter(Boolean)
     .join("\n");

@@ -63,7 +63,6 @@ function satelliteStepFor(kind: SatelliteKind): Step {
     case "volume_controls": return "volume";
     case "tryon_controls": return "tryon";
     case "craft_detail":
-    case "pattern_2d":
       return "details";
   }
 }
@@ -71,7 +70,6 @@ function satelliteStepFor(kind: SatelliteKind): Step {
 function satelliteTitleKeyFor(kind: SatelliteKind): CanvasDagKey {
   switch (kind) {
     case "craft_detail": return "canvasDag.satellite.craftDetailTitle";
-    case "pattern_2d": return "canvasDag.satellite.pattern2dTitle";
     case "views_controls": return "canvasDag.satellite.viewsControlsTitle";
     case "fabric_controls": return "canvasDag.satellite.fabricControlsTitle";
     case "volume_controls": return "canvasDag.satellite.volumeControlsTitle";

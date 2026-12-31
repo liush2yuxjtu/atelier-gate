@@ -2316,7 +2316,7 @@ export function SendCard({
               ? "images/03_fabric_drape.webp"
               : slotId === "tryon"
                 ? "images/05_tryon_look.png"
-                : "images/04_technical_flat.svg";
+                : "images/04_design_detail.svg";
       return {
         slotId,
         sourceNodeIds: [],

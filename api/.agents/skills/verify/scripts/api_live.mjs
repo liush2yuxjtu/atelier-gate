@@ -366,7 +366,8 @@ try {
     JSON.stringify(stored.json?.garmentSpec) === JSON.stringify(spec));
   const structuredBrief = await readFile(join(TMP_HANDOFFS_DIR, stored.json.packId, "WORKER_BRIEF.md"), "utf8");
   check("api_v2_handoff_brief", structuredBrief.includes("袖窿深 20.5 cm") &&
-    structuredBrief.includes("针织原型") && structuredBrief.includes("独立另裁领"));
+    structuredBrief.includes("针织贴合") && structuredBrief.includes("独立另裁领") &&
+    structuredBrief.includes("设计师交接 · 车版师交接"));
   check("api_v2_company_stock_brief", structuredBrief.includes("SPU00017655 / S00012077") &&
     structuredBrief.includes("5–8%氨纶待确认"));
 
@@ -387,9 +388,8 @@ try {
   if (referenceFinal.json?.packId) createdPackDirs.push(join(TMP_HANDOFFS_DIR, referenceFinal.json.packId));
   check("api_reference_cannot_unlock_final", referenceFinal.status === 409);
 
-  check("api_v2_atlas_sample_inspection_units", structuredBrief.includes("width=145 mm height=180 mm") &&
-    structuredBrief.includes("试块直径=1.2 mm") && structuredBrief.includes("未排除报警=1 次") &&
-    structuredBrief.includes("验针 · K11-10 · 量项超限") && structuredBrief.includes("合体未验证"));
+  check("api_v2_zero_pattern_expert_artifacts", !structuredBrief.includes("纸样图谱") &&
+    !structuredBrief.includes("起版工单") && !structuredBrief.includes("打版规格图集"));
 
   const approvedPom = {
     chest: 94, waist: 76, hip: 95, shoulder: 38, armhole: 20.5, neckCirc: 39.6, cuff: 20, length: 56,

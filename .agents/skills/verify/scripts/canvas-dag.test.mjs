@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { verifyGraphLineagePayload } from "../../../../shared/graph-lineage.mjs";
 import {
+  SATELLITE_KINDS,
   STEPS,
   addLinkedNode,
   adopt,
@@ -34,7 +35,6 @@ import {
   selectConflictWinner,
   spawnControlNode,
   spawnCraftDetailNode,
-  spawnPattern2dNode,
   spawnVolumeDialNode,
   tidyRoadLayout,
   toggleCardLock,
@@ -262,7 +262,8 @@ test("DAG helpers preserve lineage, satellites, volume branching, multi-input Tr
   assert.equal(volDup.nodeId, volBranch.nodeId);
   assert.equal(validRoad(road, base.id), true);
 
-  // 3. spawnCraftDetailNode & spawnPattern2dNode satellites preserve parentDetailsId, targetImageId, validRoad
+  // 3. spawnCraftDetailNode satellite preserves parentDetailsId, targetImageId, validRoad; pattern_2d is removed
+  assert.ok(!SATELLITE_KINDS.includes("pattern_2d"), "pattern_2d pattern-expert satellite must not exist");
   const linkedDetails = addLinkedNode(road, volNode, "details");
   road = linkedDetails.road;
   const detailsNode = road.cards.find((c) => c.id === linkedDetails.nodeId);
@@ -281,19 +282,6 @@ test("DAG helpers preserve lineage, satellites, volume branching, multi-input Tr
   road = craftSatUpdated.road;
   assert.equal(craftSatUpdated.nodeId, craftSat.nodeId);
   assert.equal(road.cards.find((c) => c.id === craftSat.nodeId).data.zone, "hem");
-
-  const patternSat = spawnPattern2dNode(road, craftCard, detailsNode.id, {
-    id: "boat-neck-facing",
-    atlasRefId: "C04",
-    label: "Boat Neck Facing",
-    labelEn: "Boat Neck Facing",
-  });
-  road = patternSat.road;
-  const patternCard = road.cards.find((c) => c.id === patternSat.nodeId);
-  assert.ok(patternCard && patternCard.data.kind === "pattern_2d");
-  assert.equal(patternCard.data.parentDetailsId, detailsNode.id);
-  assert.equal(patternCard.data.atlasRefId, "C04");
-  assert.equal(resolveCardTargetImage(road, patternCard).photoCardId, customPhotoCard.id);
   assert.equal(validRoad(road, base.id), true);
 
   // 4. Multi-input Try-On wiring exposes conflicts between live cards of the same step.

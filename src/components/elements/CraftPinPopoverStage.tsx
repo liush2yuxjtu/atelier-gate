@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -14,12 +13,9 @@ import {
   LOCAL_CRAFT_FAMILIES,
   LOCAL_CRAFT_TIERS,
   recommendLocalCrafts,
-  searchLocalCraftBook,
   searchLocalCrafts,
-  type BookReference,
   type LocalCraftEntry,
 } from "../../../shared/local-craft-families.mjs";
-import { patternReference } from "../../../shared/pattern-reference.mjs";
 import { formatTemplate, useI18n } from "../../lib/i18n";
 import {
   CRAFT_PIN_ZONES,
@@ -57,25 +53,13 @@ export interface CraftDetailNodePanelProps {
   selections: LocalCraftSelection[];
   onChange: (next: LocalCraftSelection[]) => void;
   onChangeZone: (zone: CraftPinZoneId | "all") => void;
-  onOpen2dNode?: (entry: { id: string; atlasRefId: string; label: string; labelEn: string }) => void;
   onLaunchLocal3D?: (zone: string) => void;
-}
-
-export interface Pattern2dNodePanelProps {
-  entryId: string;
-  atlasRefId: string;
-  label: string;
-  labelEn: string;
-  onReceipt: (status: string) => void;
 }
 
 type CopyParams = Record<string, string | number>;
 type Translate = (key: CraftPinStageKey, params?: CopyParams) => string;
 
 const NODE_PAGE_SIZE = 24;
-const CHAPTERS_BY_FAMILY = new Map<BookCraftFamilyId, ReadonlySet<string>>(
-  LOCAL_CRAFT_FAMILIES.map((family) => [family.id, new Set(family.chapterIds)]),
-);
 
 const SCHEMATICS: Record<BookCraftFamilyId, readonly string[]> = {
   darts_seams_pleats: ["M3 19 7 4h10l4 15H3Z", "m8 19 4-11 4 11M12 8v11"],
@@ -104,27 +88,6 @@ function FamilyIcon({ familyId, size = 18 }: { familyId: BookCraftFamilyId; size
       ))}
     </svg>
   );
-}
-
-function pageSpan(from: number, to: number) {
-  return from === to ? String(from) : `${from}-${to}`;
-}
-
-function citePage(ref: BookReference | undefined, translate: Translate) {
-  if (!ref) return translate("craftPin.atlas");
-  return translate("craftPin.page", {
-    volume: ref.volume,
-    page: pageSpan(ref.fromPage, ref.toPage),
-  });
-}
-
-function citeSource(ref: BookReference | undefined, translate: Translate, isChinese: boolean) {
-  if (!ref) return translate("craftPin.atlas");
-  return translate("craftPin.source", {
-    book: translate("craftPin.book"),
-    chapter: isChinese ? ref.chapterTitle : ref.chapterTitleEn,
-    page: citePage(ref, translate),
-  });
 }
 
 function useCraftCopy() {
@@ -161,99 +124,16 @@ function countByZone(confirmedSelections: LocalCraftSelection[]) {
 
 function buildCraftSelection(
   entry: LocalCraftEntry,
-  translate: Translate,
-  isChinese: boolean,
 ): LocalCraftSelection {
   return {
     id: entry.id,
     familyId: entry.familyId,
     tier: entry.tier,
     label: entry.label,
-    bookRef: entry.bookRefs.length
-      ? citeSource(entry.bookRefs[0], translate, isChinese)
-      : undefined,
     local3dZone: entry.local3dZone,
     status: "confirmed",
     selectedAt: new Date().toISOString(),
   };
-}
-
-function CraftBookReferences({
-  query,
-  familyIds,
-  translate,
-  isChinese,
-}: {
-  query: string;
-  familyIds: readonly BookCraftFamilyId[] | null;
-  translate: Translate;
-  isChinese: boolean;
-}) {
-  const chapters = useMemo(() => {
-    if (!familyIds || familyIds.length === 0) {
-      return searchLocalCraftBook(query, null);
-    }
-    if (familyIds.length === 1) {
-      return searchLocalCraftBook(query, familyIds[0]);
-    }
-    const allowedChapters = new Set<string>();
-    for (const familyId of familyIds) {
-      const ids = CHAPTERS_BY_FAMILY.get(familyId);
-      if (ids) {
-        for (const id of ids) allowedChapters.add(id);
-      }
-    }
-    return searchLocalCraftBook(query, null).filter((chapter) => allowedChapters.has(chapter.id));
-  }, [query, familyIds]);
-
-  const [expanded, setExpanded] = useState(false);
-  const [openChapter, setOpenChapter] = useState<string | null>(null);
-  const accordionName = useId();
-
-  if (!chapters.length) return null;
-  return (
-    <details
-      className="cpps-references"
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
-    >
-      <summary>{translate("craftPin.references")}</summary>
-      {expanded &&
-        chapters.map((chapter) => (
-          <details
-            key={chapter.id}
-            name={accordionName}
-            onToggle={(event) => {
-              if (event.currentTarget.open) setOpenChapter(chapter.id);
-            }}
-          >
-            <summary>
-              {isChinese ? chapter.title : chapter.titleEn}
-              <span>
-                {translate("craftPin.page", {
-                  volume: chapter.volume,
-                  page: pageSpan(chapter.fromPage, chapter.toPage),
-                })}
-              </span>
-            </summary>
-            {openChapter === chapter.id && chapter.sections.length > 0 && (
-              <ul>
-                {chapter.sections.map((section) => (
-                  <li key={section.id}>
-                    <span lang="zh-CN">{section.title}</span>
-                    <span>
-                      {translate("craftPin.page", {
-                        volume: chapter.volume,
-                        page: section.page,
-                      })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
-        ))}
-    </details>
-  );
 }
 
 export function CraftPinPopoverStage({
@@ -264,7 +144,7 @@ export function CraftPinPopoverStage({
   onChange,
   onOpenCraftNode,
 }: CraftPinPopoverStageProps) {
-  const { isChinese, translate, labelFor, displayGarmentTitle } = useCraftCopy();
+  const { translate, labelFor, displayGarmentTitle } = useCraftCopy();
   const totalCrafts = LOCAL_CRAFT_CATALOG.length;
 
   const confirmedSelections = useMemo(
@@ -352,9 +232,6 @@ export function CraftPinPopoverStage({
               {visibleConfirmed.map((selection) => {
                 const entry = getLocalCraft(selection.id);
                 const label = entry ? labelFor(entry) : selection.label;
-                const source = entry
-                  ? citeSource(entry.bookRefs[0], translate, isChinese)
-                  : selection.bookRef;
                 return (
                   <li key={selection.id}>
                     <button
@@ -362,7 +239,7 @@ export function CraftPinPopoverStage({
                       className="cpps-capsule-chip is-confirmed"
                       style={{ padding: "0 7px", minWidth: "30px", justifyContent: "center" }}
                       aria-label={translate("craftPin.remove", { label })}
-                      title={source ? `${label} · ${source}` : label}
+                      title={label}
                       onClick={() => removeSelection(selection.id)}
                     >
                       <FamilyIcon familyId={selection.familyId} size={15} />
@@ -397,7 +274,6 @@ export function CraftDetailNodePanel({
   selections,
   onChange,
   onChangeZone,
-  onOpen2dNode,
   onLaunchLocal3D,
 }: CraftDetailNodePanelProps) {
   const { isChinese, translate, labelFor } = useCraftCopy();
@@ -462,12 +338,6 @@ export function CraftDetailNodePanel({
     return matched;
   }, [query, activeFamily, tier, zone, recommendedIds]);
 
-  const bookFamilies: readonly BookCraftFamilyId[] | null = useMemo(() => {
-    if (activeFamily) return [activeFamily];
-    if (zone === "all") return null;
-    return getCraftPinZone(zone).families;
-  }, [activeFamily, zone]);
-
   function resetScroll() {
     setLimit(NODE_PAGE_SIZE);
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -482,7 +352,7 @@ export function CraftDetailNodePanel({
       removeSelection(entry.id);
       return;
     }
-    onChange([...selections, buildCraftSelection(entry, translate, isChinese)]);
+    onChange([...selections, buildCraftSelection(entry)]);
   }
 
   return (
@@ -637,10 +507,6 @@ export function CraftDetailNodePanel({
             {results.slice(0, limit).map((entry) => {
               const label = labelFor(entry);
               const isSelected = selectedIds.has(entry.id);
-              const ref = entry.bookRefs[0];
-              const has2dAction = Boolean(
-                entry.atlasRefId && onOpen2dNode && (entry.tier === "tier_b_2d" || !onLaunchLocal3D),
-              );
               const has3dAction = Boolean(entry.local3dZone && onLaunchLocal3D);
 
               return (
@@ -658,7 +524,7 @@ export function CraftDetailNodePanel({
                         ? translate("craftPin.remove", { label })
                         : translate("craftPin.add", { label })
                     }
-                    title={citeSource(ref, translate, isChinese)}
+                    title={label}
                     onClick={() => toggleEntry(entry)}
                   >
                     <span className="cpps-row-icon">
@@ -667,7 +533,6 @@ export function CraftDetailNodePanel({
                     <span className="cpps-row-text">
                       <span className="cpps-row-label">{label}</span>
                       <span className="cpps-row-meta">
-                        <span>{citePage(ref, translate)}</span>
                         <span
                           className={`cpps-tier-badge${entry.tier === "tier_a_3d" ? " is-3d" : ""}`}
                         >
@@ -683,27 +548,7 @@ export function CraftDetailNodePanel({
                     </span>
                   </button>
 
-                  {has2dAction && entry.atlasRefId && onOpen2dNode && (
-                    <button
-                      type="button"
-                      className="cpps-row-action"
-                      data-open-2d-node={entry.id}
-                      aria-label={translate("craftPin.check2dLabel", { label })}
-                      title={translate("craftPin.check2d")}
-                      onClick={() =>
-                        onOpen2dNode({
-                          id: entry.id,
-                          atlasRefId: entry.atlasRefId as string,
-                          label: entry.label,
-                          labelEn: entry.labelEn,
-                        })
-                      }
-                    >
-                      <ArrowUpRight size={15} aria-hidden="true" />
-                    </button>
-                  )}
-
-                  {!has2dAction && has3dAction && entry.local3dZone && onLaunchLocal3D && (
+                  {has3dAction && entry.local3dZone && onLaunchLocal3D && (
                     <button
                       type="button"
                       className="cpps-row-action"
@@ -734,100 +579,7 @@ export function CraftDetailNodePanel({
             </button>
           </div>
         )}
-
-        <CraftBookReferences
-          query={query}
-          familyIds={bookFamilies}
-          translate={translate}
-          isChinese={isChinese}
-        />
       </div>
-    </div>
-  );
-}
-
-export function Pattern2dNodePanel({
-  entryId,
-  atlasRefId,
-  label,
-  labelEn,
-  onReceipt,
-}: Pattern2dNodePanelProps) {
-  const { isChinese, translate } = useCraftCopy();
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const loadedRef = useRef(false);
-  const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
-
-  const displayLabel = isChinese ? label : labelEn;
-  const baseUrl = import.meta.env?.BASE_URL ?? "/app/";
-  const atlasSrc = `${baseUrl}data/check-garment.html?gate=1`;
-
-  const postOpen = useCallback(() => {
-    frameRef.current?.contentWindow?.postMessage(
-      {
-        type: "check-garment.open.v1",
-        entry: { id: atlasRefId },
-      },
-      window.location.origin,
-    );
-  }, [atlasRefId]);
-
-  useEffect(() => {
-    setReceiptStatus(null);
-    if (loadedRef.current) {
-      postOpen();
-    }
-  }, [atlasRefId, postOpen]);
-
-  useEffect(() => {
-    const receiveCheck = (event: MessageEvent) => {
-      if (
-        !frameRef.current?.contentWindow ||
-        event.source !== frameRef.current.contentWindow ||
-        event.origin !== window.location.origin ||
-        event.data?.type !== "check-garment.reference.v1"
-      ) {
-        return;
-      }
-      const returned = patternReference(event.data.entry);
-      if (!returned || returned.id !== atlasRefId) return;
-      setReceiptStatus(returned.status);
-      onReceipt(returned.status);
-    };
-    window.addEventListener("message", receiveCheck);
-    return () => window.removeEventListener("message", receiveCheck);
-  }, [atlasRefId, onReceipt]);
-
-  return (
-    <div
-      className="cpps-pattern-node"
-      data-pattern-2d-node="true"
-      data-pattern-entry={entryId}
-      data-atlas-ref={atlasRefId}
-    >
-      <header className="cpps-pattern-head">
-        <span className="cpps-pattern-title">{displayLabel}</span>
-        {receiptStatus && (
-          <span
-            className={`cpps-pattern-receipt is-${receiptStatus.toLowerCase()}`}
-            data-pattern-receipt={receiptStatus}
-          >
-            {translate("craftPin.receipt", {
-              result: translate(`craftPin.result.${receiptStatus}` as CraftPinStageKey),
-            })}
-          </span>
-        )}
-      </header>
-      <iframe
-        ref={frameRef}
-        className="cpps-pattern-frame"
-        title={translate("craftPin.check2dLabel", { label: displayLabel })}
-        src={atlasSrc}
-        onLoad={() => {
-          loadedRef.current = true;
-          postOpen();
-        }}
-      />
     </div>
   );
 }

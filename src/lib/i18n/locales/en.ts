@@ -9,9 +9,9 @@ import { sloperFabric3dEn } from "../slices/sloperFabric3d.ts";
 
 export const enMessages = {
   // Document metadata
-  "meta.appTitle": "Atelier Gate · Pre-Drafting Garment Verification Canvas",
+  "meta.appTitle": "Atelier Gate · Visual Design Gate & Sample-Maker Handoff Canvas",
   "meta.appDescription":
-    "Verify eight garment construction gates on an infinite visual canvas and export zero-context pattern handoff packs.",
+    "Lock visual garment design gates on an infinite canvas and export one clean image pack for designer and sample-maker handoff.",
 
   // Language switcher
   "locale.switchToZh": "Switch language to Simplified Chinese",
@@ -52,7 +52,7 @@ export const enMessages = {
   "cardTitle.corset_shaping": "Corset Boning & Darts",
   "cardTitle.ruching_pleats": "Ruching, Pleats & Elastic",
   "cardTitle.image_approval": "Detail Visual Sign-Off",
-  "cardTitle.ready_seal": "Design Spec Image Set",
+  "cardTitle.ready_seal": "Visual Design Gate Image Pack",
 
   // Garment specification
   "v2.fabricTitle": "Fabric & feel",
@@ -647,7 +647,7 @@ export const enMessages = {
   "readySeal.imageCount": "{count} plates · {size}",
   "readySeal.setBreakdown": "{ref} Ref · {zoom} Zoom-In · {angle} Angle",
   "readySeal.noJsonBadge": "Visual Spec Set",
-  "readySeal.contentsImageSet": "Plates · Offline Gallery · Brief",
+  "readySeal.contentsImageSet": "Locked Plates · Offline Gallery · Handoff Notes",
   "readySeal.specColor": "Color",
   "readySeal.sampledFallback": "Sampled",
   "readySeal.specFabric": "Fabric",
@@ -663,7 +663,7 @@ export const enMessages = {
   "readySeal.generateVisual": "Batch Generate Detail Image Set",
   "readySeal.regenerateBatch": "Review / Regenerate Detail Set",
   "readySeal.packing": "Packaging...",
-  "readySeal.downloadZip": "Download Spec Pack (.zip)",
+  "readySeal.downloadZip": "Download Handoff Pack (.zip)",
   "readySeal.openGallery": "Open Visual Gallery",
   "readySeal.receiptTitle": "Pack Ready",
   "readySeal.receiptMeta": "{count} plates · {kb} KB",

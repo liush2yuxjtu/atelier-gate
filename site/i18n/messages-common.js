@@ -18,12 +18,12 @@ export const commonMessages = {
     "footer.blog": "Blog",
 
     // Landing page (/)
-    "meta.home.title": "Atelier Gate · Verify Garments Before Drafting",
+    "meta.home.title": "Atelier Gate · Visual Design Gate for Designer & Sample Maker Handoff",
     "meta.home.description":
-      "See every garment detail before drafting. Choose zoom-in and angle views on a visual canvas and export one clean image set.",
-    "home.heroAudience": "For Fashion Designers & Pattern Makers",
-    "home.heroTitle": "Verify garments before drafting.",
-    "home.heroSub": "Pick detail views. Lock angles. Send one image set.",
+      "Lock every visual garment detail on an infinite canvas and hand off one clean image pack for designers and sample makers.",
+    "home.heroAudience": "For Fashion Designers & Sample Makers",
+    "home.heroTitle": "Lock the visual design gate before sample sewing.",
+    "home.heroSub": "Pick detail views. Lock angles. Hand off one clean image pack.",
     "home.openWorkspace": "Open workspace",
     "home.trySample": "Try sample garment",
     "home.previewBadge": "Live workflow preview",
@@ -174,12 +174,12 @@ export const commonMessages = {
     "footer.blog": "博客",
 
     // Landing page (/)
-    "meta.home.title": "Atelier Gate · 打版前成衣视觉定稿工作台",
+    "meta.home.title": "Atelier Gate · 设计师与车版师视觉锁版交接工作台",
     "meta.home.description":
-      "打版之前看清每一处工艺细节。在画布上点选局部特写与多视角成图，一键交付清晰图集。",
-    "home.heroAudience": "面向服装设计师与打版师",
-    "home.heroTitle": "打版之前，看清每一处细节。",
-    "home.heroSub": "点选特写与多视角，一键交付打版图集。",
+      "在无限视觉画布上锁定每一处成衣视觉细节，一键交付设计师与车版师共用的高清锁版图包。",
+    "home.heroAudience": "面向服装设计师与车版师",
+    "home.heroTitle": "视觉设计锁版，一键交接车版师。",
+    "home.heroSub": "点选特写与多视角，锁清面料与试穿，一键交付锁版图包。",
     "home.openWorkspace": "打开工作台",
     "home.trySample": "体验样衣",
     "home.previewBadge": "实机流程预览",

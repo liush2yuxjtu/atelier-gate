@@ -55,8 +55,6 @@ export interface ParametricDialCardProps {
   onBranchStyle?: (styleId: string) => void;
 }
 
-type StageViewMode = "silhouette" | "pattern";
-
 const WIDTH_PRESET_KEYS: readonly ParametricDialMessageKey[] = [
   "parametricDial.presetSlim",
   "parametricDial.presetRegular",
@@ -73,13 +71,6 @@ const LENGTH_PRESET_KEYS: readonly ParametricDialMessageKey[] = [
 
 function formatCmValue(value: number): string {
   return value % 1 === 0 ? value.toFixed(0) : value.toFixed(1);
-}
-
-function getPieceLabelKey(pieceName: string): ParametricDialMessageKey | null {
-  const candidate = `parametricDial.piece.${pieceName}` as ParametricDialMessageKey;
-  return Object.prototype.hasOwnProperty.call(parametricDialEn, candidate)
-    ? candidate
-    : null;
 }
 
 const THUMBNAIL_CACHE = new Map<string, GradedGarmentResult>();
@@ -180,7 +171,6 @@ export function ParametricDialCard({
 
   const [draftValues, setDraftValues] = useState<Record<string, number>>({});
   const [directText, setDirectText] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<StageViewMode>("silhouette");
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryGroup, setGalleryGroup] = useState<WardrobeGroupId | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -360,7 +350,7 @@ export function ParametricDialCard({
       data-parametric-dial-card="true"
       data-variant={variant}
       data-style-id={activeStyle.id}
-      data-view-mode={viewMode}
+      data-view-mode="silhouette"
       onPointerDown={isControls ? (e) => e.stopPropagation() : undefined}
     >
       {/* Top Bar: Decision-Ranked Top-3 Feedback Picks + Direct-to-Node + All 68 Styles toggle */}
@@ -556,27 +546,11 @@ export function ParametricDialCard({
         </div>
       ) : null}
 
-      {/* Controls-Only Flat Direct cm Stepper + View Toggle Row */}
+      {/* Controls-Only Flat Direct cm Stepper Row */}
       {isControls ? (
         <div className="pd-ctrl-section pd-ctrl-stepper-row">
           <div className="pd-ctrl-title-bar">
             <span className="pd-stage-style-name">{activeStyleTitle}</span>
-            <div className="pd-ctrl-view-seg" role="group">
-              <button
-                type="button"
-                className={`pd-view-btn${viewMode === "silhouette" ? " is-active" : ""}`}
-                onClick={() => setViewMode("silhouette")}
-              >
-                {tx("parametricDial.viewSilhouette")}
-              </button>
-              <button
-                type="button"
-                className={`pd-view-btn${viewMode === "pattern" ? " is-active" : ""}`}
-                onClick={() => setViewMode("pattern")}
-              >
-                {tx("parametricDial.viewPattern")}
-              </button>
-            </div>
           </div>
 
           <div
@@ -753,27 +727,7 @@ export function ParametricDialCard({
         </div>
         ) : null}
 
-        {/* Single floating frosted glass capsule: Silhouette / Flat Pattern (Full Only) */}
-        {!isVisual ? (
-        <div className="pd-view-capsule" role="group">
-          <button
-            type="button"
-            className={`pd-view-btn${viewMode === "silhouette" ? " is-active" : ""}`}
-            onClick={() => setViewMode("silhouette")}
-          >
-            {tx("parametricDial.viewSilhouette")}
-          </button>
-          <button
-            type="button"
-            className={`pd-view-btn${viewMode === "pattern" ? " is-active" : ""}`}
-            onClick={() => setViewMode("pattern")}
-          >
-            {tx("parametricDial.viewPattern")}
-          </button>
-        </div>
-        ) : null}
-
-        {/* Crisp Editorial Drawing: real garment technical flat by default in visual mode, live graded SVG once tuned */}
+        {/* Crisp Editorial Drawing: real garment silhouette sketch by default in visual mode, live graded SVG once tuned */}
         {isVisual && garment.technicalSvg && !focusStyleId && savedDials.length === 0 && isAlignedWithBaseline ? (
           <img
             src={garment.technicalSvg}
@@ -817,9 +771,7 @@ export function ParametricDialCard({
             ))}
           </defs>
 
-          {viewMode === "silhouette" ? (
-            <>
-              {/* Studio drafting datum hairlines */}
+              {/* Studio visual balance hairlines */}
               <g className="pd-guides" opacity="0.5">
                 <line
                   x1={graded.silhouette.centerX}
@@ -1045,64 +997,6 @@ export function ParametricDialCard({
                   {dimPillLabel}
                 </text>
               </g>
-            </>
-          ) : (
-            /* Flat Pattern Mode: Live Graded 2D Pattern Pieces + Dashed Vermilion Baseline */
-            <g data-flat-pattern="true">
-              {graded.flatPattern.pieces.map((piece) => {
-                const labelKey = getPieceLabelKey(piece.name);
-                const pieceLabel = labelKey ? tx(labelKey) : piece.name;
-                const cutSuffix =
-                  piece.cutCount > 1
-                    ? ` ${tx("parametricDial.pieceCut", { count: piece.cutCount })}`
-                    : "";
-                return (
-                  <g key={piece.id} data-piece-name={piece.name}>
-                    {!isAlignedWithBaseline ? (
-                      <path
-                        d={piece.ghostOutlinePath}
-                        fill="var(--accent, #C45A2D)"
-                        fillOpacity="0.05"
-                        stroke="var(--accent, #C45A2D)"
-                        strokeWidth="1.05"
-                        strokeDasharray="3.5 2.5"
-                        strokeLinejoin="round"
-                      />
-                    ) : null}
-                    <path
-                      d={piece.outlinePath}
-                      fill={`url(#${svgUid}-paper)`}
-                      stroke="currentColor"
-                      strokeWidth="1.35"
-                      strokeLinejoin="round"
-                    />
-                    <line
-                      x1={piece.grainline.x}
-                      y1={piece.grainline.y1}
-                      x2={piece.grainline.x}
-                      y2={piece.grainline.y2}
-                      stroke="currentColor"
-                      strokeWidth="0.7"
-                      strokeDasharray="2 2"
-                      strokeOpacity="0.34"
-                    />
-                    <text
-                      x={piece.labelX}
-                      y={Math.min(DIAL_SVG_VIEW_H - 8, piece.labelY)}
-                      textAnchor="middle"
-                      fontSize="8.4"
-                      fontWeight="500"
-                      fill="currentColor"
-                      opacity="0.72"
-                    >
-                      {pieceLabel}
-                      {cutSuffix}
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          )}
         </svg>
         )}
 

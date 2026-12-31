@@ -268,7 +268,7 @@ const galleryEn = buildOfflineGalleryHtml({
 });
 assert.ok(galleryEn.includes('<html lang="en">'), "en gallery.html must declare lang=en");
 assert.ok(galleryEn.includes("data:image/png;base64,"), "en gallery.html must render the raster fixture");
-assert.ok(galleryEn.includes("Download Pack (.zip)"), "en gallery.html missing English download CTA");
+assert.ok(galleryEn.includes("Download Handoff Pack (.zip)"), "en gallery.html missing English download CTA");
 assert.ok(!CJK_RE.test(galleryEn), "en gallery.html must not contain CJK");
 
 const briefZh = buildWorkerBriefMarkdown({
@@ -290,7 +290,7 @@ const galleryZh = buildOfflineGalleryHtml({
   locale: "zh-CN",
 });
 assert.ok(galleryZh.includes('<html lang="zh-CN">'), "zh-CN gallery.html must declare lang=zh-CN");
-assert.ok(galleryZh.includes("下载交付包 (.zip)"), "zh-CN gallery.html missing Chinese download CTA");
+assert.ok(galleryZh.includes("下载锁版图包 (.zip)"), "zh-CN gallery.html missing Chinese download CTA");
 console.log("[PASS] Server approval prompt & Zero-Context Handoff Pack localization (en & zh-CN)");
 
 // 7. React component hardcoded CJK leakage check

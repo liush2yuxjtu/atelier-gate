@@ -132,14 +132,13 @@ test("zero popups, dialogs, portals, overlays, drawers, or new windows — Canva
     "craft-pin-popover.css must not define slide-out drawer classes",
   );
 
-  // Required Canvas Satellite Node exports, markers, and 2D check postMessage contract
+  // Required Canvas Satellite Node exports, markers, and zero pattern-expert 2D CAD iframe
   assert.match(tsxSource, /export function CraftDetailNodePanel\b/, "Must export CraftDetailNodePanel");
-  assert.match(tsxSource, /export function Pattern2dNodePanel\b/, "Must export Pattern2dNodePanel");
   assert.match(tsxSource, /data-craft-bottom-capsule="true"/, "Must render single floating bottom glass capsule");
   assert.match(tsxSource, /data-craft-detail-node="true"/, "Must mark CraftDetailNodePanel with data-craft-detail-node");
-  assert.match(tsxSource, /data-pattern-2d-node="true"/, "Must mark Pattern2dNodePanel with data-pattern-2d-node");
-  assert.match(tsxSource, /check-garment\.reference\.v1/, "Must preserve 2D check postMessage contract");
-  assert.match(tsxSource, /check-garment\.open\.v1/, "Must send check-garment.open.v1 on iframe load");
+  assert.doesNotMatch(tsxSource, /Pattern2dNodePanel/, "Must not expose pattern-expert Pattern2dNodePanel");
+  assert.doesNotMatch(tsxSource, /data-pattern-2d-node/, "Must not render pattern_2d CAD node");
+  assert.doesNotMatch(tsxSource, /CraftBookReferences/, "Must not render pattern textbook chapter accordion");
 });
 
 test("zero sub-13px font sizes in craft-pin-popover.css and CraftPinPopoverStage.tsx", () => {

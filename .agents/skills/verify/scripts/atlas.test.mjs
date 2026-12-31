@@ -24,10 +24,10 @@ test("atlas records stay separate from local receipts and locked measurements", 
     locale:"en", createdAt:"2026-12-30T00:00:00Z" };
   const workerBriefMd = buildWorkerBriefMarkdown(input);
   const gallery = buildOfflineGalleryHtml({ ...input, workerBriefMd });
-  for(const text of [workerBriefMd, gallery]) {
-    assert.match(text,/Stand &lt;collar&gt;.*C10.*out of range.*neck=39/);
-    assert.doesNotMatch(text,/<collar>/);
-    assert.match(text,/Fit unverified/);
+  for (const text of [workerBriefMd, gallery]) {
+    assert.doesNotMatch(text, /<collar>/);
+    assert.doesNotMatch(text, /Pattern atlas|Fit unverified|纸样图谱/);
+    assert.match(text, /Visual Design Gate Image Pack/);
   }
 });
 
@@ -46,19 +46,19 @@ test("offline atlas has qualified pieces, live engines and no remote script", as
 });
 
 
-test("partial specifications retain their dimension in both handoff formats", () => {
+test("pattern-expert atlas records stay excluded from designer and sample-maker handoffs", () => {
   const spec = { patternReferences: [
     { ...ref, id:"P03-02", kind:"part", values:{ target:3.4 }, status:"UNVERIFIED" },
     { ...ref, id:"K08-06", kind:"craft", values:{ target:4, actual:5 } },
     { ...ref, id:"fs:simon", kind:"design", values:{}, measurements:{ neck:410, shoulderSlope:17 } },
   ] };
+  assert.equal(patternReferences(spec).length, 3);
   const input = { garment: { ...CONFIRMED_GARMENT, garmentSpec:spec }, packId:"demo", imageEntries:[],
     locale:"en", createdAt:"2026-12-30T00:00:00Z" };
   const workerBriefMd = buildWorkerBriefMarkdown(input);
-  for (const text of [workerBriefMd,buildOfflineGalleryHtml({ ...input, workerBriefMd })]){
-    assert.match(text,/target=3.4 cm/);
-    assert.match(text,/actual=5 pcs/);
-    assert.match(text,/neck=410 mm shoulderSlope=17°/);
+  for (const text of [workerBriefMd, buildOfflineGalleryHtml({ ...input, workerBriefMd })]) {
+    assert.doesNotMatch(text, /Pattern atlas|shoulderSlope=17°|target=3\.4 cm/);
+    assert.match(text, /Designer &amp; Sample-Maker Handoff|Designer Handoff · Sample Maker Handoff/);
   }
 });
 
@@ -84,12 +84,11 @@ test("saved samples and inspection records use the embedded definitions", async 
   for (const change of [{checked:.5}, {unexpected:0}, {startTest:0}])
     assert.equal(patternReference({ ...needle, values:{...values,...change} }), null);
   const pull = { ...ref, kind:"craft", id:"K11-07", values:{force:46,seconds:10} };
+  assert.ok(patternReference(pull));
   const input = { garment:{ ...CONFIRMED_GARMENT,garmentSpec:{patternReferences:[study,needle,pull]} }, packId:"sample",
     imageEntries:[],locale:"en",createdAt:"2026-12-30T00:00:00Z" };
   const workerBriefMd = buildWorkerBriefMarkdown(input);
-  for (const text of [workerBriefMd,buildOfflineGalleryHtml({ ...input, workerBriefMd })]) {
-    assert.match(text,/width=145 mm height=180 mm/);
-    assert.match(text,/K11-10.*out of range.*testSize=1.2 mm.*startTest=yes.*unresolved=1 times/);
-    assert.match(text,/force=46 N seconds=10 s/);
+  for (const text of [workerBriefMd, buildOfflineGalleryHtml({ ...input, workerBriefMd })]) {
+    assert.doesNotMatch(text, /width=145 mm height=180 mm|K11-10|Pattern atlas/);
   }
 });
