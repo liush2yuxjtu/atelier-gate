@@ -34,6 +34,9 @@ import {
 import { useBoard } from "./roadStorage";
 import { bounds, clamp, hasInspector, isPortraitLayout, place, toolbarPosition, useRoadCanvas, type Placed } from "./useRoadCanvas";
 import "../../styles/flora-canvas.css";
+import { applyDesignIntent, buildDesignIntent, type IntentPatch } from "../../../shared/design-intent.mjs";
+import { IntentReview } from "./IntentReview";
+import { intentCopy } from "../../lib/i18n/slices/designIntent";
 
 const icons = {
   photo: ImageIcon,
@@ -197,6 +200,7 @@ function NodeBody({
         </div>
       );
     }
+    case "intent_review": return null;
     case "tryon_controls": {
       const parentCard =
         road.cards.find(c => c.id === data.parentNodeId && c.data.kind === "tryon") ??
@@ -304,6 +308,7 @@ function OptionLabel({ data, main }: { data: Content; main: Choices }) {
     case "views_controls":
     case "fabric_controls":
     case "volume_controls":
+    case "intent_review":
     case "tryon_controls":
       label = "";
       break;
@@ -766,10 +771,39 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   const liveEdgeSet = useMemo(() => new Set(globalLive.liveEdges), [globalLive.liveEdges]);
   const sendCard = mainCard(road, "send");
   const sendResolved = useMemo(() => resolveSendInputs(road, sendCard), [road, sendCard]);
-  const sendGarment = useMemo(
-    () => compose(preset.garment, sendResolved.choices),
-    [preset.garment, sendResolved.choices],
-  );
+  const source = sendResolved.choices.photo.source;
+  const intentKey = JSON.stringify([sendCard.id, source]);
+  const sendGarment = useMemo(() => ({
+    ...compose(preset.garment, sendResolved.choices),
+    designIntent: road.intents?.[intentKey] ?? {version:1 as const},
+    intentSignals: road.signals?.[source],
+  }), [preset.garment, sendResolved.choices, road.intents, road.signals, source, intentKey]);
+  const report = useMemo(() => buildDesignIntent(sendGarment,locale), [sendGarment,locale]);
+  const words = intentCopy(locale);
+  function changeIntent(patch: IntentPatch) {
+    let board = latest.current;
+    let garment = sendGarment;
+    const back = patch.decisions?.back;
+    if (back?.status === "confirmed" && back.evidence) {
+      const id = sendResolved.evaluation.winningByStep.views;
+      const card = board.cards.find(c => c.id === id);
+      if (!card || card.locked || card.data.kind !== "views") throw Error("Missing editable views");
+      const views = card.data;
+      const view = views.byPhoto[source] ?? {plates:[], options:{}, picks:{}};
+      const candidate = view.options.back?.find(o => o.imageUrl === back.evidence);
+      const picks = {...view.picks};
+      if (candidate) picks.back = candidate.id;
+      else delete picks.back;
+      const origin = candidate ? "ai_generated" as const : "real_photo" as const;
+      board = editCard(board, card.id, {...views, byPhoto:{...views.byPhoto,
+        [source]:{...view,back:back.evidence, origin, picks}}});
+      garment = {...garment,backImage:back.evidence,backImageSource:origin,viewsConfirmed:!!garment.frontImage};
+      patch = {...patch,decisions:{...patch.decisions,back:{...back,evidence:undefined}}};
+    }
+    const updated = applyDesignIntent(garment,patch);
+    commitRoad({...board,intents:{...board.intents,[intentKey]:updated.designIntent}});
+    return buildDesignIntent(updated,locale);
+  }
   const sendLineage = useMemo(
     () => buildGraphLineageSnapshot(road, sendCard.id),
     [road, sendCard.id],
@@ -912,12 +946,17 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         body: JSON.stringify({
           garment: { ...garment, specBlindSpots: undefined, approvalGallery: undefined, dxfPreview: undefined },
           includeOptionHints: false,
+          includeIntentSignals: true,
           locale,
         }),
       })
         .then(res => (res.ok ? res.json() : null))
         .then(json => {
-          if (controller.signal.aborted || !json?.nextElementProbs) return;
+          if (controller.signal.aborted) return;
+          if (json?.intentSignals && choices(latest.current).photo.source === garment.id) {
+            updateRoadSilent(old => ({...old, signals:{...old.signals,[garment.id]:json.intentSignals}}));
+          }
+          if (!json?.nextElementProbs) return;
           setRemoteStepProbs(mapEvaluateToStepProbs(json.nextElementProbs));
         })
         .catch(() => {
@@ -1141,7 +1180,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     const parent = list.find(c => c.id === parentCard.id);
     select(nodeId);
     if (spawned) {
-      const pair = parent && vpSize.width > 540 ? [parent, spawned] : [spawned];
+      const pair = parent && spawned.data.kind !== "intent_review" && vpSize.width > 540 ? [parent, spawned] : [spawned];
       frame(pair, 1.02, true, false, spawned);
     }
   }
@@ -1320,6 +1359,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         return translateCanvasDag(t, locale, "canvasDag.satellite.fabricControlsTitle");
       case "volume_controls":
         return translateCanvasDag(t, locale, "canvasDag.satellite.volumeControlsTitle");
+      case "intent_review": return words.title;
       case "tryon_controls":
         return translateCanvasDag(t, locale, "canvasDag.satellite.tryonControlsTitle");
     }
@@ -1352,6 +1392,12 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         </select>
       </div>
       <div className="fc-top-right">
+        {!comparing && <button type="button" className="fc-pill-btn intent-entry" data-intent-open
+          aria-label={words.title + " · " + report.pending} onClick={() => openControlNode(sendCard)}>
+          {report.locked ? <Lock size={15}/> : <SlidersHorizontal size={15}/>}
+          <span>{report.locked ? words.locked : report.ready ? words.lock : words.pending}</span>
+          {!report.ready && <b>{report.pending}</b>}
+        </button>}
         {comparing && (
           <button className="fc-pill-btn fc-return" onClick={exitCompare} aria-label={t("road.option.canvas")}>
             <ArrowLeft size={16} /><span>{t("road.option.canvas")}</span>
@@ -1847,7 +1893,11 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     )}
                   </div>
                 )}
-                <NodeBody
+                {data.kind === "intent_review" ? data.parentNodeId === sendCard.id ?
+                  <IntentReview key={intentKey} garment={sendGarment} report={report} change={changeIntent}
+                    views={sendResolved.choices.views.byPhoto[source]} navigate={navigate} />
+                  : <button className="fc-pill-btn" onClick={() => openControlNode(sendCard)}>{words.current}</button>
+                : <NodeBody
                   node={node}
                   road={road}
                   selected={picked && !(phone && comparing)}
@@ -1896,7 +1946,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                   hoveredSendSlot={hoveredSendSlot}
                   onHoverSendSlot={setHoveredSendSlot}
                   onFocusNode={focus}
-                />
+                />}
               </div>
             );
           })}

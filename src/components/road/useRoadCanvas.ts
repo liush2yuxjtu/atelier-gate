@@ -24,7 +24,12 @@ export function isPortraitLayout(width?: number, height?: number) {
 export function place(cards: Card[], source: string, comparing: Step | null, viewportWidth?: number): Placed[] {
   const list = cards
     .filter(c => !comparing || (!isSatellite(c.data) && c.data.kind === comparing))
-    .map(c => ({ ...c, ...cardSize(c.data, source) }));
+    .map(c => {
+      const size = cardSize(c.data, source);
+      if (c.data.kind !== "intent_review") return { ...c, ...size };
+      const width = viewportWidth ?? measureViewport().width;
+      return { ...c, ...size, w: width < 880 ? Math.max(350, Math.min(510, width - 32)) : size.w };
+    });
   if (comparing && list.length > 0) {
     // A temporary contact sheet. The actual coordinates never change.
     const width = viewportWidth ?? measureViewport().width;
@@ -167,6 +172,7 @@ export function useRoadCanvas(
     function wheel(e: WheelEvent) {
       const target = e.target as HTMLElement;
       if (target.closest(".lv-measure-stage, .fc-context-bar, .fc-add-menu, dialog, input, select, textarea")) return;
+      if (!e.ctrlKey && !e.metaKey && target.closest(".intent-scroll")) return;
       const panel = target.closest(".cpps-node-body, .fc-media-panel");
       if (panel && !e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)
           && (e.deltaY > 0 ? panel.scrollHeight > panel.scrollTop + panel.clientHeight + 1 : panel.scrollTop > 1)) return;

@@ -17,9 +17,10 @@ export const SATELLITE_KINDS = [
   "fabric_controls",
   "volume_controls",
   "tryon_controls",
+  "intent_review",
 ] as const;
 export type SatelliteKind = typeof SATELLITE_KINDS[number];
-export type ControlSatelliteKind = "views_controls" | "fabric_controls" | "volume_controls" | "tryon_controls";
+export type ControlSatelliteKind = "views_controls" | "fabric_controls" | "volume_controls" | "tryon_controls" | "intent_review";
 export type NodeKind = Step | SatelliteKind;
 export type Zone = typeof LOCAL_CHECK_ZONES[number];
 export type Cloth = typeof LOCKED_COMPARE_CLOTHS[number]["id"];
@@ -115,7 +116,8 @@ export type Satellite =
   | ViewsControlsNode
   | FabricControlsNode
   | VolumeControlsNode
-  | TryOnControlsNode;
+  | TryOnControlsNode
+  | {kind:"intent_review"; parentNodeId:string};
 export type TryOnJobStage =
   | "idle"
   | "queued"
@@ -259,6 +261,8 @@ export type Road = {
   next: Record<Step, number>;
   nextSatellite?: Record<SatelliteKind, number>;
   reviewed?: Choices;
+  intents?: Record<string, GarmentPackage["designIntent"]>;
+  signals?: Record<string, GarmentPackage["intentSignals"]>;
 };
 export type Bounds = { x: number; y: number; w: number; h: number };
 export type Position = Pick<Bounds, "x" | "y">;
@@ -292,6 +296,7 @@ const sizes: Record<NodeKind, [number, number]> = {
   fabric_controls: [450, 580],
   volume_controls: [460, 620],
   tryon_controls: [460, 620],
+  intent_review: [908, 610],
 };
 
 export function isStep(kind: NodeKind): kind is Step {
@@ -315,6 +320,7 @@ export function controlSatelliteKindFor(step: Step): ControlSatelliteKind | null
     case "fabric": return "fabric_controls";
     case "volume": return "volume_controls";
     case "tryon": return "tryon_controls";
+    case "send": return "intent_review";
     default: return null;
   }
 }
@@ -486,6 +492,7 @@ function insert(road: Road, from: Card, data: Content, position?: Position, meta
       fabric_controls: 1,
       volume_controls: 1,
       tryon_controls: 1,
+      intent_review: 1,
       ...(road.nextSatellite ?? {}),
     };
     const index = nextSat[data.kind];
@@ -796,6 +803,7 @@ function cardDataFingerprint(card: Card): string {
     case "views_controls":
     case "fabric_controls":
     case "volume_controls":
+    case "intent_review":
     case "tryon_controls":
       return `${d.kind}:${d.parentNodeId}`;
     case "tryon":
@@ -1766,6 +1774,7 @@ export function validRoad(value: unknown, preset: string): value is Road {
         (c.data.kind === "views_controls" ||
           c.data.kind === "fabric_controls" ||
           c.data.kind === "volume_controls" ||
+          c.data.kind === "intent_review" ||
           c.data.kind === "tryon_controls") &&
         typeof c.data.parentNodeId !== "string"
       ) {
@@ -1834,6 +1843,7 @@ export function compose(base: GarmentPackage, inputs: Choices): GarmentPackage {
   return {
     ...base, id: photo.source, title: photo.title, frontImage: photo.image, backImage: back,
     ...(custom ? {
+      scopeTarget: undefined, sleeveCut: undefined, garmentLengthCm: undefined, patternConfirmed: false,
       technicalSvg: null, dxfName: null, dxfPreview: null, dxfEntityCount: 0, pins: [], subtitle: "",
       backNote: "", specBlindSpots: [], colorConfirmed: false, sleeveConfirmed: false,
       doubtResolutions: undefined, provisionalDecisions: undefined, draftHoldReason: null,
@@ -1855,9 +1865,9 @@ export function compose(base: GarmentPackage, inputs: Choices): GarmentPackage {
       ...(custom ? { localChecks: [], patternReferences: [] } : {}),
       parametricDials: volume.dials, localCrafts: details.crafts,
       measurements: details.sized ? {
-        ...spec.measurements, locked: true, baseSize: details.size,
-        pom: { ...spec.measurements.pom, ...FIT_POM_TABLE[details.fit][details.size] },
-      } : spec.measurements,
+        ...(custom ? {source:"designer_estimate" as const} : spec.measurements), locked: true, baseSize: details.size,
+        pom: { ...(custom ? {} : spec.measurements.pom), ...FIT_POM_TABLE[details.fit][details.size] },
+      } : custom ? {baseSize:null, source:"designer_estimate", locked:false, pom:{}} : spec.measurements,
     },
   };
 }

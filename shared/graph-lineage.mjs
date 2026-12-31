@@ -26,6 +26,7 @@ export const SATELLITE_NODE_KINDS = Object.freeze([
   "fabric_controls",
   "volume_controls",
   "tryon_controls",
+  "intent_review",
 ]);
 export const EXCLUDE_REASONS = Object.freeze([
   "no_input_source",

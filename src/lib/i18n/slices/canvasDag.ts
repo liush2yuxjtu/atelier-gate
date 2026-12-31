@@ -49,6 +49,7 @@ export const canvasDagEn = {
   "canvasDag.satellite.viewsControlsTitle": "Views",
   "canvasDag.satellite.fabricControlsTitle": "Fabric",
   "canvasDag.satellite.volumeControlsTitle": "Volume",
+  "canvasDag.satellite.intentTitle": "Design review",
   "canvasDag.satellite.tryonControlsTitle": "Try-On",
 
   // Pure-visual node triggers & compact actions
@@ -242,6 +243,7 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   "canvasDag.satellite.viewsControlsTitle": "视角控制",
   "canvasDag.satellite.fabricControlsTitle": "面料控制",
   "canvasDag.satellite.volumeControlsTitle": "量感控制",
+  "canvasDag.satellite.intentTitle": "设计核对",
   "canvasDag.satellite.tryonControlsTitle": "试穿控制",
 
   // Pure-visual node triggers & compact actions

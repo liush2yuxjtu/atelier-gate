@@ -1112,6 +1112,7 @@ export function buildOfflineGalleryHtml({
   zipDownloadHref,
   createdAt,
   locale = "zh-CN",
+  intentViews = null,
 }) {
   const resolvedLocale = normalizeHandoffLocale(locale);
   const isEn = resolvedLocale === "en";
@@ -1141,6 +1142,8 @@ export function buildOfflineGalleryHtml({
         badgeZoom: "Zoom-In",
         badgeAngle: "Angle",
         indexHeading: "Designer & Sample-Maker Handoff Notes",
+        designerView: "Designer View",
+        sampleMakerView: "Sample-Maker View",
       }
     : {
         htmlLang: "zh-CN",
@@ -1162,8 +1165,20 @@ export function buildOfflineGalleryHtml({
         badgeZoom: "特写",
         badgeAngle: "视角",
         indexHeading: "设计师与车版师交接说明",
+        designerView: "设计师视图",
+        sampleMakerView: "车版师视图",
       };
 
+  if (intentViews) {
+    ui.secRef = isEn ? "References" : "款式与细节参考";
+    if (intentViews.pending > 0) ui.approvalStatus += " · " + intentViews.pending + (isEn ? " to review" : " 项待核");
+    ui.badgeRef = isEn ? "Reference" : "参考";
+    if (!garment.humanApproved) {
+      ui.docTitle = (isEn ? "Draft · " : "设计草稿 · ") + garment.title;
+      ui.galleryAria = isEn ? "Draft gallery" : "草稿图集";
+      ui.downloadZip = isEn ? "Download draft" : "下载草稿图包";
+    }
+  }
   const renderCard = (img, idx) => {
     const dataUrl = escapeHtml(`data:${img.mime};base64,${img.buffer.toString("base64")}`);
     const isLocalCheck = img.role === "local_check";
@@ -1241,6 +1256,12 @@ export function buildOfflineGalleryHtml({
   const downloadBtnHtml = /^\/api\/handoff\/[a-zA-Z0-9_-]+\/download\.zip$/.test(zipDownloadHref || "")
     ? `<a class="btn-primary" href="${escapeHtml(zipDownloadHref)}" download>${escapeHtml(ui.downloadZip)}</a>`
     : "";
+  const designerLinkHtml = intentViews?.designerHref === "designer.html"
+    ? `<a class="btn-secondary" href="designer.html">${escapeHtml(ui.designerView)}</a>`
+    : "";
+  const sampleMakerLinkHtml = intentViews?.sampleMakerHref === "sample-maker.html"
+    ? `<a class="btn-secondary" href="sample-maker.html">${escapeHtml(ui.sampleMakerView)}</a>`
+    : "";
 
   return `<!doctype html>
 <html lang="${ui.htmlLang}">
@@ -1304,6 +1325,7 @@ export function buildOfflineGalleryHtml({
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--border);
+    text-decoration: none;
     cursor: pointer;
     font-size: 13px;
     font-weight: 600;
@@ -1408,6 +1430,8 @@ export function buildOfflineGalleryHtml({
       </div>
       <div class="actions">
         ${downloadBtnHtml}
+        ${designerLinkHtml}
+        ${sampleMakerLinkHtml}
         <button id="copy-brief" class="btn-secondary" type="button" data-copied="${escapeHtml(ui.copied)}">${escapeHtml(ui.copyBrief)}</button>
       </div>
     </header>

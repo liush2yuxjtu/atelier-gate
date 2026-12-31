@@ -299,7 +299,8 @@ export function useExport(
         .map((e) => `${e.slotId}:${e.status}:${e.sourceNodeIds.join(",")}:${e.assetUrl ?? ""}`)
         .join("|")
     : "";
-  const lineageHash = `${graphLineage?.liveGraphHash ?? ""}#${ledgerSig}`;
+  const revision = garment.designIntent?.history?.at(-1);
+  const lineageHash = [revision?.at, garment.designIntent?.seal, locale, JSON.stringify(garment.intentSignals)].join(":") + `${graphLineage?.liveGraphHash ?? ""}#${ledgerSig}`;
   const [galleryRecord, setGalleryRecord] = useState<{
     inputs: Choices;
     hash: string;

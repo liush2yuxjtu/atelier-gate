@@ -487,6 +487,8 @@ export interface GarmentSpecV2 {
 }
 
 export interface GarmentPackage {
+  designIntent?: import("../../shared/design-intent.mjs").DesignIntent;
+  intentSignals?: import("../../shared/design-intent.mjs").IntentSignals;
   id: string;
   title: string;
   subtitle: string;

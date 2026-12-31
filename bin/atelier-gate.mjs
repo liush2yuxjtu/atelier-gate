@@ -8,6 +8,10 @@ import { identifyRasterImage, TMP_HANDOFFS_DIR } from "../server/images.mjs";
 import { readLocalCheckPng, sha256Hex } from "../server/handoff.mjs";
 import { GATE_ORDER, isGatePassed } from "../server/machines/gateRoutingMachine.mjs";
 import {
+  applyDesignIntent,
+  buildDesignIntent,
+} from "../shared/design-intent.mjs";
+import {
   hasLockedV2Measurements,
   hasReadyV2Fabric,
   hasValidLocalChecks,
@@ -22,7 +26,11 @@ const START_DIR = process.cwd();
 const HANDOFF_DIR = resolve(APP_ROOT, TMP_HANDOFFS_DIR);
 const INLINE_RECEIPT_LIMIT = 256 * 1024;
 const BACKENDS = ["webgpu", "wasm", "metal", "native", "cpu"];
-const SPEC_COMMANDS = new Set(["inspect", "lock", "gate-check", "handoff"]);
+const INTENT_PATCH_KEYS = new Set(["profile", "decisions", "lock"]);
+const INTENT_DECISION_STATUSES = new Set(["confirmed", "deferred", "reopen"]);
+const RESERVED_DECISION_IDS = new Set(["*", "all", "__proto__", "constructor", "prototype"]);
+const AI_SOURCE_PATTERN = /^(?:ai(?:[\s_-].*)?|llm(?:[\s_-].*)?|model(?:[\s_-].*)?|auto(?:[\s_-].*)?|inferred|predicted|suggested|guessed|heuristic)$/i;
+const SPEC_COMMANDS = new Set(["inspect", "intent", "intent-apply", "lock", "gate-check", "handoff"]);
 const VALUE_OPTIONS = {
   doctor: [],
   atlas: ["search", "kind", "axis", "item", "fs", "piece", "measure", "settings", "pattern-out"],
@@ -30,10 +38,12 @@ const VALUE_OPTIONS = {
   health: ["url"],
   presets: ["group"],
   inspect: ["front", "back", "message", "url"],
+  intent: ["front", "back", "locale"],
+  "intent-apply": ["decisions", "out", "front", "back", "locale"],
   sweep: ["zone", "input", "piece", "op", "args", "fabric-tier", "mode", "out"],
   lock: ["zone", "ratio", "finished-cm", "paired-cm", "status", "mode", "backend", "precision-mm", "receipt", "out"],
   "gate-check": ["front", "back"],
-  handoff: ["mode", "out", "url"],
+  handoff: ["front", "back", "mode", "out", "url"],
   mcp: [],
 };
 const HELP = `Atelier Gate (Node 22+)
@@ -47,6 +57,9 @@ const HELP = `Atelier Gate (Node 22+)
   atelier-gate health [--url <origin>] [--json]
   atelier-gate presets [--group views|structure|macro|handoff] [--json]
   atelier-gate inspect <spec.json> [--front <path>] [--back <path>] [--message <text>] [--url <origin>] [--json]
+  atelier-gate intent <spec.json> [--front <path>] [--back <path>] [--locale <zh-CN|en>] [--json]
+  atelier-gate intent-apply <spec.json> --decisions <patch.json> [--front <path>] [--back <path>]
+    [--locale <zh-CN|en>] [--out <updated-spec.json>] [--json]
   atelier-gate sweep [--zone <slug>] [--input <pattern-file> [--piece <name>] [--op auto|tube|drape|pleat|elastic]]
     --args <1.5,1.8,2.2,2.8> [--fabric-tier none|slight|medium|high|4|3|2|1]
     [--mode quick|gpu-5mm] [--auto-escalate] [--out <png>] [--json]
@@ -54,7 +67,7 @@ const HELP = `Atelier Gate (Node 22+)
     [--status confirmed|guessed|conflict] [--mode quick|gpu-5mm] [--backend webgpu|wasm|metal|native|cpu]
     [--precision-mm <num>] [--receipt <png>] [--out <updated-spec.json>] [--json]
   atelier-gate gate-check <spec.json> [--front <path>] [--back <path>] [--json]
-  atelier-gate handoff <spec.json> [--mode draft|final] [--out <zip>] [--url <origin>] [--json]
+  atelier-gate handoff <spec.json> [--front <path>] [--back <path>] [--mode draft|final] [--out <zip>] [--url <origin>] [--json]
   atelier-gate mcp [--isolated]
 
 Spec files contain a garment or an object with a garment field.
@@ -212,7 +225,92 @@ function recommendedSweeps(garment) {
   });
 }
 
-function checkReadiness(garment, evaluation) {
+function hasDesignIntent(garment) {
+  return garment?.designIntent !== undefined && garment?.designIntent !== null;
+}
+
+function isDesignIntentLocked(intent) {
+  return intent?.locked === true && intent?.ready === true;
+}
+
+function garmentWithViews(body) {
+  const garment = body.garment;
+  const frontImage = body.frontImageDataUrl ?? garment.frontImage;
+  const rawBack = body.backImageDataUrl ?? garment.backImage;
+  const backImage = frontImage && rawBack && frontImage === rawBack ? undefined : rawBack;
+  if (frontImage === garment.frontImage && backImage === garment.backImage) return garment;
+  const merged = { ...garment };
+  if (frontImage !== undefined) merged.frontImage = frontImage;
+  if (backImage !== undefined) merged.backImage = backImage;
+  else delete merged.backImage;
+  return merged;
+}
+
+function validateIntentPatch(patch) {
+  if (!isObject(patch)) {
+    throw validationError("invalid_intent_patch", "The decisions patch must be a JSON object.");
+  }
+  const keys = Object.keys(patch);
+  if (!keys.length) {
+    throw validationError("empty_intent_patch", "Provide profile, decisions, or lock in the patch JSON.");
+  }
+  for (const key of keys) {
+    if (!INTENT_PATCH_KEYS.has(key)) {
+      throw validationError("invalid_intent_patch", `Unsupported patch field "${key}". Only explicit profile, decisions, and lock fields are allowed.`);
+    }
+  }
+  if (patch.profile !== undefined && !isObject(patch.profile)) {
+    throw validationError("invalid_intent_patch", "patch.profile must be an object.");
+  }
+  if (patch.lock !== undefined && typeof patch.lock !== "boolean") {
+    throw validationError("invalid_intent_patch", "patch.lock must be a boolean.");
+  }
+  if (patch.decisions !== undefined) {
+    if (!isObject(patch.decisions)) {
+      throw validationError("invalid_intent_patch", "patch.decisions must be an object mapping item ids to explicit decisions.");
+    }
+    for (const [id, entry] of Object.entries(patch.decisions)) {
+      if (!id.trim() || RESERVED_DECISION_IDS.has(id.trim().toLowerCase())) {
+        throw validationError("batch_confirm_forbidden", `Decision key "${id}" is forbidden; specify each item id explicitly.`);
+      }
+      if (!isObject(entry)) {
+        throw validationError("invalid_intent_patch", `Decision for "${id}" must be an object.`);
+      }
+      if (typeof entry.status !== "string" || !INTENT_DECISION_STATUSES.has(entry.status)) {
+        throw validationError("invalid_intent_patch", `Decision "${id}" status must be confirmed, deferred, or reopen.`);
+      }
+      if (entry.status === "confirmed" && typeof entry.source === "string" && AI_SOURCE_PATTERN.test(entry.source.trim())) {
+        throw validationError("ai_source_forbidden", `Decision "${id}" cannot confirm an item with AI or inferred source "${entry.source}".`);
+      }
+    }
+  }
+  return patch;
+}
+
+async function loadIntentPatch(filename) {
+  if (typeof filename !== "string" || !filename.trim()) {
+    throw validationError("missing_decisions", "Pass a patch JSON file to --decisions.");
+  }
+  const path = optionPath(filename);
+  let text;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code)) {
+      throw validationError("invalid_decisions_file", `Could not read decisions file ${path}.`);
+    }
+    throw error;
+  }
+  let patch;
+  try {
+    patch = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw validationError("invalid_decisions_json", `Could not parse ${path} as JSON.`);
+  }
+  return validateIntentPatch(patch);
+}
+
+function checkReadiness(garment, evaluation, locale = "zh-CN") {
   const spec = garment.garmentSpec;
   const fabricReady = hasReadyV2Fabric(spec);
   const measurementsLocked = hasLockedV2Measurements(spec);
@@ -229,10 +327,22 @@ function checkReadiness(garment, evaluation) {
   for (const check of localChecks) {
     if (!check.ok) blockers.push({ zone: check.zone, reason: check.reason, hint: LOCAL_CHECK_HINTS[check.reason] });
   }
+  const designIntentRequired = hasDesignIntent(garment);
+  const intent = buildDesignIntent(garment, locale);
+  const designIntentLocked = isDesignIntentLocked(intent);
+  if (designIntentRequired && !designIntentLocked) {
+    blockers.push({
+      reason: "design_intent_not_locked",
+      pending: intent.pending,
+      hint: "Resolve pending design intent items and explicitly lock the design intent before sealing.",
+    });
+  }
   const readyToSeal = blockers.length === 0;
   return {
     ok: readyToSeal, readyToSeal, gates: evaluation.gates, nextElement: evaluation.nextElement,
-    fabricReady, measurementsLocked, localChecksValid, localChecks, conflicts, blockers,
+    fabricReady, measurementsLocked, localChecksValid, localChecks,
+    designIntentRequired, designIntentLocked: designIntentRequired ? designIntentLocked : null, intent,
+    conflicts, blockers,
   };
 }
 
@@ -329,9 +439,70 @@ async function lock(spec, flags) {
   return { ok: true, outPath, check: receipt, receiptEmbedded: Boolean(receiptImageDataUrl), validation, feel };
 }
 
+async function intentInspect(spec, flags) {
+  const body = await requestBody(spec, flags);
+  const locale = flags.locale ?? body.locale ?? "zh-CN";
+  const intent = buildDesignIntent(garmentWithViews(body), locale);
+  return { ok: true, ...intent };
+}
+
+async function intentApply(spec, flags) {
+  const patch = await loadIntentPatch(flags.decisions);
+  if (flags.out !== undefined && !flags.out.trim()) {
+    throw validationError("invalid_out", "--out requires a file path.");
+  }
+  const body = await requestBody(spec, flags);
+  const locale = flags.locale ?? body.locale ?? "zh-CN";
+  const inputGarment = garmentWithViews(body);
+  let updatedGarment;
+  try {
+    updatedGarment = applyDesignIntent(inputGarment, patch);
+  } catch (error) {
+    throw validationError(
+      error?.reason ?? "invalid_intent_patch",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  if (!isObject(updatedGarment)) {
+    throw new Error("applyDesignIntent did not return a garment object.");
+  }
+  let savedGarment = updatedGarment;
+  let document;
+  if (spec.wrapped) {
+    savedGarment = { ...updatedGarment };
+    if (spec.garment.frontImage === undefined && body.frontImageDataUrl && savedGarment.frontImage === body.frontImageDataUrl) {
+      delete savedGarment.frontImage;
+    }
+    if (spec.garment.backImage === undefined && body.backImageDataUrl && savedGarment.backImage === body.backImageDataUrl) {
+      delete savedGarment.backImage;
+    }
+    document = {
+      ...spec.document,
+      ...(flags.front !== undefined ? { frontImageDataUrl: body.frontImageDataUrl } : {}),
+      ...(flags.back !== undefined ? { backImageDataUrl: body.backImageDataUrl } : {}),
+      garment: savedGarment,
+    };
+  } else {
+    document = savedGarment;
+  }
+  const outPath = flags.out === undefined ? spec.path : optionPath(flags.out);
+  await writeAtomically(outPath, `${JSON.stringify(document, null, 2)}\n`);
+  const intent = buildDesignIntent(garmentWithViews({ ...body, garment: savedGarment }), locale);
+  return { ok: true, outPath, intent };
+}
+
 async function handoff(body, spec, flags, origin) {
   const mode = flags.mode ?? "final";
   if (!["draft", "final"].includes(mode)) throw validationError("invalid_handoff_mode", "Use draft or final for --mode.");
+  if (mode === "final" && hasDesignIntent(body.garment)) {
+    const intent = buildDesignIntent(garmentWithViews(body), body.locale ?? "zh-CN");
+    if (!isDesignIntentLocked(intent)) {
+      throw validationError(
+        "design_intent_not_locked",
+        "Resolve pending design intent items and explicitly lock the design intent before final handoff.",
+      );
+    }
+  }
   const garmentSpec = body.garment.garmentSpec;
   if (Array.isArray(garmentSpec?.localChecks)) {
     const localChecks = await Promise.all(garmentSpec.localChecks.map(async (check) => {
@@ -442,9 +613,16 @@ async function main(argv) {
         ...evaluation, ok: blockers.length === 0, blockers, conflicts,
         blindSpots: evaluation.clarification?.visualDoubts ?? [],
         recommendedSweeps: recommendedSweeps(spec.garment),
+        intent: buildDesignIntent(garmentWithViews(body), body.locale ?? "zh-CN"),
       };
       break;
     }
+    case "intent":
+      result = await intentInspect(spec, flags);
+      break;
+    case "intent-apply":
+      result = await intentApply(spec, flags);
+      break;
     case "atlas": {
       const params = Object.entries(flags).filter(([key]) => key !== "json")
         .map(([key, value]) => value === true ? `--${key}` : `--${key}=${value}`);
@@ -487,9 +665,11 @@ async function main(argv) {
     case "lock":
       result = await lock(spec, flags);
       break;
-    case "gate-check":
-      result = checkReadiness(spec.garment, await evaluate(await requestBody(spec, flags), null));
+    case "gate-check": {
+      const body = await requestBody(spec, flags);
+      result = checkReadiness(garmentWithViews(body), await evaluate(body, null), body.locale ?? "zh-CN");
       break;
+    }
     case "handoff":
       result = await handoff(await requestBody(spec, flags), spec, flags, origin);
       break;

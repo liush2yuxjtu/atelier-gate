@@ -16,6 +16,10 @@ import {
 } from "../server/core.mjs";
 import { resolveReferenceViews } from "../server/images.mjs";
 import {
+  buildIntentSignalQuestions,
+  extractIntentSignalsFromAnswers,
+} from "../server/intent-signals.mjs";
+import {
   GATE_ORDER,
   GATE_PASS_THRESHOLD,
   INTENT_PATCH_CONFIDENCE_THRESHOLD,
@@ -39,6 +43,7 @@ const INTENT_FIELDS = {
   size_value: ["sizeBase", "patternConfirmed"],
 };
 const EVALUATION_QUESTIONS = buildEvaluationDecisionQuestions();
+const INTENT_SIGNAL_QUESTIONS = buildIntentSignalQuestions();
 const NEXT_ELEMENTS = new Set(EVALUATION_QUESTIONS.find(({ name }) => name === "next_element").choices.map(({ value }) => value));
 
 function probability(value) {
@@ -150,6 +155,13 @@ export default async function handler(req, res) {
       `Structured intake state:\n${JSON.stringify(evalState, null, 2)}`,
     ].join("\n\n");
 
+    const shouldIncludeIntentSignals =
+      body.includeIntentSignals === true &&
+      Boolean(frontResolved);
+    const evaluationQuestions = shouldIncludeIntentSignals
+      ? [...EVALUATION_QUESTIONS, ...INTENT_SIGNAL_QUESTIONS]
+      : EVALUATION_QUESTIONS;
+
     const shouldScoreOptionHints =
       body.includeOptionHints !== false &&
       Boolean(frontResolved || backResolved);
@@ -158,7 +170,7 @@ export default async function handler(req, res) {
       callLunaDecisions({
         promptText: evalPrompt,
         imageDataUrls: visionUrls,
-        questions: EVALUATION_QUESTIONS,
+        questions: evaluationQuestions,
         apiKey,
       }),
       shouldScoreOptionHints
@@ -174,6 +186,9 @@ export default async function handler(req, res) {
     totalCostUsd += evalResult.costUsd + Number(optionHintsResult.costUsd || 0);
 
     const a = evalResult.answers;
+    const intentSignals = shouldIncludeIntentSignals
+      ? extractIntentSignalsFromAnswers(a)
+      : undefined;
     const probOf = (answer) => probability(answer?.probability ?? answer?.noul);
     const gates = applyV2GateRequirements(
       Object.fromEntries(GATE_ORDER.map(({ key }) => [key, probOf(a["gate_" + key])])),
@@ -228,6 +243,7 @@ export default async function handler(req, res) {
       topCandidates,
       intentPatch,
       intentMeta,
+      ...(intentSignals ? { intentSignals } : {}),
       optionHints: optionHintsResult.optionHints,
       optionHintsLatencyMs: optionHintsResult.latencyMs || 0,
       clarification: buildGarmentClarification(garment, {

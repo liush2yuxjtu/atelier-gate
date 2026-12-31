@@ -22,6 +22,7 @@ import {
   readLocalCheckPng,
   sha256Hex,
 } from "../server/handoff.mjs";
+import { buildDesignIntentArtifacts, buildIntentBrief, recomputeDesignIntent } from "../server/intent-handoff.mjs";
 import { saveHandoffPackToStore } from "../server/handoffStore.mjs";
 import { recordServerTelemetry, requestTelemetryIdentity } from "../server/telemetry.mjs";
 
@@ -83,7 +84,11 @@ async function resolveTryOnImage(source) {
   return readDeliveryRaster("/tmp/atelier-tryon-jobs", join(id, file));
 }
 
-export default async function handler(req, res, { allowLocalPaths = false } = {}) {
+export default async function handler(
+  req,
+  res,
+  { allowLocalPaths = false, designIntentBuilder, intentDrawingRenderer } = {},
+) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") {
@@ -118,6 +123,10 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
     if (body.deliveryLedger !== undefined && !Array.isArray(body.deliveryLedger)) {
       return reply(400, { error: "Expected deliveryLedger to be an array" });
     }
+    const hasDesignIntent = body.garment.designIntent !== undefined && body.garment.designIntent !== null;
+    if (hasDesignIntent && (typeof body.garment.designIntent !== "object" || Array.isArray(body.garment.designIntent))) {
+      return reply(400, { error: "Expected garment.designIntent to be an object" });
+    }
     const draft = body.mode === "draft";
     const garment = { ...body.garment, humanApproved: !draft && body.garment.humanApproved === true };
     projectId = garment.id;
@@ -147,15 +156,38 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
         error: isEn ? "Confirm the fabric, complete the structure and lock the measurements." : "请确认面料与结构并锁定尺寸。",
       });
     }
-    const { front, back } = await resolveReferenceImages(deliverySlots ? {
-      ...body,
-      frontImageDataUrl: body.frontImageDataUrl || (canPackSlot("front") && deliverySlots.get("front").assetUrl),
-      backImageDataUrl: body.backImageDataUrl || (canPackSlot("back") && deliverySlots.get("back").assetUrl),
-    } : body, garment);
+    const frontSource = body.frontImageDataUrl || (deliverySlots && canPackSlot("front") && deliverySlots.get("front").assetUrl) || garment.frontImage;
+    const backSource = body.backImageDataUrl || (deliverySlots && canPackSlot("back") && deliverySlots.get("back").assetUrl) || garment.backImage;
+    const { front, back } = await resolveReferenceImages({frontImageDataUrl:frontSource, backImageDataUrl:backSource}, garment);
     if (!draft && (!front || !back || garment.viewsConfirmed !== true)) {
       return reply(409, {
         error: isEn ? "Final handoff requires two distinct confirmed reference views." : "定稿交付需要两张不同的已确认正背参考图。",
       });
+    }
+    let intentReport = null;
+    if (hasDesignIntent) {
+      const garmentForIntent = {
+        ...garment,
+        frontImage: front && canPackSlot("front") ? frontSource : undefined,
+        backImage: back && canPackSlot("back") ? backSource : undefined,
+      };
+      intentReport = await recomputeDesignIntent(garmentForIntent, locale, {
+        buildDesignIntent: designIntentBuilder,
+      });
+      if (!draft && !intentReport.canIssueFinal) {
+        return reply(409, {
+          error: isEn
+            ? "Final handoff requires all design intent items to be confirmed and locked."
+            : "定稿交付需要确认并锁定全部设计意图缺口与尺寸项。",
+          designIntent: {
+            pending: intentReport.pending,
+            unresolved: intentReport.unresolved,
+            ready: intentReport.ready,
+            locked: intentReport.locked,
+            unconfirmedIds: intentReport.unconfirmedIds,
+          },
+        });
+      }
     }
     const createdAt = Date.now();
     const safeSlug =
@@ -201,7 +233,8 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       "back",
       back,
       "back_reference",
-      isEn ? "Back Reference" : "背面设计图",
+      garment.backImageSource === "ai_generated" ? (isEn ? "Generated back design" : "背面生成方案")
+        : isEn ? "Back Reference" : "背面设计图",
       "02_reference_back",
       "reference",
     );
@@ -357,7 +390,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       locale,
     });
 
-    const workerBriefMd = buildWorkerBriefMarkdown({
+    const workerBriefMd = intentReport ? buildIntentBrief(garment,intentReport,draft) : buildWorkerBriefMarkdown({
       packId,
       garment,
       imageEntries,
@@ -366,6 +399,21 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       createdAt,
       locale,
     });
+
+    const intentArtifacts = intentReport
+      ? await buildDesignIntentArtifacts({
+          packId,
+          garment,
+          report: intentReport,
+          imageEntries,
+          createdAt,
+          draft,
+          intentDrawing: intentDrawingRenderer,
+        })
+      : null;
+    const intentViews = intentArtifacts
+      ? { designerHref: "designer.html", sampleMakerHref: "sample-maker.html", pending:intentReport.pending }
+      : null;
 
     const zipGalleryHtml = buildOfflineGalleryHtml({
       packId,
@@ -376,6 +424,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       zipDownloadHref: null,
       createdAt,
       locale,
+      intentViews,
     });
     const liveGalleryHtml = buildOfflineGalleryHtml({
       packId,
@@ -386,6 +435,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       zipDownloadHref: `/api/handoff/${packId}/download.zip`,
       createdAt,
       locale,
+      intentViews,
     });
 
     // The image set includes receipt PNGs. The gallery and brief carry their verification details.
@@ -393,6 +443,13 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       ...imageEntries.map((img) => ({ name: img.path, data: img.buffer })),
       { name: "gallery.html", data: Buffer.from(zipGalleryHtml, "utf8") },
       { name: "WORKER_BRIEF.md", data: Buffer.from(workerBriefMd, "utf8") },
+      ...(intentArtifacts
+        ? [
+            { name: "designer.html", data: Buffer.from(intentArtifacts.designerHtml, "utf8") },
+            { name: "sample-maker.html", data: Buffer.from(intentArtifacts.sampleMakerHtml, "utf8") },
+            { name: "design-intent.json", data: Buffer.from(intentArtifacts.designIntentJson, "utf8") },
+          ]
+        : []),
     ];
     const files = imageEntries.map(({ buffer: _b, mime: _m, trustedTechnicalFlat: _t, ...rest }) => rest);
     const handoffFormat = "design_spec_image_set";
@@ -430,6 +487,11 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       await writeFile(join(pendingDir, "handoff.zip"), zipBuffer);
       await writeFile(join(pendingDir, "gallery.html"), liveGalleryHtml, "utf8");
       await writeFile(join(pendingDir, "WORKER_BRIEF.md"), workerBriefMd, "utf8");
+      if (intentArtifacts) {
+        await writeFile(join(pendingDir, "designer.html"), intentArtifacts.designerHtml, "utf8");
+        await writeFile(join(pendingDir, "sample-maker.html"), intentArtifacts.sampleMakerHtml, "utf8");
+        await writeFile(join(pendingDir, "design-intent.json"), intentArtifacts.designIntentJson, "utf8");
+      }
       await rename(pendingDir, join(TMP_HANDOFFS_DIR, packId));
     } catch (error) {
       await rm(pendingDir, { recursive: true, force: true });
@@ -460,6 +522,7 @@ export default async function handler(req, res, { allowLocalPaths = false } = {}
       persisted,
       files,
       createdAt,
+      ...(intentArtifacts ? { designIntent: intentArtifacts.summary } : {}),
       ...lineageFields,
     });
   } catch (error) {
