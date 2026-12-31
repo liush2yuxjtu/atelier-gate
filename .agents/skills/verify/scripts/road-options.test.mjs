@@ -12,9 +12,10 @@ const fresh = (r, kind) => duplicate(r, mainCard(r, kind));
 const look = r => compose(base, choices(r));
 const option = r => r.cards.at(-1);
 
-test("initialRoad fans out four parallel branches and converges all five inputs through Try-On to Send", () => {
+test("initialRoad fans out four parallel branches and wires all six upstream branches 1-to-1 into Send slots", () => {
   const road = start();
   const inputs = ["photo", "views", "fabric", "volume", "details"];
+  const sendParents = ["photo", "views", "fabric", "tryon", "volume", "details"];
   const expectedParents = {
     photo: [],
     views: ["photo"],
@@ -22,7 +23,7 @@ test("initialRoad fans out four parallel branches and converges all five inputs 
     volume: ["photo"],
     details: ["photo"],
     tryon: inputs,
-    send: ["tryon"],
+    send: sendParents,
   };
   assert.deepEqual(Object.fromEntries(road.cards.map((card) => [card.id, card.parentIds])), expectedParents);
   assert.deepEqual(Object.fromEntries(road.cards.map((card) => [card.id, resolveParentIds(road, card)])), expectedParents);

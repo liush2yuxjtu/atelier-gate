@@ -99,9 +99,18 @@ export const canvasDagEn = {
   "canvasDag.tryon.capsuleAria": "Try-On views",
   "canvasDag.tryon.stageAria": "Interactive 3D garment preview for {sloper} in {fabric}",
 
-  // Send Card inline lookbook link
+  // Send Card inline lookbook link & 1-to-1 slot ledger
   "canvasDag.send.openLookbookInline": "Book",
   "canvasDag.send.preparingLookbook": "Book…",
+  "canvasDag.send.slot.front": "Front",
+  "canvasDag.send.slot.back": "Back",
+  "canvasDag.send.slot.fabric": "Fabric",
+  "canvasDag.send.slot.tryon": "Try-On",
+  "canvasDag.send.slot.detail": "Detail",
+  "canvasDag.send.slotAria": "{slot} · {status}",
+  "canvasDag.send.status.ready": "In ZIP",
+  "canvasDag.send.status.missing_asset": "Needs image",
+  "canvasDag.send.status.unwired": "Unwired",
 
   // Canvas & Graph Controllability
   "canvasDag.ctrl.undo": "Undo",
@@ -285,9 +294,18 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   "canvasDag.tryon.capsuleAria": "试穿视角",
   "canvasDag.tryon.stageAria": "{sloper} · {fabric} 交互式 3D 预览",
 
-  // Send Card inline lookbook link
+  // Send Card inline lookbook link & 1-to-1 slot ledger
   "canvasDag.send.openLookbookInline": "画册",
   "canvasDag.send.preparingLookbook": "画册…",
+  "canvasDag.send.slot.front": "正面",
+  "canvasDag.send.slot.back": "背面",
+  "canvasDag.send.slot.fabric": "面料",
+  "canvasDag.send.slot.tryon": "试穿",
+  "canvasDag.send.slot.detail": "细节",
+  "canvasDag.send.slotAria": "{slot} · {status}",
+  "canvasDag.send.status.ready": "已入包",
+  "canvasDag.send.status.missing_asset": "待补图",
+  "canvasDag.send.status.unwired": "未连线",
 
   // Canvas & Graph Controllability
   "canvasDag.ctrl.undo": "撤销",

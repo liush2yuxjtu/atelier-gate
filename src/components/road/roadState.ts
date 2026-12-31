@@ -165,12 +165,33 @@ export type TryOnJobResult = {
 };
 export type Input = Photo | Views | Fabric | Volume | Details;
 export type Choices = { [K in Input["kind"]]: Extract<Input, { kind: K }> };
+export type SendSlotId = "front" | "back" | "fabric" | "tryon" | "detail";
+export const SEND_SLOT_ORDER: readonly SendSlotId[] = [
+  "front",
+  "back",
+  "fabric",
+  "tryon",
+  "detail",
+] as const;
+
+export type SendSlotLedgerEntry = {
+  slotId: SendSlotId;
+  sourceNodeIds: string[];
+  wired: boolean;
+  hasAsset: boolean;
+  status: "ready" | "missing_asset" | "unwired";
+  zipPath: string;
+  assetUrl?: string;
+};
+
 export type Output = {
   kind: "tryon" | "send";
   saved?: Choices;
   sourceIds?: Record<Input["kind"], string>;
   /** Multi-node upstream IDs wired directly into this output node */
   inputIds?: string[];
+  /** Explicit per-image-slot bindings for `send` delivery pack (1-to-1 visual <-> ZIP ledger) */
+  slotInputs?: Partial<Record<SendSlotId, string[]>>;
   /** Real async Try-On job record */
   job?: TryOnJobResult | null;
   /** Preserved versioned history of completed Try-On runs (newest first, max 6) */
@@ -252,11 +273,11 @@ export type Road = {
 export type Bounds = { x: number; y: number; w: number; h: number };
 export type Position = Pick<Bounds, "x" | "y">;
 
-// T2 Non-Linear Parallel Fan-Out Topology:
+// T2 Non-Linear Parallel Fan-Out Topology with 1-to-1 Delivery Image-Set Slots:
 //   Col 0: photo (Input Image)
 //   Col 1: parallel fan-out branches (views, fabric, volume, details) — ALL from photo, ZERO sequential chain
-//   Col 2: tryon (Convergence Image-Set)
-//   Col 3: send (Handoff Image-Set)
+//   Col 2: tryon (Convergence Try-On Look)
+//   Col 3: send (5-slot 1-to-1 Delivery Image-Set: each image slot pointed to individually by its source branch!)
 const origins: Record<Step, [number, number]> = {
   photo: [100, 620],
   views: [620, 40],
@@ -264,7 +285,7 @@ const origins: Record<Step, [number, number]> = {
   volume: [620, 1140],
   details: [620, 1690],
   tryon: [1180, 600],
-  send: [1760, 640],
+  send: [1760, 580],
 };
 
 // Scheme C · Freepik Spaces: compact pure-visual hero nodes + generously sized non-scrolling control satellites
@@ -275,7 +296,7 @@ const sizes: Record<NodeKind, [number, number]> = {
   volume: [380, 490],
   details: [380, 490],
   tryon: [420, 520],
-  send: [420, 440],
+  send: [360, 560],
   craft_detail: [400, 560],
   pattern_2d: [580, 560],
   views_controls: [390, 390],
@@ -349,13 +370,22 @@ export function initialRoad(base: GarmentPackage): Road {
     { kind: "details", mode: "crafts", dot: "collar", fit: "regular", size: "M", sized: false,
       quality: spec.feel.qualityTier ?? "standard", closure: base.closure, crafts: spec.localCrafts ?? [] },
     { kind: "tryon", inputIds: ["photo", "views", "fabric", "volume", "details"] },
-    { kind: "send" },
+    {
+      kind: "send",
+      slotInputs: {
+        front: ["photo"],
+        back: ["views"],
+        fabric: ["fabric"],
+        tryon: ["tryon"],
+        detail: ["volume", "details"],
+      },
+    },
   ];
   const initialParentsFor = (kind: Step): string[] => {
     if (kind === "photo") return [];
     if (kind === "views" || kind === "fabric" || kind === "volume" || kind === "details") return ["photo"];
     if (kind === "tryon") return ["photo", "views", "fabric", "volume", "details"];
-    return ["tryon"];
+    return ["photo", "views", "fabric", "tryon", "volume", "details"];
   };
   return {
     version: 1, preset: base.id,
@@ -513,9 +543,9 @@ function spaceBeside(road: Road, from: Card, targetKind: NodeKind): Position {
   let y = from.y;
   for (const other of [...road.cards].sort((a, b) => a.y - b.y)) {
     const [ow, oh] = sizes[other.data.kind];
-    if (x + tw + 40 <= other.x || x >= other.x + ow + 40) continue;
-    if (y + th + 40 <= other.y) break;
-    if (y < other.y + oh + 40) y = other.y + oh + 54;
+    if (x + tw + 48 <= other.x || x >= other.x + ow + 48) continue;
+    if (y + th + 56 <= other.y) break;
+    if (y < other.y + oh + 56) y = other.y + oh + 76;
   }
   return { x, y };
 }
@@ -615,7 +645,8 @@ export function resolveParentIds(road: Road, card: Card): string[] {
         .filter((id) => existing.has(id) && id !== card.id);
     }
     if (kind === "send") {
-      return existing.has(road.main.tryon) ? [road.main.tryon] : [];
+      return [road.main.photo, road.main.views, road.main.fabric, road.main.tryon, road.main.volume, road.main.details]
+        .filter((id) => existing.has(id) && id !== card.id);
     }
   }
   // Non-main legacy card with no explicit parentIds is fail-closed ungrounded!
@@ -966,6 +997,100 @@ export function resolveTryOnInputs(
   return compileChoicesFromEvaluation(road, tryonCard, evaluation);
 }
 
+export function sendSlotForStep(kind: NodeKind): SendSlotId | null {
+  switch (kind) {
+    case "photo": return "front";
+    case "views": return "back";
+    case "fabric": return "fabric";
+    case "tryon": return "tryon";
+    case "volume":
+    case "details": return "detail";
+    default: return null;
+  }
+}
+
+export function resolveSendSlotLedger(
+  road: Road,
+  sendCard: Card,
+  garment?: GarmentPackage,
+): SendSlotLedgerEntry[] {
+  const evaluation = evaluateLiveGraph(road, sendCard.id);
+  const liveSet = new Set(evaluation.liveNodeIds);
+  const directParents = new Set(resolveParentIds(road, sendCard));
+  const cardById = new Map(road.cards.map((c) => [c.id, c]));
+  const compiled = compileChoicesFromEvaluation(road, sendCard, evaluation);
+
+  const explicitSlots = sendCard.data.kind === "send" ? sendCard.data.slotInputs : undefined;
+
+  const resolveSourcesFor = (slotId: SendSlotId): string[] => {
+    const rawIds = explicitSlots?.[slotId]
+      ? explicitSlots[slotId]!.filter((id) => directParents.has(id))
+      : Array.from(directParents).filter((id) => {
+          const c = cardById.get(id);
+          return Boolean(c && sendSlotForStep(c.data.kind) === slotId);
+        });
+    return rawIds.filter((id) => liveSet.has(id));
+  };
+
+  const frontSources = resolveSourcesFor("front");
+  const backSources = resolveSourcesFor("back");
+  const fabricSources = resolveSourcesFor("fabric");
+  const tryonSources = resolveSourcesFor("tryon");
+  const detailSources = resolveSourcesFor("detail");
+
+  const viewSet = currentViews(compiled.choices);
+  const frontUrl = compiled.choices.photo.image || garment?.frontImage || "";
+  const backUrl = viewSet.back || garment?.backImage || "";
+
+  const tryonCard = tryonSources
+    .map((id) => cardById.get(id))
+    .find((c) => c && c.data.kind === "tryon");
+  const tryonJob =
+    tryonCard && tryonCard.data.kind === "tryon"
+      ? (tryonCard.data.job?.stage === "ready"
+          ? tryonCard.data.job
+          : tryonCard.data.jobHistory?.[0] ?? null)
+      : null;
+  const tryonAssetUrl = tryonJob?.tryonPhotoUrl || tryonJob?.sloperPngUrl || "";
+
+  const fabricAssetUrl = `${compiled.choices.fabric.cloth}/${compiled.choices.fabric.view}`;
+  const detailHasPlate = Boolean(viewSet.plates[0]?.imageUrl);
+  const detailHasVolumeOrFlat = Boolean(
+    Object.keys(compiled.choices.volume.ratios).length > 0 ||
+      compiled.choices.volume.dials.length > 0 ||
+      compiled.choices.details.crafts.length > 0 ||
+      garment?.technicalSvg,
+  );
+
+  const makeEntry = (
+    slotId: SendSlotId,
+    sourceNodeIds: string[],
+    hasAsset: boolean,
+    zipPath: string,
+    assetUrl?: string,
+  ): SendSlotLedgerEntry => {
+    const wired = sourceNodeIds.length > 0;
+    const status = !wired ? "unwired" : hasAsset ? "ready" : "missing_asset";
+    return {
+      slotId,
+      sourceNodeIds,
+      wired,
+      hasAsset,
+      status,
+      zipPath,
+      ...(assetUrl ? { assetUrl } : {}),
+    };
+  };
+
+  return [
+    makeEntry("front", frontSources, Boolean(frontUrl), "images/01_reference_front.jpg", frontUrl || undefined),
+    makeEntry("back", backSources, Boolean(backUrl), "images/02_reference_back.jpg", backUrl || undefined),
+    makeEntry("fabric", fabricSources, Boolean(fabricAssetUrl), "images/03_fabric_drape.webp", fabricAssetUrl || undefined),
+    makeEntry("tryon", tryonSources, Boolean(tryonAssetUrl), "images/05_tryon_look.png", tryonAssetUrl || undefined),
+    makeEntry("detail", detailSources, detailHasPlate || detailHasVolumeOrFlat, "images/04_technical_flat.svg", viewSet.plates[0]?.imageUrl || garment?.technicalSvg || undefined),
+  ];
+}
+
 export function resolveSendInputs(
   road: Road,
   sendCard: Card,
@@ -975,9 +1100,12 @@ export function resolveSendInputs(
   excludedCards: Array<{ card: Card; reason: NodeExcludeReason }>;
   conflicts: LiveGraphConflict[];
   evaluation: LiveGraphEvaluation;
+  slotLedger: SendSlotLedgerEntry[];
 } {
   const evaluation = evaluateLiveGraph(road, sendCard.id);
-  return compileChoicesFromEvaluation(road, sendCard, evaluation);
+  const base = compileChoicesFromEvaluation(road, sendCard, evaluation);
+  const slotLedger = resolveSendSlotLedger(road, sendCard);
+  return { ...base, slotLedger };
 }
 
 export function selectConflictWinner(
@@ -1143,6 +1271,20 @@ export function connectNodes(road: Road, fromId: string, toId: string): Road {
         const nextInputs = Array.from(new Set([...prevInputs, fromId]));
         nextData = { ...c.data, inputIds: nextInputs };
       }
+      if (c.data.kind === "send") {
+        const slot = sendSlotForStep(from.data.kind);
+        if (slot) {
+          const prevSlots = c.data.slotInputs ?? {};
+          const prevForSlot = prevSlots[slot] ?? [];
+          nextData = {
+            ...c.data,
+            slotInputs: {
+              ...prevSlots,
+              [slot]: Array.from(new Set([...prevForSlot, fromId])),
+            },
+          };
+        }
+      }
       return {
         ...c,
         parentIds: nextParents,
@@ -1156,8 +1298,8 @@ export function connectNodes(road: Road, fromId: string, toId: string): Road {
 export function disconnectNodes(road: Road, fromId: string, toId: string): Road {
   const target = road.cards.find((c) => c.id === toId);
   if (!target || isSatellite(target.data)) return road;
-  // Preserve core send -> tryon sink link when it is the sole mainline anchor
-  if (target.data.kind === "send" && road.main.send === toId && fromId === road.main.tryon) {
+  // Preserve at least the primary photo anchor on main send if it is the sole remaining parent
+  if (target.data.kind === "send" && road.main.send === toId && fromId === road.main.photo) {
     const parents = resolveParentIds(road, target);
     if (parents.length <= 1) return road;
   }
@@ -1177,6 +1319,12 @@ export function disconnectNodes(road: Road, fromId: string, toId: string): Road 
         const filtered = prevInputs.filter((id) => id !== fromId);
         if (filtered.length === 0) return c;
         nextData = { ...c.data, inputIds: filtered };
+      } else if (c.data.kind === "send" && c.data.slotInputs) {
+        const nextSlots: Partial<Record<SendSlotId, string[]>> = {};
+        for (const [k, list] of Object.entries(c.data.slotInputs)) {
+          nextSlots[k as SendSlotId] = (list ?? []).filter((id) => id !== fromId);
+        }
+        nextData = { ...c.data, slotInputs: nextSlots };
       }
       return {
         ...c,
@@ -1520,7 +1668,7 @@ export function adopt(road: Road, id: string): Road {
       if (c.id === id && isFanOutStep && c.parentIds !== undefined && c.parentIds.length === 0) {
         return { ...c, parentIds: [main.photo] };
       }
-      // Retarget tryon / send parents & inputIds from old main to promoted card
+      // Retarget tryon / send parents, inputIds, and slotInputs from old main to promoted card
       if (isFanOutStep && c.id === main.tryon) {
         const nextParentIds = c.parentIds
           ? Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid))))
@@ -1537,10 +1685,24 @@ export function adopt(road: Road, id: string): Road {
             : {}),
         };
       }
-      if (data.kind === "tryon" && c.id === main.send && c.parentIds?.includes(prevMainId)) {
+      if (c.id === main.send && c.data.kind === "send") {
+        const nextParentIds = c.parentIds?.includes(prevMainId)
+          ? Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid))))
+          : c.parentIds;
+        let nextSlotInputs = c.data.slotInputs;
+        if (c.data.slotInputs) {
+          const updated: Partial<Record<SendSlotId, string[]>> = {};
+          for (const [slotKey, list] of Object.entries(c.data.slotInputs)) {
+            updated[slotKey as SendSlotId] = Array.from(
+              new Set((list ?? []).map((pid) => (pid === prevMainId ? id : pid))),
+            );
+          }
+          nextSlotInputs = updated;
+        }
         return {
           ...c,
-          parentIds: Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid)))),
+          ...(nextParentIds ? { parentIds: nextParentIds } : {}),
+          data: { ...c.data, ...(nextSlotInputs ? { slotInputs: nextSlotInputs } : {}) },
         };
       }
       return c;
@@ -1559,12 +1721,32 @@ export function removeOption(road: Road, id: string): Road {
         const nextInputIds = isOutput(c.data) && c.data.inputIds
           ? c.data.inputIds.filter(pid => pid !== id)
           : undefined;
-        if (nextParentIds === c.parentIds && nextInputIds === undefined) return c;
+        let nextSlotInputs = c.data.kind === "send" ? c.data.slotInputs : undefined;
+        if (c.data.kind === "send" && c.data.slotInputs) {
+          const updated: Partial<Record<SendSlotId, string[]>> = {};
+          for (const [k, list] of Object.entries(c.data.slotInputs)) {
+            updated[k as SendSlotId] = (list ?? []).filter(pid => pid !== id);
+          }
+          nextSlotInputs = updated;
+        }
+        if (
+          nextParentIds === c.parentIds &&
+          nextInputIds === undefined &&
+          nextSlotInputs === (c.data.kind === "send" ? c.data.slotInputs : undefined)
+        ) {
+          return c;
+        }
         return {
           ...c,
           ...(c.parentIds ? { parentIds: nextParentIds } : {}),
-          ...(nextInputIds !== undefined && isOutput(c.data)
-            ? { data: { ...c.data, inputIds: nextInputIds } }
+          ...(isOutput(c.data)
+            ? {
+                data: {
+                  ...c.data,
+                  ...(nextInputIds !== undefined ? { inputIds: nextInputIds } : {}),
+                  ...(nextSlotInputs !== undefined ? { slotInputs: nextSlotInputs } : {}),
+                },
+              }
             : {}),
         };
       }),

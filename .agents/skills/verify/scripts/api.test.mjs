@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { call, clearLiveConfig, CONFIRMED_GARMENT, PASSING_GATES, PIXEL_PNG, PNG_URL } from "./fixtures.mjs";
@@ -216,6 +217,7 @@ function zipFiles(archive) {
     const start = nameEnd + archive.readUInt16LE(offset + 28);
     offset = start + length;
     const bytes = archive.subarray(start, offset);
+    assert.ok(!files.has(name), `Duplicate ZIP entry: ${name}`);
     files.set(name, method === 8 ? inflateRawSync(bytes) : bytes);
   }
   assert.equal(archive.readUInt32LE(offset), 0x02014b50);
@@ -262,6 +264,174 @@ test("concurrent final archives remain distinct and contain only approved candid
     assert.ok(paths.get("WORKER_BRIEF.md").toString().includes(title));
     assert.doesNotMatch(paths.get("gallery.html").toString(), /Candidate Preview|Pending plate|Rejected plate|href="data:image\/svg/);
   }
+});
+
+test("delivery ledger and ZIP images match after server verification of the graph", async (t) => {
+  const sources = {
+    front: ["photo"], back: ["views"], fabric: ["fabric"], tryon: ["tryon"], detail: ["volume", "details"],
+  };
+  const tryonInputs = ["photo", "views", "fabric", "volume", "details"];
+  const graphLineage = {
+    sinkIds: ["send"],
+    nodes: [...tryonInputs, "tryon", "send"].map((id) => ({ id, kind: id, hasInputImage: id === "photo" })),
+    edges: [
+      ...tryonInputs.slice(1).map((to) => ({ from: "photo", to })),
+      ...tryonInputs.map((from) => ({ from, to: "tryon" })),
+      ...Object.values(sources).flat().map((from) => ({ from, to: "send" })),
+    ],
+    liveNodeIds: ["fabric", "unused-fabric"],
+  };
+  const deliveryLedger = Object.entries(sources).map(([slotId, ids]) => ({
+    slotId,
+    sourceNodeIds: slotId === "fabric" ? [...ids, "unused-fabric"] : ids,
+    wired: true,
+    zipPath: "images/client-provided-path.png",
+  })).reverse();
+  const body = {
+    mode: "draft",
+    garment: {
+      ...CONFIRMED_GARMENT,
+      technicalSvg: "/samples/01/technical.svg",
+      approvalGallery: [{ status: "approved", imageUrl: "/samples/04/front.jpg", storyCode: "OTHER" }],
+      garmentSpec: { localChecks: [{ zone: "flare-sleeve", receiptImageDataUrl: PNG_URL }] },
+    },
+    graphLineage,
+    deliveryLedger,
+    slotAssets: { fabricImageUrl: "/data/fabric-compare/woven/front.webp", tryonImageUrl: PNG_URL },
+  };
+  assert.equal((await call(exportHandoff, { body: { ...body, deliveryLedger: {} } })).code, 400);
+
+  async function exportAndRead(overrides = {}) {
+    const response = await call(exportHandoff, { body: { ...body, ...overrides } });
+    assert.equal(response.code, 200, response.body.error);
+    const receipt = response.body;
+    const served = await call(handoffAsset, {
+      method: "GET", query: { packId: receipt.packId, asset: "download.zip" },
+    });
+    assert.equal(served.code, 200);
+    const archive = zipFiles(served.body);
+    const manifest = JSON.parse(archive.get("manifest.json"));
+    assert.deepEqual(manifest.deliveryLedger, receipt.deliveryLedger);
+    assert.deepEqual(manifest.files, receipt.files);
+    assert.deepEqual(manifest.deliveryLedger.map(({ slotId }) => slotId), Object.keys(sources));
+    const included = manifest.deliveryLedger.filter(({ includedInZip }) => includedInZip);
+    assert.deepEqual(
+      included.map(({ zipPath }) => zipPath).sort(),
+      [...archive.keys()].filter((path) => path.startsWith("images/")).sort(),
+    );
+    assert.equal(receipt.imageCount, included.length);
+    for (const slot of manifest.deliveryLedger) {
+      if (slot.includedInZip) {
+        const image = archive.get(slot.zipPath);
+        const file = manifest.files.find(({ path }) => path === slot.zipPath);
+        assert.equal(slot.status, "ready");
+        assert.equal(slot.bytes, image.length);
+        assert.equal(slot.sha256, createHash("sha256").update(image).digest("hex"));
+        assert.equal(file.sha256, slot.sha256);
+        assert.equal(file.bytes, slot.bytes);
+      } else {
+        assert.deepEqual([slot.zipPath, slot.sha256, slot.bytes], [null, null, 0]);
+      }
+    }
+    return {
+      archive, manifest,
+      ledger: Object.fromEntries(manifest.deliveryLedger.map((entry) => [entry.slotId, entry])),
+    };
+  }
+
+  await t.test("all five wired slots name the exact packed images", async () => {
+    const { archive, ledger, manifest } = await exportAndRead();
+    assert.equal(manifest.graphLineage.verifiedByServer, true);
+    assert.deepEqual(ledger.fabric.sourceNodeIds, ["fabric"]);
+    assert.deepEqual(Object.values(ledger).map(({ zipPath }) => zipPath), [
+      "images/01_reference_front.jpg", "images/02_reference_back.jpg", "images/03_fabric_drape.webp",
+      "images/05_tryon_look.png", "images/04_technical_flat.svg",
+    ]);
+    assert.deepEqual(manifest.files.map(({ role, specRole }) => [role, specRole]), [
+      ["front_reference", "reference"], ["back_reference", "reference"], ["fabric_drape", "reference"],
+      ["tryon_look", "different_angle"], ["technical_flat", "reference"],
+    ]);
+    assert.deepEqual(archive.get(ledger.fabric.zipPath), await readFile("public/data/fabric-compare/woven/front.webp"));
+    assert.deepEqual(archive.get(ledger.tryon.zipPath), Buffer.from(PIXEL_PNG, "base64"));
+  });
+
+  await t.test("unwiring excludes back, fabric and all detail candidates", async () => {
+    const { archive, ledger, manifest } = await exportAndRead({
+      graphLineage: { ...graphLineage, edges: graphLineage.edges.filter(({ from }) => from !== "fabric") },
+      deliveryLedger: deliveryLedger.map((entry) => ["back", "detail"].includes(entry.slotId)
+        ? { ...entry, wired: false }
+        : entry),
+    });
+    assert.ok(manifest.graphLineage.liveNodeIds.includes("views"));
+    assert.ok(!manifest.graphLineage.liveNodeIds.includes("fabric"));
+    assert.deepEqual(ledger.fabric.sourceNodeIds, []);
+    for (const id of ["back", "fabric", "detail"]) {
+      assert.deepEqual([ledger[id].wired, ledger[id].includedInZip, ledger[id].status], [false, false, "unwired"], id);
+    }
+    assert.deepEqual([...archive.keys()].filter((path) => path.startsWith("images/")), [
+      "images/01_reference_front.jpg", "images/05_tryon_look.png",
+    ]);
+  });
+
+  await t.test("fabric can use the ledger URL and detail can use a local receipt", async () => {
+    const { ledger, manifest } = await exportAndRead({
+      graphLineage: undefined,
+      garment: { ...body.garment, technicalSvg: undefined, approvalGallery: [] },
+      slotAssets: undefined,
+      deliveryLedger: deliveryLedger.map((entry) => entry.slotId === "fabric"
+        ? { ...entry, assetUrl: "data/fabric-compare/woven/front.webp" }
+        : entry),
+    });
+    assert.equal(manifest.graphLineage, undefined);
+    assert.equal(ledger.fabric.zipPath, "images/03_fabric_drape.webp");
+    assert.equal(ledger.detail.zipPath, "images/local_check_0_flare-sleeve.png");
+    assert.deepEqual([ledger.tryon.wired, ledger.tryon.includedInZip, ledger.tryon.status], [true, false, "missing_asset"]);
+  });
+
+  await t.test("the selected approval image takes the single detail slot", async () => {
+    const detailUrl = body.garment.approvalGallery[0].imageUrl;
+    const { archive, ledger } = await exportAndRead({
+      deliveryLedger: deliveryLedger.map((entry) => entry.slotId === "detail"
+        ? { ...entry, assetUrl: detailUrl }
+        : entry),
+    });
+    assert.deepEqual(archive.get(ledger.detail.zipPath), await readFile("public" + detailUrl));
+  });
+
+  await t.test("local Try-On resolves a job image and rejects paths outside the job", async (local) => {
+    const root = "/tmp/atelier-tryon-jobs";
+    await mkdir(root, { recursive: true });
+    const job = await mkdtemp(join(root, "ledger-test-"));
+    local.after(() => rm(job, { recursive: true, force: true }));
+    const originalVercel = process.env.VERCEL;
+    local.after(() => {
+      if (originalVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = originalVercel;
+    });
+    delete process.env.VERCEL;
+    const png = Buffer.from(PIXEL_PNG, "base64");
+    await writeFile(join(job, "tryon-front.png"), png);
+    const artifact = `/api/tryon-artifact?id=${basename(job)}&file=`;
+    const slotAssets = { ...body.slotAssets, tryonImageUrl: artifact + "tryon-front.png" };
+    const { archive, ledger } = await exportAndRead({ slotAssets });
+    assert.equal(ledger.tryon.zipPath, "images/05_tryon_look.png");
+    assert.deepEqual(archive.get(ledger.tryon.zipPath), png);
+
+    const outsideImage = join(scratch, "outside.png");
+    await writeFile(outsideImage, png);
+    await symlink(outsideImage, join(job, "other.png"));
+    const assertTryOnMissing = async (tryonImageUrl) => {
+      const missing = await exportAndRead({ slotAssets: { ...slotAssets, tryonImageUrl } });
+      assert.deepEqual(
+        [missing.ledger.tryon.wired, missing.ledger.tryon.includedInZip, missing.ledger.tryon.status],
+        [true, false, "missing_asset"],
+      );
+    };
+    await assertTryOnMissing(artifact + "other.png");
+    await assertTryOnMissing(artifact + "%2e%2e%2ftryon-front.png");
+    process.env.VERCEL = "1";
+    await assertTryOnMissing(slotAssets.tryonImageUrl);
+  });
 });
 
 test("module 01 clarifier detects cross-field conflicts, prioritizes by rework cost, and emits 3-axis doubts", async () => {

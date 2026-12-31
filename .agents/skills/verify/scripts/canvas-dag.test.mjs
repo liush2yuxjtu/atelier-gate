@@ -5,6 +5,7 @@ import { verifyGraphLineagePayload } from "../../../../shared/graph-lineage.mjs"
 import {
   STEPS,
   addLinkedNode,
+  adopt,
   adjustZone,
   buildGraphLineageSnapshot,
   canConnectNodes,
@@ -26,6 +27,7 @@ import {
   resolveLineageSet,
   resolveParentIds,
   resolveSendInputs,
+  resolveSendSlotLedger,
   resolveTryOnInputs,
   retargetCardImage,
   satelliteParentId,
@@ -408,11 +410,61 @@ test("control satellites deduplicate per parent and inherit live and excluded li
     assert.equal(disconnected.excludedReasons[satellites.get(parent)], "no_input_source", parent);
   }
 
-  road = connectNodes(road, "photo", "send");
   road = disconnectNodes(road, "tryon", "send");
   const otherSink = verifyLineage(road);
   assert.equal(otherSink.excludedReasons.tryon, "other_image_set");
   assert.equal(otherSink.excludedReasons[satellites.get("tryon")], "other_image_set");
+});
+
+test("initial delivery slots map to the six direct producing branches", () => {
+  const garment = SAMPLE_PRESETS[0].garment;
+  const road = initialRoad(garment);
+  const send = mainCard(road, "send");
+  const ledger = resolveSendSlotLedger(road, send, garment);
+  assert.deepEqual(ledger.map(({ slotId, sourceNodeIds }) => [slotId, sourceNodeIds]), [
+    ["front", ["photo"]],
+    ["back", ["views"]],
+    ["fabric", ["fabric"]],
+    ["tryon", ["tryon"]],
+    ["detail", ["volume", "details"]],
+  ]);
+  assert.deepEqual(resolveParentIds(road, send), ["photo", "views", "fabric", "tryon", "volume", "details"]);
+  assert.ok(ledger.every(({ wired }) => wired));
+});
+
+test("disconnecting Fabric from Send only unwires the fabric slot", () => {
+  const garment = SAMPLE_PRESETS[0].garment;
+  const road = initialRoad(garment);
+  const initialLedger = resolveSendSlotLedger(road, mainCard(road, "send"), garment);
+  const disconnected = disconnectNodes(road, "fabric", "send");
+  const send = mainCard(disconnected, "send");
+  const ledger = resolveSendSlotLedger(disconnected, send, garment);
+  const fabric = ledger.find(({ slotId }) => slotId === "fabric");
+  assert.deepEqual(fabric.sourceNodeIds, []);
+  assert.equal(fabric.wired, false);
+  assert.equal(fabric.status, "unwired");
+  assert.ok(evaluateLiveGraph(disconnected, send.id).liveNodeIds.includes("fabric"));
+  assert.deepEqual(
+    ledger.filter(({ slotId }) => slotId !== "fabric"),
+    initialLedger.filter(({ slotId }) => slotId !== "fabric"),
+  );
+});
+
+test("adopting fabric-1 retargets the fabric slot and direct parent", () => {
+  const garment = SAMPLE_PRESETS[0].garment;
+  const road = initialRoad(garment);
+  const options = duplicate(road, mainCard(road, "fabric"));
+  const adopted = adopt(options, "fabric-1");
+  const send = mainCard(adopted, "send");
+  assert.equal(adopted.main.fabric, "fabric-1");
+  assert.deepEqual(send.data.slotInputs, {
+    ...mainCard(road, "send").data.slotInputs,
+    fabric: ["fabric-1"],
+  });
+  assert.deepEqual(resolveParentIds(adopted, send), ["photo", "views", "fabric-1", "tryon", "volume", "details"]);
+  const fabric = resolveSendSlotLedger(adopted, send, garment).find(({ slotId }) => slotId === "fabric");
+  assert.deepEqual(fabric.sourceNodeIds, ["fabric-1"]);
+  assert.equal(fabric.status, "ready");
 });
 
 test("tidyRoadLayout preserves parallel wiring, restores branch positions, and leaves locked nodes pinned", () => {
@@ -440,7 +492,9 @@ test("tidyRoadLayout preserves parallel wiring, restores branch positions, and l
     assert.ok(liveEdges.includes(`photo->${step}`), step);
     assert.ok(liveEdges.includes(`${step}->tryon`), step);
   }
-  assert.ok(liveEdges.includes("tryon->send"));
+  assert.deepEqual(liveEdges.filter((edge) => edge.endsWith("->send")), [
+    "details->send", "fabric->send", "photo->send", "tryon->send", "views->send", "volume->send",
+  ]);
   assert.equal(validRoad(tidied, initial.preset), true);
 });
 
@@ -702,14 +756,17 @@ test("controllability graph primitives: acyclic connect/disconnect, retarget, li
   assert.ok(lineage.descendants.has("send"));
   assert.ok(lineage.edges.has(`${fab2Id}->tryon`));
 
-  // 3. Each fan-out wire is editable independently. Send keeps its sole Try-On input.
+  // 3. Disconnecting one branch leaves Send's other direct inputs intact.
   const unwired = disconnectNodes(wired, fab2Id, "tryon");
   assert.ok(!unwired.cards.find((c) => c.id === "tryon").data.inputIds.includes(fab2Id));
   const detachedViews = disconnectNodes(unwired, "photo", "views");
   assert.deepEqual(resolveParentIds(detachedViews, mainCard(detachedViews, "views")), []);
   assert.equal(evaluateLiveGraph(detachedViews, "send").excludedReasons.views, "no_input_source");
   assert.deepEqual(resolveParentIds(detachedViews, mainCard(detachedViews, "fabric")), ["photo"]);
-  assert.equal(disconnectNodes(detachedViews, "tryon", "send"), detachedViews);
+  const detachedTryOn = disconnectNodes(detachedViews, "tryon", "send");
+  assert.deepEqual(resolveParentIds(detachedTryOn, mainCard(detachedTryOn, "send")), [
+    "photo", "views", "fabric", "volume", "details",
+  ]);
 
   // 4. Multi-photo retargetCardImage
   let withPhoto2 = duplicate(unwired, mainCard(unwired, "photo"));

@@ -8,7 +8,7 @@ const STORE = "boards";
 let connection: Promise<IDBDatabase> | undefined;
 function openBoards() {
   return connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("atelier-gate-flora-v2", 1);
+    const request = indexedDB.open("atelier-gate-flora-v3", 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
     request.onsuccess = () => resolve(request.result);
     request.onerror = request.onblocked = () => reject(new Error("Storage unavailable"));

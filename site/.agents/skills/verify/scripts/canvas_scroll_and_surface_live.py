@@ -15,10 +15,18 @@ ROOT = _PARENTS[5] if len(_PARENTS) > 5 else _PARENTS[-1]
 NODE = '[data-flora-node="true"]'
 VISUAL_STEPS = ("photo", "views", "fabric", "volume", "details", "tryon", "send")
 BRANCHES = VISUAL_STEPS[1:5]
+SEND_WIRE_SLOTS = {
+    "photo->send": "front",
+    "views->send": "back",
+    "fabric->send": "fabric",
+    "tryon->send": "tryon",
+    "volume->send": "detail",
+    "details->send": "detail",
+}
 DEFAULT_WIRES = {
     *(f"photo->{step}" for step in BRANCHES),
     *(f"{step}->tryon" for step in VISUAL_STEPS[:5]),
-    "tryon->send",
+    *SEND_WIRE_SLOTS,
 }
 VIEWPORTS = {
     "desktop-1440": ("zh-CN", {"width": 1440, "height": 900}),
@@ -212,10 +220,27 @@ MEASURE = r"""
       clippedControlCount: clipped.length, clippedControls: clipped,
     };
   });
-  const wires = [...document.querySelectorAll("[data-dag-link]")].map((wire) => ({
-    edge: wire.dataset.dagLink, live: wire.dataset.edgeLive === "true",
-  }));
-  return { locale: document.documentElement.lang, nodes, wires };
+  const send = document.querySelector(`${nodeSelector}[data-node-id="send"]`);
+  const tiles = [...(send?.querySelectorAll("[data-send-slot]") ?? [])];
+  const ports = [...(send?.querySelectorAll("[data-send-slot-port]") ?? [])];
+  const sendLeft = send?.getBoundingClientRect().left;
+  const offEdgePorts = ports.filter((port) => {
+    const rect = port.getBoundingClientRect();
+    return !visible(port) || rect.left > sendLeft + tolerance || rect.right < sendLeft - tolerance;
+  });
+  const sendSlots = {
+    tiles: tiles.map((tile) => tile.dataset.sendSlot),
+    ports: ports.map((port) => port.dataset.sendSlotPort),
+    offEdgePorts: offEdgePorts.map((port) => port.dataset.sendSlotPort),
+  };
+  const wires = [...document.querySelectorAll("[data-dag-link]")].map((wire) => {
+    const edge = wire.dataset.dagLink;
+    const targetY = edge.endsWith("->send") && wire instanceof SVGPathElement
+      ? wire.getPointAtLength(wire.getTotalLength()).y
+      : null;
+    return { edge, live: wire.dataset.edgeLive === "true", targetSlot: wire.dataset.targetSlot ?? null, targetY };
+  });
+  return { locale: document.documentElement.lang, nodes, wires, sendSlots };
 }
 """
 
@@ -351,6 +376,32 @@ def overview(page):
     settle(page)
 
 
+def check_send_slots(result):
+    failures = result["failures"]
+    expected_slots = sorted(set(SEND_WIRE_SLOTS.values()))
+    for kind in ("tiles", "ports"):
+        slots = result["sendSlots"][kind]
+        if sorted(slots) != expected_slots:
+            failures.append(f"Send {kind} must contain each delivery slot once, found {slots}")
+    if result["sendSlots"]["offEdgePorts"]:
+        failures.append(f"Send ports outside the left edge: {result['sendSlots']['offEdgePorts']}")
+
+    incoming = [wire for wire in result["wires"] if wire["edge"].endswith("->send")]
+    wire_slots = {wire["edge"]: wire["targetSlot"] for wire in incoming}
+    if wire_slots != SEND_WIRE_SLOTS:
+        failures.append(f"Send wires point to the wrong delivery slots: {wire_slots}")
+
+    endpoint_rows = {}
+    for wire in incoming:
+        if wire["targetY"] is None:
+            failures.append(f"{wire['edge']} has no SVG Y endpoint")
+            continue
+        endpoint_rows.setdefault(wire["targetSlot"], set()).add(round(wire["targetY"]))
+    distinct_rows = set().union(*endpoint_rows.values())
+    if len(distinct_rows) != sum(map(len, endpoint_rows.values())):
+        failures.append("Send wires targeting different slots share a Y endpoint")
+
+
 def check_free_add(page, result):
     toggle = page.locator('[data-free-add-toggle="true"]')
     palette = page.locator('[data-free-add-palette="true"]')
@@ -401,6 +452,8 @@ def run_candidate(browser, origin, output, layout, report):
             try:
                 open_canvas(page, origin, locale)
                 result = measure(page, layout, locale, check_default=True)
+                if key in ("desktop-1440", "desktop-1440-en"):
+                    check_send_slots(result)
             except Exception as error:
                 result = {"failures": [str(error)]}
             capture(page, output, key, result)

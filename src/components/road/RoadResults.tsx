@@ -14,6 +14,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Square,
+  User,
   Wind,
 } from "lucide-react";
 import {
@@ -62,6 +63,7 @@ import type {
   HandoffPackReceipt,
 } from "../../lib/types";
 import {
+  SEND_SLOT_ORDER,
   TRYON_CONTROL_LOCKS,
   buildGraphLineageSnapshot,
   currentViews,
@@ -69,6 +71,7 @@ import {
   isOutput,
   isSatellite,
   resolveSendInputs,
+  resolveSendSlotLedger,
   resolveTryOnInputs,
   sameLook,
   variantLetter,
@@ -80,6 +83,8 @@ import {
   type LiveGraphEvaluation,
   type NodeExcludeReason,
   type Road,
+  type SendSlotId,
+  type SendSlotLedgerEntry,
   type Step,
   type TryOnControlLock,
   type TryOnEngineTier,
@@ -273,16 +278,28 @@ async function readArchive(receipt: HandoffPackReceipt, signal: AbortSignal) {
   return new Blob([bytes], { type: "application/zip" });
 }
 
+export type ExportSlotAssets = {
+  fabricImageUrl?: string;
+  tryonImageUrl?: string;
+};
+
 export function useExport(
   garment: GarmentPackage,
   inputs: Choices,
   graphLineage?: GraphLineageSnapshot,
+  sendLedger?: SendSlotLedgerEntry[],
+  slotAssets?: ExportSlotAssets,
 ) {
   const { locale } = useI18n();
   const pending = useRef<AbortController | null>(null);
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const lineageHash = graphLineage?.liveGraphHash ?? "";
+  const ledgerSig = sendLedger
+    ? sendLedger
+        .map((e) => `${e.slotId}:${e.status}:${e.sourceNodeIds.join(",")}:${e.assetUrl ?? ""}`)
+        .join("|")
+    : "";
+  const lineageHash = `${graphLineage?.liveGraphHash ?? ""}#${ledgerSig}`;
   const [galleryRecord, setGalleryRecord] = useState<{
     inputs: Choices;
     hash: string;
@@ -309,6 +326,12 @@ export function useExport(
         ...(spec.localChecks ?? []).filter((old) => !checks.some((c) => c.zone === old.zone)),
         ...checks,
       ];
+      const tryonFromLedger = sendLedger?.find((e) => e.slotId === "tryon")?.assetUrl;
+      const resolvedTryonUrl = slotAssets?.tryonImageUrl || tryonFromLedger || undefined;
+      const resolvedSlotAssets: ExportSlotAssets = {
+        fabricImageUrl: slotAssets?.fabricImageUrl ?? fabricUrl(inputs.fabric),
+        ...(resolvedTryonUrl ? { tryonImageUrl: resolvedTryonUrl } : {}),
+      };
       const res = await fetch("/api/export-handoff-pack", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getTelemetryHeaders() },
@@ -323,6 +346,8 @@ export function useExport(
           mode: "draft",
           locale,
           ...(graphLineage ? { graphLineage } : {}),
+          ...(sendLedger ? { deliveryLedger: sendLedger } : {}),
+          slotAssets: resolvedSlotAssets,
         }),
       });
       if (!res.ok) throw new Error("Export unavailable");
@@ -567,6 +592,9 @@ export type TryOnControlsNodePanelProps = {
 type SendCardProps = ResultProps & {
   node?: Card;
   road?: Road;
+  hoveredSendSlot?: SendSlotId | null;
+  onHoverSendSlot?: (slot: SendSlotId | null) => void;
+  onFocusNode?: (nodeId: string) => void;
   onSelectConflictWinner?: (step: Input["kind"], winnerId: string) => void;
 };
 
@@ -2121,9 +2149,12 @@ export function TryOnControlsNodePanel({
   );
 }
 
-function DetailTile({ inputs }: Pick<ResultProps, "inputs">) {
+function DetailTile({
+  inputs,
+  assetUrl,
+}: Pick<ResultProps, "inputs"> & { assetUrl?: string }) {
   const { t } = useI18n();
-  const image = currentViews(inputs).plates[0]?.imageUrl;
+  const image = assetUrl || currentViews(inputs).plates[0]?.imageUrl;
   const zone = Object.keys(inputs.volume.ratios).at(-1) as Zone | undefined;
   const ratio = zone ? inputs.volume.ratios[zone] : undefined;
   const tier = fabricTier(inputs.fabric);
@@ -2143,10 +2174,29 @@ function DetailTile({ inputs }: Pick<ResultProps, "inputs">) {
     };
   }, [image, zone, ratio, tier]);
   return image || preview ? (
-    <img src={image || preview} className="fc-img" alt={t("road.views.detail")} />
+    <img src={image || preview} className="fc-img" alt={t("road.views.detail")} draggable={false} />
+  ) : inputs.photo.image ? (
+    <img src={inputs.photo.image} className="fc-img fc-detail-crop" alt={t("road.views.front")} draggable={false} />
   ) : (
-    <img src={inputs.photo.image} className="fc-img fc-detail-crop" alt={t("road.views.front")} />
+    <span className="fc-send-slot-placeholder" aria-hidden="true">
+      <ImageIcon size={18} strokeWidth={1.6} />
+    </span>
   );
+}
+
+function fallbackStepForSlot(slotId: SendSlotId): Step {
+  switch (slotId) {
+    case "front":
+      return "photo";
+    case "back":
+      return "views";
+    case "fabric":
+      return "fabric";
+    case "tryon":
+      return "tryon";
+    case "detail":
+      return "details";
+  }
 }
 
 export function SendCard({
@@ -2154,9 +2204,13 @@ export function SendCard({
   main,
   garment,
   inputs,
+  navigate,
   delivery,
   node,
   road,
+  hoveredSendSlot,
+  onHoverSendSlot,
+  onFocusNode,
   onSelectConflictWinner,
 }: SendCardProps) {
   const { t, locale } = useI18n();
@@ -2183,6 +2237,79 @@ export function SendCard({
   const conflicts = sendResolved?.conflicts ?? [];
   const excludedCards = sendResolved?.excludedCards ?? [];
   const showLineageBar = conflicts.length > 0 || excludedCards.length > 0;
+  const slotLedger = useMemo<SendSlotLedgerEntry[]>(() => {
+    if (road && node) return resolveSendSlotLedger(road, node, garment);
+    return SEND_SLOT_ORDER.map((slotId) => {
+      const hasAsset =
+        slotId === "front"
+          ? Boolean(garment.frontImage)
+          : slotId === "back"
+            ? Boolean(garment.backImage)
+            : slotId === "fabric" || slotId === "detail";
+      const zipPath =
+        slotId === "front"
+          ? "images/01_reference_front.jpg"
+          : slotId === "back"
+            ? "images/02_reference_back.jpg"
+            : slotId === "fabric"
+              ? "images/03_fabric_drape.webp"
+              : slotId === "tryon"
+                ? "images/05_tryon_look.png"
+                : "images/04_technical_flat.svg";
+      return {
+        slotId,
+        sourceNodeIds: [],
+        wired: true,
+        hasAsset,
+        status: hasAsset ? "ready" : "missing_asset",
+        zipPath,
+      };
+    });
+  }, [road, node, garment]);
+
+  const renderSlotVisual = (entry: SendSlotLedgerEntry) => {
+    switch (entry.slotId) {
+      case "front": {
+        const src = garment.frontImage || entry.assetUrl || "";
+        return src ? (
+          <img src={src} alt="" className="fc-img" draggable={false} />
+        ) : (
+          <span className="fc-send-slot-placeholder" aria-hidden="true">
+            <ImageIcon size={18} strokeWidth={1.6} />
+          </span>
+        );
+      }
+      case "back": {
+        const src = garment.backImage || entry.assetUrl || "";
+        return src ? (
+          <img src={src} alt="" className="fc-img" draggable={false} />
+        ) : (
+          <span className="fc-send-slot-placeholder" aria-hidden="true">
+            <ImageIcon size={18} strokeWidth={1.6} />
+          </span>
+        );
+      }
+      case "fabric":
+        return (
+          <img
+            src={fabricUrl(effectiveInputs.fabric)}
+            alt=""
+            className="fc-img"
+            draggable={false}
+          />
+        );
+      case "tryon":
+        return entry.assetUrl ? (
+          <img src={entry.assetUrl} alt="" className="fc-img" draggable={false} />
+        ) : (
+          <span className="fc-send-slot-placeholder" aria-hidden="true">
+            <User size={18} strokeWidth={1.6} />
+          </span>
+        );
+      case "detail":
+        return <DetailTile inputs={effectiveInputs} assetUrl={entry.assetUrl} />;
+    }
+  };
 
   return (
     <>
@@ -2247,29 +2374,47 @@ export function SendCard({
             ) : null}
           </div>
         ) : null}
-        <div className="fc-lookbook">
-          <div className="fc-lookbook-tall">
-            <img src={garment.frontImage} alt={t("road.views.front")} className="fc-img" />
-          </div>
-          <div className="fc-lookbook-tall">
-            {garment.backImage ? (
-              <img src={garment.backImage} alt={t("road.views.back")} className="fc-img" />
-            ) : (
-              <div
-                className="fc-empty-media"
-                aria-label={t("road.views.missing")}
-                title={t("road.views.missing")}
+        <div className="fc-lookbook fc-send-ledger" data-send-ledger="true">
+          {slotLedger.map((entry) => {
+            const slotName = tx(`canvasDag.send.slot.${entry.slotId}` as CanvasDagKey);
+            const statusText = tx(`canvasDag.send.status.${entry.status}` as CanvasDagKey);
+            const slotAria = tx("canvasDag.send.slotAria", {
+              slot: slotName,
+              status: statusText,
+            });
+            const isHighlighted = hoveredSendSlot === entry.slotId;
+            return (
+              <button
+                key={entry.slotId}
+                type="button"
+                className={`fc-send-slot${isHighlighted ? " is-highlighted" : ""}`}
+                data-send-slot={entry.slotId}
+                data-slot-status={entry.status}
+                data-slot-sources={entry.sourceNodeIds.join(",")}
+                aria-label={slotAria}
+                title={`${slotAria} · ${entry.zipPath}`}
+                onMouseEnter={() => onHoverSendSlot?.(entry.slotId)}
+                onMouseLeave={() => onHoverSendSlot?.(null)}
+                onFocus={() => onHoverSendSlot?.(entry.slotId)}
+                onBlur={() => onHoverSendSlot?.(null)}
+                onClick={() => {
+                  const primarySourceId = entry.sourceNodeIds[0];
+                  if (primarySourceId && onFocusNode) {
+                    onFocusNode(primarySourceId);
+                  } else {
+                    navigate(fallbackStepForSlot(entry.slotId));
+                  }
+                }}
               >
-                <ImageIcon size={24} strokeWidth={1.5} aria-hidden="true" />
-              </div>
-            )}
-          </div>
-          <div className="fc-lookbook-sq">
-            <img src={fabricUrl(effectiveInputs.fabric)} alt={t("road.step.fabric")} className="fc-img" />
-          </div>
-          <div className="fc-lookbook-sq">
-            <DetailTile inputs={effectiveInputs} />
-          </div>
+                {renderSlotVisual(entry)}
+                <span
+                  className="fc-send-slot-dot"
+                  data-slot-dot={entry.status}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
         </div>
         <div
           className="fc-pure-capsule"

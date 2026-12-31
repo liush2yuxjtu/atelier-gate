@@ -17,20 +17,20 @@ import type { LocalCraftSelection } from "../../lib/types";
 import { CraftDetailNodePanel, Pattern2dNodePanel } from "../elements/CraftPinPopoverStage";
 import { PhotoCard, ViewsCard, ViewsControlsNodePanel, photoFrom } from "./RoadMedia";
 import { OptionPort } from "./OptionPort";
-import { DetailsCard, FabricCard, FabricControlsNodePanel } from "./RoadDesign";
+import { DetailsCard, FabricCard, FabricControlsNodePanel, fabricUrl } from "./RoadDesign";
 import { VolumeCard, VolumeControlsNodePanel } from "./RoadVolume";
 import { SendCard, TryOnCard, TryOnControlsNodePanel, useExport } from "./RoadResults";
 import {
-  STEPS, addLinkedNode, adopt, buildGraphLineageSnapshot, choices, compose, connectNodes, createHistory,
-  disconnectNodes, duplicate, editCard, evaluateLiveGraph, fabricTier, forCard, isOutput, isSatellite, isStep,
-  mainCard, pushHistory, recordTryOnJob, redoHistory, removeOption, resetHistory, resolveCardTargetImage,
-  resolveLineageSet, resolveParentIds, resolveSendInputs, resolveTryOnInputs, retargetCardImage, sameLook,
-  satelliteParentId, selectConflictWinner, spawnControlNode, spawnCraftDetailNode, spawnPattern2dNode,
-  spawnVolumeDialNode, tidyRoadLayout, toggleCardLock, toggleTryOnInput, undoHistory, variantLetter,
-  wireNodeToImageSet, wireNodeToInputSource,
+  SEND_SLOT_ORDER, STEPS, addLinkedNode, adopt, buildGraphLineageSnapshot, choices, compose, connectNodes,
+  createHistory, disconnectNodes, duplicate, editCard, evaluateLiveGraph, fabricTier, forCard, isOutput,
+  isSatellite, isStep, mainCard, pushHistory, recordTryOnJob, redoHistory, removeOption, resetHistory,
+  resolveCardTargetImage, resolveLineageSet, resolveParentIds, resolveSendInputs, resolveSendSlotLedger,
+  resolveTryOnInputs, retargetCardImage, sameLook, satelliteParentId, selectConflictWinner, sendSlotForStep,
+  spawnControlNode, spawnCraftDetailNode, spawnPattern2dNode, spawnVolumeDialNode, tidyRoadLayout,
+  toggleCardLock, toggleTryOnInput, undoHistory, variantLetter, wireNodeToImageSet, wireNodeToInputSource,
   type Card, type Choices, type Content, type Details, type Fabric, type Input, type NodeKind, type Photo,
-  type Position, type Road, type RoadHistory, type Step, type TryOnControlLock, type TryOnJobResult,
-  type Volume, type Zone,
+  type Position, type Road, type RoadHistory, type SendSlotId, type Step, type TryOnControlLock,
+  type TryOnJobResult, type Volume, type Zone,
 } from "./roadState";
 import { useBoard } from "./roadStorage";
 import { bounds, clamp, hasInspector, place, toolbarPosition, useRoadCanvas, type Placed } from "./useRoadCanvas";
@@ -70,6 +70,9 @@ function NodeBody({
   onUpdateTryOnConfig,
   onSelectConflictWinner,
   onAddAnyNode,
+  hoveredSendSlot,
+  onHoverSendSlot,
+  onFocusNode,
 }: {
   node: Card;
   road: Road;
@@ -96,6 +99,9 @@ function NodeBody({
   ) => void;
   onSelectConflictWinner: (sinkId: string, step: Input["kind"], winnerId: string) => void;
   onAddAnyNode: (fromCard: Card, kind: Step) => void;
+  hoveredSendSlot: SendSlotId | null;
+  onHoverSendSlot: (slot: SendSlotId | null) => void;
+  onFocusNode: (nodeId: string) => void;
 }) {
   const { data } = node;
   const local = useMemo(() => {
@@ -296,6 +302,9 @@ function NodeBody({
           {...result}
           node={node}
           road={road}
+          hoveredSendSlot={hoveredSendSlot}
+          onHoverSendSlot={onHoverSendSlot}
+          onFocusNode={onFocusNode}
           onSelectConflictWinner={(step, winnerId) =>
             onSelectConflictWinner(node.id, step, winnerId)
           }
@@ -365,6 +374,17 @@ function isEdgeRemovable(road: Road, fromId: string, toId: string): boolean {
   return !resolveParentIds(afterRoad, after).includes(fromId);
 }
 
+function resolveEdgeTargetSlot(from: Placed, to: Placed): SendSlotId | null {
+  if (to.data.kind !== "send") return null;
+  const slots = to.data.slotInputs;
+  if (slots) {
+    for (const slotId of SEND_SLOT_ORDER) {
+      if (slots[slotId]?.includes(from.id)) return slotId;
+    }
+  }
+  return sendSlotForStep(from.data.kind);
+}
+
 function Connections({
   cards,
   road,
@@ -372,6 +392,7 @@ function Connections({
   done,
   lineage,
   liveEdgeSet,
+  hoveredSendSlot,
   counter,
   disconnectLabel,
   onDisconnect,
@@ -382,6 +403,7 @@ function Connections({
   done: Record<Step, boolean>;
   lineage: ReturnType<typeof resolveLineageSet>;
   liveEdgeSet: Set<string>;
+  hoveredSendSlot: SendSlotId | null;
   counter: number;
   disconnectLabel: string;
   onDisconnect: (fromId: string, toId: string) => void;
@@ -395,6 +417,7 @@ function Connections({
     to: Placed;
     isTryOnFanIn: boolean;
     isSatelliteEdge: boolean;
+    targetSlot: SendSlotId | null;
   }> = [];
 
   for (const card of cards) {
@@ -413,19 +436,47 @@ function Connections({
         to: card,
         isTryOnFanIn: isTryOn,
         isSatelliteEdge: isSat,
+        targetSlot: resolveEdgeTargetSlot(parent, card),
       });
+    }
+  }
+
+  const hoveredEdgeKeys = new Set<string>();
+  if (hoveredSendSlot) {
+    const directSources: string[] = [];
+    for (const edge of edges) {
+      if (edge.to.data.kind === "send" && edge.targetSlot === hoveredSendSlot) {
+        hoveredEdgeKeys.add(edge.key);
+        directSources.push(edge.from.id);
+      }
+    }
+    const visitedUp = new Set<string>(directSources);
+    const queue = [...directSources];
+    while (queue.length > 0) {
+      const curId = queue.shift()!;
+      for (const edge of edges) {
+        if (edge.to.id === curId) {
+          hoveredEdgeKeys.add(edge.key);
+          if (!visitedUp.has(edge.from.id)) {
+            visitedUp.add(edge.from.id);
+            queue.push(edge.from.id);
+          }
+        }
+      }
     }
   }
 
   return (
     <svg className="fc-wires" width="1" height="1">
-      {edges.map(({ key, from, to, isTryOnFanIn, isSatelliteEdge }) => {
+      {edges.map(({ key, from, to, isTryOnFanIn, isSatelliteEdge, targetSlot }) => {
         const inLineage = lineage.edges.has(key);
         const endpointSelected = selected === from.id || selected === to.id;
-        const active = inLineage || endpointSelected;
-        const dimmed = Boolean(selected) && !inLineage;
+        const slotHighlight = Boolean(hoveredSendSlot) && hoveredEdgeKeys.has(key);
+        const slotDim = Boolean(hoveredSendSlot) && !slotHighlight;
+        const active = slotHighlight || (!hoveredSendSlot && (inLineage || endpointSelected));
+        const dimmed = slotDim || (!hoveredSendSlot && Boolean(selected) && !inLineage);
         const fromReady = isStep(from.data.kind) ? done[from.data.kind] : true;
-        const sameColumn = Math.abs(from.x - to.x) < 40 && !isSatelliteEdge && !isTryOnFanIn;
+        const sameColumn = Math.abs(from.x - to.x) < 40 && !isSatelliteEdge && !isTryOnFanIn && to.data.kind !== "send";
 
         let pathD: string;
         let midX: number;
@@ -443,17 +494,44 @@ function Connections({
           const x = from.x + from.w;
           const y = from.y + from.h / 2;
           const u = to.x - 4;
-          const v = to.y + to.h / 2;
-          const delta = Math.max(54, Math.abs(u - x) * 0.48);
-          pathD = `M ${x} ${y} C ${x + delta} ${y}, ${u - delta} ${v}, ${u} ${v}`;
-          midX = (x + u) / 2;
-          midY = (y + v) / 2;
+          const slotIdx = targetSlot ? SEND_SLOT_ORDER.indexOf(targetSlot) : -1;
+          const v =
+            to.data.kind === "send" && slotIdx >= 0
+              ? to.y + ((slotIdx + 0.5) / SEND_SLOT_ORDER.length) * to.h
+              : to.y + to.h / 2;
+          const isLongFrontSpan =
+            from.data.kind === "photo" && to.data.kind === "send" && u - x > 700;
+          if (isLongFrontSpan) {
+            const span = u - x;
+            const cp1x = x + span * 0.32;
+            const cp2x = u - span * 0.32;
+            const archY = Math.min(y, v) - 140;
+            pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * archY + 0.125 * v;
+          } else {
+            const delta = Math.max(54, Math.abs(u - x) * 0.48);
+            pathD = `M ${x} ${y} C ${x + delta} ${y}, ${u - delta} ${v}, ${u} ${v}`;
+            midX = (x + u) / 2;
+            midY = (y + v) / 2;
+          }
         }
 
         const isLiveEdge = liveEdgeSet.has(key);
         const isMainBranch = mainIds.has(from.id) && mainIds.has(to.id);
         const isOptionLink = !isSatelliteEdge && !mainIds.has(to.id);
         const removable = !isSatelliteEdge && isEdgeRemovable(road, from.id, to.id);
+        const wireOpacity = slotDim
+          ? 0.16
+          : slotHighlight
+            ? 1
+            : !isLiveEdge
+              ? dimmed
+                ? 0.18
+                : 0.48
+              : dimmed
+                ? 0.26
+                : 1;
         const wirePath = (
           <path
             key={removable ? undefined : key}
@@ -463,26 +541,32 @@ function Connections({
             data-dag-link={key}
             data-from={from.id}
             data-to={to.id}
+            data-target-slot={targetSlot ?? undefined}
+            data-slot-highlight={slotHighlight ? "true" : undefined}
             data-edge-live={isLiveEdge ? "true" : "false"}
             data-lineage-edge={inLineage ? "true" : undefined}
             d={pathD}
             fill="none"
-            opacity={!isLiveEdge ? (dimmed ? 0.18 : 0.48) : dimmed ? 0.26 : 1}
+            opacity={wireOpacity}
             stroke={
-              !isLiveEdge
-                ? active
-                  ? "var(--flora-wire-active)"
-                  : "var(--flora-wire)"
-                : inLineage || active
-                  ? "var(--flora-wire-active)"
-                  : isMainBranch || isTryOnFanIn || isSatelliteEdge
-                    ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
-                    : "var(--flora-wire-done)"
+              slotHighlight
+                ? "var(--flora-wire-active)"
+                : !isLiveEdge
+                  ? active
+                    ? "var(--flora-wire-active)"
+                    : "var(--flora-wire)"
+                  : inLineage || active
+                    ? "var(--flora-wire-active)"
+                    : isMainBranch || isTryOnFanIn || isSatelliteEdge
+                      ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
+                      : "var(--flora-wire-done)"
             }
             strokeWidth={
-              !isLiveEdge
-                ? (inLineage || active ? 1.75 : 1.3)
-                : (inLineage || active ? 2.25 : isMainBranch || isSatelliteEdge || isTryOnFanIn ? 1.85 : 1.6)
+              slotHighlight
+                ? 2.5
+                : !isLiveEdge
+                  ? (inLineage || active ? 1.75 : 1.3)
+                  : (inLineage || active ? 2.25 : isMainBranch || isSatelliteEdge || isTryOnFanIn ? 1.85 : 1.6)
             }
             strokeDasharray={
               !isLiveEdge
@@ -566,6 +650,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   const historyInit = useRef(false);
   const [historyMeta, setHistoryMeta] = useState({ canUndo: false, canRedo: false });
   const [selected, select] = useState<string | null>(null);
+  const [hoveredSendSlot, setHoveredSendSlot] = useState<SendSlotId | null>(null);
   const [comparing, compare] = useState<Step | null>(null);
   const [removed, remember] = useState<{ card: Card; index: number } | null>(null);
   const [retargetCardId, setRetargetCardId] = useState<string | null>(null);
@@ -638,7 +723,45 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     () => buildGraphLineageSnapshot(road, sendCard.id),
     [road, sendCard.id],
   );
-  const delivery = useExport(sendGarment, sendResolved.choices, sendLineage);
+  const sendSlotLedger = useMemo(
+    () => resolveSendSlotLedger(road, sendCard, sendGarment),
+    [road, sendCard, sendGarment],
+  );
+  const sendSlotAssets = useMemo(() => {
+    const tryonEntry = sendSlotLedger.find(entry => entry.slotId === "tryon");
+    const tryonCard = tryonEntry?.sourceNodeIds
+      .map(id => road.cards.find(c => c.id === id))
+      .find(c => c && c.data.kind === "tryon");
+    const tryonJob =
+      tryonCard && tryonCard.data.kind === "tryon"
+        ? tryonCard.data.job?.stage === "ready"
+          ? tryonCard.data.job
+          : tryonCard.data.jobHistory?.[0] ?? null
+        : null;
+    const tryonImageUrl = tryonJob?.tryonPhotoUrl || tryonJob?.sloperPngUrl || tryonEntry?.assetUrl;
+    return {
+      fabricImageUrl: fabricUrl(sendResolved.choices.fabric),
+      ...(tryonImageUrl ? { tryonImageUrl } : {}),
+    };
+  }, [road, sendSlotLedger, sendResolved.choices.fabric]);
+  const delivery = useExport(sendGarment, sendResolved.choices, sendLineage, sendSlotLedger, sendSlotAssets);
+  const hoveredSlotNodes = useMemo(() => {
+    if (!hoveredSendSlot) return null;
+    const matched = new Set<string>();
+    for (const card of road.cards) {
+      if (card.data.kind !== "send") continue;
+      matched.add(card.id);
+      const ledger =
+        card.id === sendCard.id
+          ? sendSlotLedger
+          : resolveSendSlotLedger(road, card, compose(preset.garment, resolveSendInputs(road, card).choices));
+      const entry = ledger.find(item => item.slotId === hoveredSendSlot);
+      if (entry) {
+        for (const srcId of entry.sourceNodeIds) matched.add(srcId);
+      }
+    }
+    return matched;
+  }, [hoveredSendSlot, road, sendCard.id, sendSlotLedger, preset.garment]);
   const { viewport, vpSize, camera, animated, panning, begin, events, frame, zoom } = useRoadCanvas(
     setDragging,
     (id, x, y) =>
@@ -1319,6 +1442,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
               done={done}
               lineage={lineage}
               liveEdgeSet={liveEdgeSet}
+              hoveredSendSlot={hoveredSendSlot}
               counter={counter}
               disconnectLabel={tx("canvasDag.ctrl.disconnectEdge")}
               onDisconnect={disconnectAndRecord}
@@ -1346,7 +1470,17 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
             const isLocked = Boolean(node.locked);
             const excludeReason = globalLive.excludedReasons[id] ?? null;
             const isLiveNode = !excludeReason;
-            const lineageDim = Boolean(selected) && !comparing && lineage.nodes.size > 0 && !lineage.nodes.has(id);
+            const slotMatch = Boolean(hoveredSlotNodes && hoveredSlotNodes.has(id) && kind !== "send");
+            const slotDim = Boolean(hoveredSlotNodes && !hoveredSlotNodes.has(id));
+            const lineageDim =
+              slotDim ||
+              (!hoveredSlotNodes && Boolean(selected) && !comparing && lineage.nodes.size > 0 && !lineage.nodes.has(id));
+            const cardSendLedger =
+              kind === "send" && !comparing
+                ? id === sendCard.id
+                  ? sendSlotLedger
+                  : resolveSendSlotLedger(road, node, compose(preset.garment, resolveSendInputs(road, node).choices))
+                : null;
             const retargetOpen = retargetCardId === id && photoCards.length >= 2 && Boolean(targetImage?.grounded);
             const style = {
               left: node.x,
@@ -1372,9 +1506,10 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                 data-node-live={isLiveNode ? "true" : "false"}
                 data-exclude-reason={excludeReason ?? undefined}
                 data-lineage-dim={lineageDim ? "true" : undefined}
+                data-slot-source-highlight={slotMatch ? "true" : undefined}
                 data-compact={multi && headerWidth < 305 ? "true" : undefined}
                 hidden={!visible}
-                className={`fc-node${picked ? " is-selected" : ""}${dragging === id ? " is-dragging" : ""}${retargetOpen ? " is-popover-open" : ""}`}
+                className={`fc-node${picked ? " is-selected" : ""}${dragging === id ? " is-dragging" : ""}${retargetOpen ? " is-popover-open" : ""}${slotMatch ? " is-slot-highlight" : ""}`}
                 style={style}
                 onPointerDownCapture={e => {
                   if (!(e.target as Element).closest("[data-option-action]")) select(id);
@@ -1548,7 +1683,28 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     )}
                   </div>
                 </div>
-                {(step > 0 || sat) && !comparing && <span className="fc-port-in" aria-hidden="true" />}
+                {cardSendLedger ? (
+                  cardSendLedger.map((entry, idx) => {
+                    const slotName = tx(`canvasDag.send.slot.${entry.slotId}` as CanvasDagKey);
+                    const statusText = tx(`canvasDag.send.status.${entry.status}` as CanvasDagKey);
+                    const portTitle = tx("canvasDag.send.slotAria", { slot: slotName, status: statusText });
+                    return (
+                      <span
+                        key={entry.slotId}
+                        className={`fc-port-slot${hoveredSendSlot === entry.slotId ? " is-active" : ""}`}
+                        data-send-slot-port={entry.slotId}
+                        data-slot-status={entry.status}
+                        style={{ top: `${((idx + 0.5) / SEND_SLOT_ORDER.length) * 100}%` }}
+                        title={`${portTitle} · ${entry.zipPath}`}
+                        aria-hidden="true"
+                        onMouseEnter={() => setHoveredSendSlot(entry.slotId)}
+                        onMouseLeave={() => setHoveredSendSlot(null)}
+                      />
+                    );
+                  })
+                ) : (step > 0 || sat) && !comparing ? (
+                  <span className="fc-port-in" aria-hidden="true" />
+                ) : null}
                 <OptionPort
                   source={original}
                   cards={spatial}
@@ -1664,6 +1820,9 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     })
                   }
                   onAddAnyNode={(fromCard, targetKind) => addAnyNode(fromCard, targetKind)}
+                  hoveredSendSlot={hoveredSendSlot}
+                  onHoverSendSlot={setHoveredSendSlot}
+                  onFocusNode={focus}
                 />
               </div>
             );
