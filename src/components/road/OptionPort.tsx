@@ -22,6 +22,7 @@ import {
   type NodeKind,
   type Position,
   type Road,
+  type SatelliteKind,
   type Step,
 } from "./roadState";
 import type { Placed } from "./useRoadCanvas";
@@ -55,8 +56,33 @@ type PortProps = {
   stepTitleFor?: (kind: NodeKind) => string;
 };
 
+function satelliteStepFor(kind: SatelliteKind): Step {
+  switch (kind) {
+    case "views_controls": return "views";
+    case "fabric_controls": return "fabric";
+    case "volume_controls": return "volume";
+    case "tryon_controls": return "tryon";
+    case "craft_detail":
+    case "pattern_2d":
+      return "details";
+  }
+}
+
+function satelliteTitleKeyFor(kind: SatelliteKind): CanvasDagKey {
+  switch (kind) {
+    case "craft_detail": return "canvasDag.satellite.craftDetailTitle";
+    case "pattern_2d": return "canvasDag.satellite.pattern2dTitle";
+    case "views_controls": return "canvasDag.satellite.viewsControlsTitle";
+    case "fabric_controls": return "canvasDag.satellite.fabricControlsTitle";
+    case "volume_controls": return "canvasDag.satellite.volumeControlsTitle";
+    case "tryon_controls": return "canvasDag.satellite.tryonControlsTitle";
+  }
+}
+
 function buildFallbackPredictions(source: Placed): PredictedNodeChoice[] {
-  const fromStep: Step = isSatellite(source.data) ? "details" : source.data.kind;
+  const fromStep: Step = isSatellite(source.data)
+    ? satelliteStepFor(source.data.kind)
+    : source.data.kind;
   const idx = STEPS.indexOf(fromStep);
   const candidates: Step[] = [];
   for (let offset = 1; offset < STEPS.length && candidates.length < 3; offset++) {
@@ -128,9 +154,7 @@ export function OptionPort({
       const baseTitle = stepTitleFor
         ? stepTitleFor(card.data.kind)
         : isSatellite(card.data)
-          ? card.data.kind === "craft_detail"
-            ? tx("canvasDag.satellite.craftDetailTitle")
-            : tx("canvasDag.satellite.pattern2dTitle")
+          ? tx(satelliteTitleKeyFor(card.data.kind))
           : stepLabel(card.data.kind);
       const sameKindCount = cards.filter((c) => c.data.kind === card.data.kind).length;
       return sameKindCount > 1 ? `${baseTitle} ${variantLetter(card.index)}` : baseTitle;

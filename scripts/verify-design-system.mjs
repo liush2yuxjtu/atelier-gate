@@ -9,10 +9,12 @@
  * 4. Zero leaked engineering/ERP terms (SPU, ERP, WASM, kPa) in DesignerFabricCompare.tsx visible JSX & redesign i18n copy
  * 5. Zero hardcoded CJK characters in DesignerFabricCompare.tsx
  * 6. Single-capsule hygiene, anti-ugly bans, and test selector preservation
+ * 7. Visual canvas governance and zero scroll on node surfaces
  */
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +24,8 @@ const root = resolve(__dirname, "..");
 const MIN_FONT_PX = 13;
 const BANNED_VISIBLE_TERMS = ["SPU", "ERP", "WASM", "kPa"];
 const CJK_RE = /[\u4e00-\u9fff]/;
+const NODE_SURFACES = new Set(["fc-node", "fc-media", "fc-media-panel"]);
+const SCROLL_LISTS = new Set(["cpps-node-list", "pd-gallery-grid", "fc-add-menu"]);
 
 function readRel(relPath) {
   const full = resolve(root, relPath);
@@ -70,6 +74,70 @@ function checkSub13pxFonts(relPath, content) {
         violations.push(`${relPath}:${idx + 1} Tailwind text-[${m[1]}rem] (${px.toFixed(1)}px) < ${MIN_FONT_PX}px`);
       }
     }
+  });
+  return violations;
+}
+
+function targets(selector, matches, nestedMatch = false) {
+  // Only the subject receives declarations. Ancestors, :has(), and :not() don't.
+  const rightmostCombinator = selector.findLastIndex((part) => part.type === "combinator");
+  const subject = selector.slice(rightmostCombinator + 1);
+  if (subject.some((part) => part.type === "pseudo-element")) return false;
+  return subject.some((part) =>
+    matches(part) ||
+    (nestedMatch && part.type === "nesting") ||
+    ((part.kind === "is" || part.kind === "where") &&
+      part.selectors.some((option) => targets(option, matches, nestedMatch))),
+  );
+}
+
+function checkCanvasOverflow(relPath) {
+  // Vite already resolves Lightning CSS for this app. Use its rule and selector AST.
+  const requireFromVite = createRequire(import.meta.resolve("vite/package.json"));
+  const { transform } = requireFromVite("lightningcss");
+  const violations = [];
+  const isScroll = (value) => value === "auto" || value === "scroll";
+
+  function inspectRules(rules, parent = { surface: false, vertical: false, insideNode: false }) {
+    for (const { type, value } of rules) {
+      const isSurface = (selector) => targets(selector, (part) =>
+        (part.type === "class" && NODE_SURFACES.has(part.name)) ||
+        (part.type === "attribute" && part.name === "data-flora-node"),
+      parent.surface);
+      const isNodeScoped = (selector) => parent.insideNode || isSurface(selector) || selector.some((part, index) =>
+        (part.value === "child" || part.value === "descendant") && isSurface(selector.slice(0, index)),
+      ) || targets(selector, (part) => part.type === "class" && part.name === "fc-details-crafts-bar");
+      const isList = (selector) => {
+        const subject = selector.slice(selector.findLastIndex((part) => part.type === "combinator") + 1);
+        return subject.some((part) =>
+          (part.type === "class" && SCROLL_LISTS.has(part.name)) ||
+          (part.type === "attribute" && part.name === "data-scroll-list" &&
+            part.operation?.operator === "equal" && part.operation.value === "true"),
+        );
+      };
+      const scope = type === "style" ? {
+        surface: value.selectors.some(isSurface),
+        vertical: value.selectors.some((selector) => isSurface(selector) || (isNodeScoped(selector) && !isList(selector))),
+        insideNode: value.selectors.some(isNodeScoped),
+      } : parent;
+      if ((type === "style" || type === "nested-declarations") && value.declarations) {
+        const { declarations, importantDeclarations } = value.declarations;
+        for (const { property, value: overflow } of [...declarations, ...importantDeclarations]) {
+          const horizontal = property === "overflow" ? overflow.x : property === "overflow-x" ? overflow : null;
+          const vertical = property === "overflow" ? overflow.y : property === "overflow-y" ? overflow : null;
+          if ((scope.vertical && isScroll(vertical)) || (scope.surface && isScroll(horizontal))) {
+            violations.push(`${relPath}:${value.loc.line + 1} ${property} enables canvas node scrolling`);
+          }
+        }
+      }
+      if (value?.rules) inspectRules(value.rules, scope);
+    }
+  }
+
+  transform({
+    filename: relPath,
+    code: Buffer.from(readRel(relPath)),
+    visitor: { StyleSheet(sheet) { inspectRules(sheet.rules); } },
   });
   return violations;
 }
@@ -142,6 +210,23 @@ for (const [label, hex] of [
   );
 }
 console.log("[PASS] design-system/tokens.json schema & src/index.css parity verified");
+
+for (const [section, key, expected] of [
+  ["governance", "noCardsOnCards", true],
+  ["governance", "noInnerScrollTrap", true],
+  ["governance", "nonLinearDefaultTopology", "parallel_fanout"],
+  ["layout", "pureVisualNodeMinRatio", 0.75],
+  ["layout", "maxNestedCardDepth", 1],
+]) {
+  assert.equal(tokens[section][key], expected, `tokens.json ${section}.${key} must be ${expected}`);
+}
+const canvasOverflowViolations = checkCanvasOverflow("src/styles/flora-canvas.css");
+assert.equal(
+  canvasOverflowViolations.length,
+  0,
+  `Canvas node scroll rules found:\n${canvasOverflowViolations.join("\n")}`,
+);
+console.log("[PASS] Canvas governance tokens and zero-scroll CSS verified");
 
 // ---------------------------------------------------------------------------
 // 3. Offline Gallery Check (design-system/gallery.html)

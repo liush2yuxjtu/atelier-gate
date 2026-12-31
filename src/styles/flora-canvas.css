@@ -473,6 +473,8 @@
   position: relative;
   width: 100%;
   height: 100%;
+  padding: 0;
+  border: 0;
   border-radius: 16.5px;
   overflow: hidden;
   background: linear-gradient(180deg, #eae7e0 0%, #e1ddd5 100%);
@@ -481,13 +483,31 @@
   justify-content: center;
 }
 
+.fc-media.fc-media-pure,
+.fc-node .fc-media.fc-tryon-card.fc-media-pure,
+.fc-node .fc-media.fc-send-card.fc-media-pure {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 16.5px;
+  overflow: hidden;
+}
+
+.fc-node .fc-tryon-card.fc-media-pure .fc-tryon-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
 .fc-media-3d {
   background: radial-gradient(ellipse at 50% 38%, var(--preview-light) 0%, var(--preview-edge) 78%);
 }
 
 .fc-media.fc-media-panel {
   display: block;
-  overflow: auto;
+  overflow: hidden;
   background: var(--surface);
 }
 
@@ -502,6 +522,23 @@
 
 .fc-media.fc-media-panel-padded {
   padding: 14px;
+}
+
+/* Spawned Control Satellites: auto-fit vertical content with zero scroll-down clipping */
+.fc-node[data-satellite="true"] {
+  height: auto !important;
+  min-height: 280px;
+}
+
+.fc-node[data-satellite="true"] > .fc-media.fc-media-panel {
+  height: auto;
+  min-height: 280px;
+  overflow: hidden;
+}
+
+.fc-node[data-satellite="true"] > .fc-media.fc-media-panel > * {
+  height: auto;
+  min-height: 0;
 }
 
 .fc-media.fc-details-split {
@@ -926,7 +963,7 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
 .fc-volume-preview { width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .fc-volume-preview:active { cursor: grabbing; }
 .fc-details-visual-stage { height: 100%; }
-.fc-details-crafts-bar { max-height: 44%; overflow: auto; }
+.fc-details-crafts-bar { overflow: visible; }
 .fc-media-panel { overscroll-behavior: contain; }
 .fc-minimap rect { cursor: pointer; }
 .fc-minimap rect:hover { fill: var(--accent); }
@@ -953,7 +990,7 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
 .fc-media-error { position: absolute; bottom: 12px; left: 12px; right: 12px; }
 .fc-await-pick {
   position: absolute;
-  bottom: 12px;
+  bottom: 58px;
   left: 50%;
   transform: translateX(-50%);
   padding: 5px 10px;
@@ -1878,6 +1915,233 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   cursor: default;
 }
 
+/* --------------------------------------------------------------------------
+   Scheme C Pure-Visual Floating Capsule, Flat Satellite Control Panels,
+   and Free Add-Node Toolbar Palette (Zero Portals, >= 13px Floor)
+   -------------------------------------------------------------------------- */
+.fc-pure-capsule {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 12;
+  max-width: calc(100% - 20px);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--flora-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-float);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.fc-pure-capsule::-webkit-scrollbar {
+  display: none;
+}
+
+.fc-pure-cap-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.fc-pure-cap-btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.fc-pure-cap-btn.is-primary,
+.fc-pure-cap-btn.is-active,
+.fc-pure-cap-btn[aria-pressed="true"] {
+  background: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+}
+
+.fc-pure-cap-btn.is-primary:hover:not(:disabled),
+.fc-pure-cap-btn.is-active:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.fc-pure-cap-btn.is-outdated {
+  background: var(--accent);
+  color: var(--selected-ink);
+}
+
+.fc-pure-cap-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.fc-pure-cap-div {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--border-strong);
+  opacity: 0.55;
+  flex: none;
+}
+
+/* Slim transient frosted progress overlay inside Try-On Hero (ONLY while running) */
+.fc-tryon-progress-float {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 56px;
+  z-index: 11;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--flora-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-float);
+}
+
+/* Flat Single-Surface Control Satellite Panels (Zero Nested Cards, Zero Inner Scroll) */
+.fc-ctrl-panel {
+  width: 100%;
+  padding: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--ds-text-caption);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fc-ctrl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.fc-ctrl-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.fc-ctrl-section.fc-dock-meta-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.fc-ctrl-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fc-ctrl-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fc-ctrl-panel .fc-conflict-bar {
+  max-height: none;
+  overflow: visible;
+  padding: 8px 10px;
+}
+
+.fc-ctrl-panel .fc-tryon-metrics {
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+
+/* Free Add-Node Inline Palette (Anchored Next to Toolbar — Zero Portals / Modals) */
+.fc-free-add-palette {
+  position: fixed;
+  left: 74px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 44;
+  width: 236px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--flora-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-size: var(--ds-text-caption);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fc-free-add-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.fc-free-add-title {
+  font-size: var(--ds-text-caption);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.fc-free-add-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fc-free-add-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--ds-text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fc-free-add-item:hover {
+  background: var(--flora-bar-bg);
+  border-color: var(--flora-bar-bg);
+  color: var(--flora-bar-ink);
+}
+
 @media (max-width: 960px) {
   .fc-inspector {
     top: auto;
@@ -1957,6 +2221,13 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   }
   .fc-rail-tooltip {
     display: none;
+  }
+  .fc-free-add-palette {
+    left: 50%;
+    top: auto;
+    bottom: 62px;
+    transform: translateX(-50%);
+    width: min(320px, calc(100vw - 20px));
   }
   .fc-bottom-right {
     top: 10px;

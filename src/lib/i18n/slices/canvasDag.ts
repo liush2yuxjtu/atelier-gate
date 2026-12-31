@@ -48,6 +48,18 @@ export const canvasDagEn = {
   "canvasDag.satellite.craftDetailZone": "{zone} Craft Detail",
   "canvasDag.satellite.pattern2dTitle": "2D Pattern Ref",
   "canvasDag.satellite.pattern2dNamed": "2D Pattern · {label}",
+  "canvasDag.satellite.viewsControlsTitle": "View Controls",
+  "canvasDag.satellite.fabricControlsTitle": "Fabric Controls",
+  "canvasDag.satellite.volumeControlsTitle": "Volume Controls",
+  "canvasDag.satellite.tryonControlsTitle": "Try-On Controls",
+
+  // Scheme C pure-visual node triggers & free add-node toolbar
+  "canvasDag.visual.tuneViews": "Controls",
+  "canvasDag.visual.tuneFabric": "Fabric",
+  "canvasDag.visual.tuneVolume": "Tune",
+  "canvasDag.visual.tuneTryOn": "Controls",
+  "canvasDag.toolbar.addNode": "Add node",
+  "canvasDag.toolbar.addPaletteTitle": "Add to canvas",
 
   // Multi-Input Real Try-On Card
   "canvasDag.tryon.inputsLabel": "Inputs ({count})",
@@ -216,6 +228,18 @@ export const canvasDagZh: Record<CanvasDagKey, string> = {
   "canvasDag.satellite.craftDetailZone": "{zone}工艺详情",
   "canvasDag.satellite.pattern2dTitle": "2D 样板参考",
   "canvasDag.satellite.pattern2dNamed": "2D 样板 · {label}",
+  "canvasDag.satellite.viewsControlsTitle": "视角控制",
+  "canvasDag.satellite.fabricControlsTitle": "面料控制",
+  "canvasDag.satellite.volumeControlsTitle": "量感控制",
+  "canvasDag.satellite.tryonControlsTitle": "试穿控制",
+
+  // Scheme C pure-visual node triggers & free add-node toolbar
+  "canvasDag.visual.tuneViews": "调控制",
+  "canvasDag.visual.tuneFabric": "调面料",
+  "canvasDag.visual.tuneVolume": "调廓形",
+  "canvasDag.visual.tuneTryOn": "调参数",
+  "canvasDag.toolbar.addNode": "添加节点",
+  "canvasDag.toolbar.addPaletteTitle": "自由添加节点",
 
   // Multi-Input Real Try-On Card
   "canvasDag.tryon.inputsLabel": "上游接入（{count}）",

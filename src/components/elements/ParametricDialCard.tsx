@@ -8,6 +8,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -48,6 +49,8 @@ export interface ParametricDialCardProps {
   fabricTier?: FabricElasticityTier;
   savedDials?: ParametricDialReceipt[];
   focusStyleId?: string;
+  variant?: "full" | "visual" | "controls";
+  onOpenControls?: () => void;
   onSaveDial: (receipt: ParametricDialReceipt) => void;
   onRemoveDial?: (styleId: string) => void;
   onBranchStyle?: (styleId: string) => void;
@@ -118,10 +121,14 @@ export function ParametricDialCard({
   fabricTier,
   savedDials = [],
   focusStyleId,
+  variant = "full",
+  onOpenControls,
   onSaveDial,
   onRemoveDial,
   onBranchStyle,
 }: ParametricDialCardProps) {
+  const isVisual = variant === "visual";
+  const isControls = variant === "controls";
   const { locale, t } = useI18n();
   const svgUid = useId().replace(/:/g, "");
 
@@ -186,6 +193,14 @@ export function ParametricDialCard({
     }
   }, [focusStyleId]);
 
+  // Live sync in pure visual mode when volume_controls updates savedDials[0]
+  const latestSavedStyleId = savedDials[0]?.styleId;
+  useEffect(() => {
+    if (isVisual && !focusStyleId && latestSavedStyleId && getWardrobeStyle(latestSavedStyleId)) {
+      setSelectedStyleId(latestSavedStyleId);
+    }
+  }, [isVisual, focusStyleId, latestSavedStyleId]);
+
   // When garment changes, jump to explicit focusStyleId, saved dial, or top ranked pick
   useEffect(() => {
     if (focusStyleId && getWardrobeStyle(focusStyleId)) {
@@ -203,12 +218,15 @@ export function ParametricDialCard({
   const savedForActive = savedByStyleId.get(activeStyle.id) ?? null;
 
   const currentValueCm = useMemo(() => {
+    if (isVisual) {
+      return savedForActive ? savedForActive.valueCm : activeStyle.defaultCm;
+    }
     if (Object.prototype.hasOwnProperty.call(draftValues, activeStyle.id)) {
       return draftValues[activeStyle.id];
     }
     if (savedForActive) return savedForActive.valueCm;
     return activeStyle.defaultCm;
-  }, [draftValues, activeStyle, savedForActive]);
+  }, [isVisual, draftValues, activeStyle, savedForActive]);
 
   const graded = useMemo(
     () => gradeGarmentStyle(activeStyle.id, currentValueCm),
@@ -237,15 +255,32 @@ export function ParametricDialCard({
         Math.min(activeStyle.maxCm, Math.round(nextVal * 2) / 2),
       );
       setDraftValues((prev) => ({ ...prev, [activeStyle.id]: clamped }));
+      if (isControls) {
+        const nextGraded = gradeGarmentStyle(activeStyle.id, clamped);
+        onSaveDial(buildParametricDialReceipt(nextGraded, locale, "confirmed"));
+      }
     },
-    [activeStyle],
+    [activeStyle, isControls, locale, onSaveDial],
   );
 
-  const handleSelectStyle = useCallback((styleId: string) => {
-    setSelectedStyleId(styleId);
-    setDirectText(null);
-    setGalleryOpen(false);
-  }, []);
+  const handleSelectStyle = useCallback(
+    (styleId: string) => {
+      setSelectedStyleId(styleId);
+      setDirectText(null);
+      setGalleryOpen(false);
+      if (isControls) {
+        const target = getWardrobeStyle(styleId);
+        if (target) {
+          const existingVal = Object.prototype.hasOwnProperty.call(draftValues, styleId)
+            ? draftValues[styleId]
+            : (savedByStyleId.get(styleId)?.valueCm ?? target.defaultCm);
+          const nextGraded = gradeGarmentStyle(styleId, existingVal);
+          onSaveDial(buildParametricDialReceipt(nextGraded, locale, "confirmed"));
+        }
+      }
+    },
+    [draftValues, isControls, locale, onSaveDial, savedByStyleId],
+  );
 
   const commitDirectInput = useCallback(
     (raw: string | null) => {
@@ -267,7 +302,11 @@ export function ParametricDialCard({
 
   const handleResetBaseline = useCallback(() => {
     setDraftValues((prev) => ({ ...prev, [activeStyle.id]: activeStyle.defaultCm }));
-  }, [activeStyle]);
+    if (isControls) {
+      const nextGraded = gradeGarmentStyle(activeStyle.id, activeStyle.defaultCm);
+      onSaveDial(buildParametricDialReceipt(nextGraded, locale, "confirmed"));
+    }
+  }, [activeStyle, isControls, locale, onSaveDial]);
 
   const isAlignedWithBaseline = Math.abs(graded.deltaCm) < 0.05;
   const isAlreadyLockedAtCurrent =
@@ -310,15 +349,24 @@ export function ParametricDialCard({
     });
   }, [graded, activeStyle.measure, locale]);
 
+  const rootClassName = isVisual
+    ? "pd-visual-stage"
+    : isControls
+      ? "pd-controls-node"
+      : "pd-card";
+
   return (
     <section
-      className="pd-card"
+      className={rootClassName}
       data-parametric-dial-card="true"
+      data-variant={variant}
       data-style-id={activeStyle.id}
       data-view-mode={viewMode}
+      onPointerDown={isControls ? (e) => e.stopPropagation() : undefined}
     >
       {/* Top Bar: Decision-Ranked Top-3 Feedback Picks + Direct-to-Node + All 68 Styles toggle */}
-      <div className="pd-header pd-header-ranked">
+      {!isVisual ? (
+      <div className={isControls ? "pd-ctrl-section pd-header pd-header-ranked" : "pd-header pd-header-ranked"}>
         <div
           className="pd-chip-strip pd-ranked-strip"
           role="tablist"
@@ -422,10 +470,14 @@ export function ParametricDialCard({
           </span>
         </button>
       </div>
+      ) : null}
 
       {/* Expandable All-68 8-Group Visual Gallery Drawer (in-card, zero popup windows) */}
-      {galleryOpen ? (
-        <div className="pd-gallery-drawer" data-parametric-gallery="true">
+      {!isVisual && galleryOpen ? (
+        <div
+          className={isControls ? "pd-ctrl-section pd-ctrl-gallery" : "pd-gallery-drawer"}
+          data-parametric-gallery="true"
+        >
           <div className="pd-gallery-toolbar">
             <div className="pd-search-wrap">
               <Search size={14} className="pd-search-icon" aria-hidden="true" />
@@ -461,7 +513,7 @@ export function ParametricDialCard({
           {filteredGalleryStyles.length === 0 ? (
             <div className="pd-gallery-empty">{tx("parametricDial.emptySearch")}</div>
           ) : (
-            <div className="pd-gallery-grid">
+            <div className="pd-gallery-grid" data-scroll-list="true">
               {filteredGalleryStyles.map((style) => {
                 const isSelected = style.id === activeStyle.id;
                 const isLocked = savedByStyleId.has(style.id);
@@ -507,9 +559,118 @@ export function ParametricDialCard({
         </div>
       ) : null}
 
-      {/* Hero Editorial Drafting Stage (>= 240px tall) */}
-      <div className="pd-stage">
-        {/* Subtle top-left live identity & direct cm numeric stepper */}
+      {/* Controls-Only Flat Direct cm Stepper + View Toggle Row */}
+      {isControls ? (
+        <div className="pd-ctrl-section pd-ctrl-stepper-row">
+          <div className="pd-ctrl-title-bar">
+            <span className="pd-stage-style-name">{activeStyleTitle}</span>
+            <div className="pd-ctrl-view-seg" role="group">
+              <button
+                type="button"
+                className={`pd-view-btn${viewMode === "silhouette" ? " is-active" : ""}`}
+                onClick={() => setViewMode("silhouette")}
+              >
+                {tx("parametricDial.viewSilhouette")}
+              </button>
+              <button
+                type="button"
+                className={`pd-view-btn${viewMode === "pattern" ? " is-active" : ""}`}
+                onClick={() => setViewMode("pattern")}
+              >
+                {tx("parametricDial.viewPattern")}
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="pd-stage-metric-row"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <span className="pd-stage-metric-label">{activeMeasureLabel}</span>
+            <div className="pd-direct-stepper" role="group" aria-label={txDag("canvasDag.dial.directInputAria")}>
+              <button
+                type="button"
+                className="pd-step-btn"
+                data-dial-step-down="true"
+                aria-label={txDag("canvasDag.dial.stepDown")}
+                disabled={graded.valueCm <= activeStyle.minCm}
+                onClick={() => {
+                  setDirectText(null);
+                  setActiveValue(graded.valueCm - 0.5);
+                }}
+              >
+                -0.5
+              </button>
+              <input
+                type="number"
+                className="pd-direct-input"
+                data-dial-direct-input="true"
+                aria-label={txDag("canvasDag.dial.directInputAria")}
+                min={activeStyle.minCm}
+                max={activeStyle.maxCm}
+                step={0.5}
+                inputMode="decimal"
+                value={directText ?? formatCmValue(graded.valueCm)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setDirectText(raw);
+                  if (raw.trim() === "") return;
+                  const num = Number(raw);
+                  if (!Number.isFinite(num)) return;
+                  if (num >= activeStyle.minCm && num <= activeStyle.maxCm) {
+                    setActiveValue(num);
+                  } else if (num > activeStyle.maxCm) {
+                    setActiveValue(activeStyle.maxCm);
+                    setDirectText(formatCmValue(activeStyle.maxCm));
+                  }
+                }}
+                onBlur={() => commitDirectInput(directText)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitDirectInput(directText);
+                    event.currentTarget.blur();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    setDirectText(null);
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+              <span className="pd-direct-unit">cm</span>
+              <button
+                type="button"
+                className="pd-step-btn"
+                data-dial-step-up="true"
+                aria-label={txDag("canvasDag.dial.stepUp")}
+                disabled={graded.valueCm >= activeStyle.maxCm}
+                onClick={() => {
+                  setDirectText(null);
+                  setActiveValue(graded.valueCm + 0.5);
+                }}
+              >
+                +0.5
+              </button>
+            </div>
+            {!isAlignedWithBaseline ? (
+              <em className="pd-stage-delta">{graded.silhouette.dimension.deltaText}</em>
+            ) : null}
+          </div>
+
+          {stretchCheck.isWarning ? (
+            <span className="pd-stretch-warn" role="status">
+              <AlertTriangle size={13} aria-hidden="true" />
+              {tx("parametricDial.stretchWarn")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Hero Editorial Drafting Stage (Full & Visual) */}
+      {!isControls ? (
+      <div className={isVisual ? "pd-stage-pure" : "pd-stage"}>
+        {/* Subtle top-left live identity & direct cm numeric stepper (Full Only) */}
+        {!isVisual ? (
         <div className="pd-stage-readout">
           <span className="pd-stage-style-name">{activeStyleTitle}</span>
           <div
@@ -593,8 +754,10 @@ export function ParametricDialCard({
             </span>
           ) : null}
         </div>
+        ) : null}
 
-        {/* Single floating frosted glass capsule: Silhouette / Flat Pattern */}
+        {/* Single floating frosted glass capsule: Silhouette / Flat Pattern (Full Only) */}
+        {!isVisual ? (
         <div className="pd-view-capsule" role="group">
           <button
             type="button"
@@ -611,12 +774,13 @@ export function ParametricDialCard({
             {tx("parametricDial.viewPattern")}
           </button>
         </div>
+        ) : null}
 
         {/* Crisp Editorial SVG Drawing */}
         <svg
           viewBox={`0 0 ${DIAL_SVG_VIEW_W} ${DIAL_SVG_VIEW_H}`}
           preserveAspectRatio="xMidYMid meet"
-          className="pd-stage-svg"
+          className={isVisual ? "pd-stage-svg pd-stage-svg-visual" : "pd-stage-svg"}
           data-dial-svg="true"
           data-style-id={activeStyle.id}
           data-value-cm={graded.valueCm}
@@ -935,10 +1099,37 @@ export function ParametricDialCard({
             </g>
           )}
         </svg>
+
+        {/* Single compact frosted bottom glass capsule (Visual Only) */}
+        {isVisual ? (
+          <div className="pd-visual-capsule-wrap" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="pd-visual-capsule" data-volume-capsule="true">
+              <span className="pd-visual-capsule-name" title={activeStyleTitle}>
+                {activeStyleTitle}
+              </span>
+              <span className="pd-visual-capsule-div" aria-hidden="true" />
+              <span className="pd-visual-capsule-cm">
+                {formatCmValue(graded.valueCm)} cm
+              </span>
+              <span className="pd-visual-capsule-div" aria-hidden="true" />
+              <button
+                type="button"
+                className="pd-visual-capsule-btn"
+                data-spawn-controls="volume"
+                onClick={() => onOpenControls?.()}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>{txDag("canvasDag.visual.tuneVolume")}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
+      ) : null}
 
       {/* Continuous Tactile Slider + Fine 0.5 cm Nudge Buttons */}
-      <div className="pd-controls">
+      {!isVisual ? (
+      <div className={isControls ? "pd-ctrl-deck" : "pd-controls"}>
         <div className="pd-slider-row">
           <button
             type="button"
@@ -1069,6 +1260,7 @@ export function ParametricDialCard({
           </div>
         </div>
       </div>
+      ) : null}
     </section>
   );
 }

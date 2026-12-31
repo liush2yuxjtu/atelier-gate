@@ -11,8 +11,16 @@ import type {
 
 export const STEPS = ["photo", "views", "fabric", "volume", "details", "tryon", "send"] as const;
 export type Step = typeof STEPS[number];
-export const SATELLITE_KINDS = ["craft_detail", "pattern_2d"] as const;
+export const SATELLITE_KINDS = [
+  "craft_detail",
+  "pattern_2d",
+  "views_controls",
+  "fabric_controls",
+  "volume_controls",
+  "tryon_controls",
+] as const;
 export type SatelliteKind = typeof SATELLITE_KINDS[number];
+export type ControlSatelliteKind = "views_controls" | "fabric_controls" | "volume_controls" | "tryon_controls";
 export type NodeKind = Step | SatelliteKind;
 export type Zone = typeof LOCAL_CHECK_ZONES[number];
 export type Cloth = typeof LOCKED_COMPARE_CLOTHS[number]["id"];
@@ -95,7 +103,29 @@ export type Pattern2dNode = {
   label: string;
   labelEn: string;
 };
-export type Satellite = CraftDetailNode | Pattern2dNode;
+export type ViewsControlsNode = {
+  kind: "views_controls";
+  parentNodeId: string;
+};
+export type FabricControlsNode = {
+  kind: "fabric_controls";
+  parentNodeId: string;
+};
+export type VolumeControlsNode = {
+  kind: "volume_controls";
+  parentNodeId: string;
+};
+export type TryOnControlsNode = {
+  kind: "tryon_controls";
+  parentNodeId: string;
+};
+export type Satellite =
+  | CraftDetailNode
+  | Pattern2dNode
+  | ViewsControlsNode
+  | FabricControlsNode
+  | VolumeControlsNode
+  | TryOnControlsNode;
 export type TryOnJobStage =
   | "idle"
   | "queued"
@@ -192,6 +222,7 @@ export type GraphLineageSnapshot = {
     hasInputImage: boolean;
     isMain: boolean;
     isSatellite: boolean;
+    parentNodeId?: string;
     parentDetailsId?: string;
     orderIndex: number;
     fingerprint: string;
@@ -221,15 +252,36 @@ export type Road = {
 export type Bounds = { x: number; y: number; w: number; h: number };
 export type Position = Pick<Bounds, "x" | "y">;
 
+// T2 Non-Linear Parallel Fan-Out Topology:
+//   Col 0: photo (Input Image)
+//   Col 1: parallel fan-out branches (views, fabric, volume, details) — ALL from photo, ZERO sequential chain
+//   Col 2: tryon (Convergence Image-Set)
+//   Col 3: send (Handoff Image-Set)
 const origins: Record<Step, [number, number]> = {
-  photo: [100, 120], views: [560, 80], fabric: [1230, 95], volume: [2120, 85],
-  details: [2790, 85], tryon: [3440, 95], send: [4060, 135],
+  photo: [100, 620],
+  views: [620, 40],
+  fabric: [620, 590],
+  volume: [620, 1140],
+  details: [620, 1690],
+  tryon: [1180, 600],
+  send: [1760, 640],
 };
 
+// Scheme C · Freepik Spaces: compact pure-visual hero nodes + generously sized non-scrolling control satellites
 const sizes: Record<NodeKind, [number, number]> = {
-  photo: [340, 470], views: [560, 470], fabric: [780, 560], volume: [540, 560],
-  details: [520, 560], tryon: [500, 560], send: [440, 430],
-  craft_detail: [380, 500], pattern_2d: [580, 540],
+  photo: [340, 470],
+  views: [360, 470],
+  fabric: [380, 490],
+  volume: [380, 490],
+  details: [380, 490],
+  tryon: [420, 520],
+  send: [420, 440],
+  craft_detail: [400, 560],
+  pattern_2d: [580, 560],
+  views_controls: [390, 390],
+  fabric_controls: [450, 580],
+  volume_controls: [460, 620],
+  tryon_controls: [460, 620],
 };
 
 export function isStep(kind: NodeKind): kind is Step {
@@ -237,7 +289,24 @@ export function isStep(kind: NodeKind): kind is Step {
 }
 
 export function isSatellite(data: Content): data is Satellite {
-  return data.kind === "craft_detail" || data.kind === "pattern_2d";
+  return (SATELLITE_KINDS as readonly string[]).includes(data.kind);
+}
+
+export function satelliteParentId(data: Satellite): string {
+  if (data.kind === "craft_detail" || data.kind === "pattern_2d") {
+    return data.parentDetailsId;
+  }
+  return data.parentNodeId;
+}
+
+export function controlSatelliteKindFor(step: Step): ControlSatelliteKind | null {
+  switch (step) {
+    case "views": return "views_controls";
+    case "fabric": return "fabric_controls";
+    case "volume": return "volume_controls";
+    case "tryon": return "tryon_controls";
+    default: return null;
+  }
 }
 
 function defaultTier(fabric: GarmentPackage["fabric"]): FabricElasticityTier {
@@ -279,12 +348,25 @@ export function initialRoad(base: GarmentPackage): Road {
     { kind: "volume", mode: "silhouettes", zone, ratios: {}, dials: spec.parametricDials ?? [] },
     { kind: "details", mode: "crafts", dot: "collar", fit: "regular", size: "M", sized: false,
       quality: spec.feel.qualityTier ?? "standard", closure: base.closure, crafts: spec.localCrafts ?? [] },
-    { kind: "tryon" }, { kind: "send" },
+    { kind: "tryon", inputIds: ["photo", "views", "fabric", "volume", "details"] },
+    { kind: "send" },
   ];
+  const initialParentsFor = (kind: Step): string[] => {
+    if (kind === "photo") return [];
+    if (kind === "views" || kind === "fabric" || kind === "volume" || kind === "details") return ["photo"];
+    if (kind === "tryon") return ["photo", "views", "fabric", "volume", "details"];
+    return ["tryon"];
+  };
   return {
     version: 1, preset: base.id,
     cards: values.map(data => ({
-      id: data.kind, data, x: origins[data.kind][0], y: origins[data.kind][1], index: 0,
+      id: data.kind,
+      data,
+      x: origins[data.kind][0],
+      y: origins[data.kind][1],
+      index: 0,
+      parentIds: initialParentsFor(data.kind),
+      ...(data.kind !== "photo" ? { targetImageId: "photo" } : {}),
     })),
     main: Object.fromEntries(STEPS.map(k => [k, k])) as Road["main"],
     next: Object.fromEntries(STEPS.map(k => [k, 1])) as Road["next"],
@@ -349,10 +431,10 @@ export function adjustZone(volume: Volume, zone: Zone, ratio: number): Volume {
 
 export function cardSize(data: Content, source: string) {
   let [w, h] = sizes[data.kind];
-  if (data.kind === "views" && (data.byPhoto[source]?.options[data.focus]?.length ?? 0) < 2) w = 350;
-  if (data.kind === "fabric" && data.mode === "single") [w, h] = [380, 470];
-  if (data.kind === "volume" && data.mode === "local3d") [w, h] = [410, 410];
-  if (data.kind === "details" && data.mode === "quick") [w, h] = [350, 470];
+  if (data.kind === "views" && (data.byPhoto[source]?.options[data.focus]?.length ?? 0) >= 2) w = 540;
+  if (data.kind === "fabric" && data.mode === "single") [w, h] = [380, 490];
+  if (data.kind === "volume" && data.mode === "local3d") [w, h] = [380, 490];
+  if (data.kind === "details" && data.mode === "quick") [w, h] = [360, 490];
   return { w, h };
 }
 
@@ -379,7 +461,15 @@ function insert(road: Road, from: Card, data: Content, position?: Position, meta
   const kind = data.kind;
   const { x, y } = position ?? spaceBelow(road, from);
   if (isSatellite(data)) {
-    const nextSat = { craft_detail: 1, pattern_2d: 1, ...(road.nextSatellite ?? {}) };
+    const nextSat: Record<SatelliteKind, number> = {
+      craft_detail: 1,
+      pattern_2d: 1,
+      views_controls: 1,
+      fabric_controls: 1,
+      volume_controls: 1,
+      tryon_controls: 1,
+      ...(road.nextSatellite ?? {}),
+    };
     const index = nextSat[data.kind];
     return {
       ...road,
@@ -511,12 +601,22 @@ export function resolveParentIds(road: Road, card: Card): string[] {
     return card.parentIds.filter((id) => existing.has(id) && id !== card.id);
   }
   if (isSatellite(card.data)) {
-    return existing.has(card.data.parentDetailsId) ? [card.data.parentDetailsId] : [];
+    const pid = satelliteParentId(card.data);
+    return existing.has(pid) ? [pid] : [];
   }
+  // Legacy fallback without hardcoded linear chain: parallel fan-out from photo -> tryon -> send
   const kind = card.data.kind;
-  const idx = STEPS.indexOf(kind);
   if (road.main[kind] === card.id) {
-    return idx > 0 ? [road.main[STEPS[idx - 1]]] : [];
+    if (kind === "views" || kind === "fabric" || kind === "volume" || kind === "details") {
+      return existing.has(road.main.photo) ? [road.main.photo] : [];
+    }
+    if (kind === "tryon") {
+      return [road.main.photo, road.main.views, road.main.fabric, road.main.volume, road.main.details]
+        .filter((id) => existing.has(id) && id !== card.id);
+    }
+    if (kind === "send") {
+      return existing.has(road.main.tryon) ? [road.main.tryon] : [];
+    }
   }
   // Non-main legacy card with no explicit parentIds is fail-closed ungrounded!
   return [];
@@ -643,6 +743,31 @@ export function spawnVolumeDialNode(
   });
 }
 
+export function spawnControlNode(
+  road: Road,
+  parentCard: Card,
+): { road: Road; nodeId: string } | null {
+  const realParent = road.cards.find((c) => c.id === parentCard.id) ?? parentCard;
+  if (isSatellite(realParent.data)) return null;
+  const ctrlKind = controlSatelliteKindFor(realParent.data.kind);
+  if (!ctrlKind) return null;
+  const existing = road.cards.find(
+    (c) =>
+      c.data.kind === ctrlKind &&
+      isSatellite(c.data) &&
+      satelliteParentId(c.data) === realParent.id,
+  );
+  if (existing) return { road, nodeId: existing.id };
+  const targetImg = resolveCardTargetImage(road, realParent);
+  const pos = spaceBeside(road, realParent, ctrlKind);
+  const data: Satellite = { kind: ctrlKind, parentNodeId: realParent.id };
+  const nextRoad = insert(road, realParent, data, pos, {
+    parentIds: [realParent.id],
+    ...(targetImg.grounded ? { targetImageId: targetImg.photoCardId } : {}),
+  });
+  return { road: nextRoad, nodeId: nextRoad.cards[nextRoad.cards.length - 1].id };
+}
+
 function cardDataFingerprint(card: Card): string {
   const d = card.data;
   switch (d.kind) {
@@ -663,6 +788,11 @@ function cardDataFingerprint(card: Card): string {
       return `craft_detail:${d.parentDetailsId}:${d.zone}`;
     case "pattern_2d":
       return `pattern_2d:${d.parentDetailsId}:${d.entryId}:${d.atlasRefId}`;
+    case "views_controls":
+    case "fabric_controls":
+    case "volume_controls":
+    case "tryon_controls":
+      return `${d.kind}:${d.parentNodeId}`;
     case "tryon":
     case "send":
       return `${d.kind}:${(d.controlLocks ?? []).join(",")}:${d.controlNote ?? ""}:${d.avoidNote ?? ""}:${JSON.stringify(d.preferredByStep ?? {})}`;
@@ -682,7 +812,8 @@ export function evaluateLiveGraph(road: Road, sinkId?: string): LiveGraphEvaluat
     hasInputImage: card.data.kind === "photo" ? Boolean(card.data.image?.trim()) : true,
     isMain: !isSatellite(card.data) && road.main[card.data.kind] === card.id,
     isSatellite: isSatellite(card.data),
-    parentDetailsId: isSatellite(card.data) ? card.data.parentDetailsId : undefined,
+    parentNodeId: isSatellite(card.data) ? satelliteParentId(card.data) : undefined,
+    parentDetailsId: isSatellite(card.data) ? satelliteParentId(card.data) : undefined,
     orderIndex: card.index,
     fingerprint: cardDataFingerprint(card),
   }));
@@ -708,7 +839,12 @@ export function buildGraphLineageSnapshot(road: Road, sinkId: string): GraphLine
     hasInputImage: card.data.kind === "photo" ? Boolean(card.data.image?.trim()) : true,
     isMain: !isSatellite(card.data) && road.main[card.data.kind] === card.id,
     isSatellite: isSatellite(card.data),
-    ...(isSatellite(card.data) ? { parentDetailsId: card.data.parentDetailsId } : {}),
+    ...(isSatellite(card.data)
+      ? {
+          parentNodeId: satelliteParentId(card.data),
+          parentDetailsId: satelliteParentId(card.data),
+        }
+      : {}),
     orderIndex: card.index,
     fingerprint: cardDataFingerprint(card),
   }));
@@ -874,11 +1010,10 @@ export function selectConflictWinner(
 export function wireNodeToInputSource(road: Road, cardId: string): Road {
   const card = road.cards.find((c) => c.id === cardId);
   if (!card || card.data.kind === "photo" || isSatellite(card.data)) return road;
-  const idx = isStep(card.data.kind) ? STEPS.indexOf(card.data.kind) : -1;
-  // Prefer connecting from the immediate upstream mainline step if it is grounded, else main photo
-  const candidates: string[] = [];
-  if (idx > 0) candidates.push(road.main[STEPS[idx - 1]]);
-  candidates.push(road.main.photo);
+  // Non-linear fan-out: wire directly from main photo (or tryon for send)
+  const candidates = card.data.kind === "send"
+    ? [road.main.tryon, road.main.photo]
+    : [road.main.photo];
   for (const sourceId of candidates) {
     if (canConnectNodes(road, sourceId, cardId)) {
       const next = connectNodes(road, sourceId, cardId);
@@ -934,22 +1069,6 @@ function collectAllEdges(road: Road): Array<{ from: string; to: string }> {
   const byId = new Map(road.cards.map((c) => [c.id, c]));
   const seen = new Set<string>();
   const edges: Array<{ from: string; to: string }> = [];
-  for (let i = 0; i < STEPS.length - 1; i++) {
-    const from = road.main[STEPS[i]];
-    const to = road.main[STEPS[i + 1]];
-    const toCard = byId.get(to);
-    if (!byId.has(from) || !toCard) continue;
-    // Respect explicit inputIds / parentIds (including explicit `[]`) even for tryon mainline!
-    const explicitTryOnInputs = toCard.data.kind === "tryon" ? toCard.data.inputIds : undefined;
-    if (explicitTryOnInputs !== undefined) {
-      if (!explicitTryOnInputs.includes(from)) continue;
-    } else if (toCard.parentIds !== undefined) {
-      if (!toCard.parentIds.includes(from)) continue;
-    }
-    const key = `${from}->${to}`;
-    seen.add(key);
-    edges.push({ from, to });
-  }
   for (const card of road.cards) {
     for (const pid of resolveParentIds(road, card)) {
       if (!byId.has(pid) || pid === card.id) continue;
@@ -1037,15 +1156,10 @@ export function connectNodes(road: Road, fromId: string, toId: string): Road {
 export function disconnectNodes(road: Road, fromId: string, toId: string): Road {
   const target = road.cards.find((c) => c.id === toId);
   if (!target || isSatellite(target.data)) return road;
-  // Never disconnect the core 7-step mainline spine directly
-  if (
-    isStep(target.data.kind) &&
-    road.main[target.data.kind] === toId
-  ) {
-    const idx = STEPS.indexOf(target.data.kind);
-    if (idx > 0 && road.main[STEPS[idx - 1]] === fromId && target.data.kind !== "tryon") {
-      return road;
-    }
+  // Preserve core send -> tryon sink link when it is the sole mainline anchor
+  if (target.data.kind === "send" && road.main.send === toId && fromId === road.main.tryon) {
+    const parents = resolveParentIds(road, target);
+    if (parents.length <= 1) return road;
   }
   const currentParents = resolveParentIds(road, target);
   if (!currentParents.includes(fromId)) return road;
@@ -1187,27 +1301,39 @@ export function tidyRoadLayout(road: Road): Road {
     }
   }
 
-  // 3. Stack unlocked sibling option cards cleanly below their mainline column
+  // 3. Place unlocked sibling option cards cleanly without overlapping parallel branches
+  const fanOutSteps: readonly Step[] = ["views", "fabric", "volume", "details"];
   for (const step of STEPS) {
     const mainId = road.main[step];
     const anchor = posById.get(mainId) ?? { x: origins[step][0], y: origins[step][1] };
     const mainCardObj = road.cards.find((c) => c.id === mainId)!;
-    let cursorY = anchor.y + cardSize(mainCardObj.data, mainPhoto.source).h + 134;
+    const mainSz = cardSize(mainCardObj.data, mainPhoto.source);
     const siblings = road.cards
       .filter((c) => !isSatellite(c.data) && c.data.kind === step && c.id !== mainId)
       .sort((a, b) => a.index - b.index);
-    for (const sib of siblings) {
-      if (posById.has(sib.id)) continue;
-      posById.set(sib.id, { x: anchor.x, y: cursorY });
-      cursorY += cardSize(sib.data, mainPhoto.source).h + 134;
+    if (fanOutSteps.includes(step)) {
+      // Fan-out siblings extend horizontally to the left/right? Place cleanly to the right of their row
+      let cursorX = anchor.x + mainSz.w + 84;
+      for (const sib of siblings) {
+        if (posById.has(sib.id)) continue;
+        posById.set(sib.id, { x: cursorX, y: anchor.y });
+        cursorX += cardSize(sib.data, mainPhoto.source).w + 84;
+      }
+    } else {
+      let cursorY = anchor.y + mainSz.h + 120;
+      for (const sib of siblings) {
+        if (posById.has(sib.id)) continue;
+        posById.set(sib.id, { x: anchor.x, y: cursorY });
+        cursorY += cardSize(sib.data, mainPhoto.source).h + 120;
+      }
     }
   }
 
-  // 4. Place unlocked satellites cleanly beside their parent Details node
+  // 4. Place unlocked satellites cleanly beside their parent visual node
   const satOffsets = new Map<string, number>();
   for (const card of road.cards) {
     if (!isSatellite(card.data) || posById.has(card.id)) continue;
-    const parentId = card.data.parentDetailsId;
+    const parentId = satelliteParentId(card.data);
     const parentCard = road.cards.find((c) => c.id === parentId) ?? mainCard(road, "details");
     const parentPos = posById.get(parentCard.id) ?? { x: parentCard.x, y: parentCard.y };
     const parentSize = cardSize(parentCard.data, mainPhoto.source);
@@ -1379,9 +1505,8 @@ export function adopt(road: Road, id: string): Road {
       main[value.kind] = match.id;
     }
   }
-  const stepIdx = STEPS.indexOf(data.kind);
-  const nextStep = stepIdx >= 0 && stepIdx < STEPS.length - 1 ? STEPS[stepIdx + 1] : null;
-  const prevStep = stepIdx > 0 ? STEPS[stepIdx - 1] : null;
+  const isFanOutStep =
+    data.kind === "views" || data.kind === "fabric" || data.kind === "volume" || data.kind === "details";
 
   return {
     ...road,
@@ -1391,12 +1516,28 @@ export function adopt(road: Road, id: string): Road {
       if (c.id === prevMainId && c.data.kind !== "photo" && c.parentIds === undefined) {
         return { ...c, parentIds: prevMainParents };
       }
-      // Promoted card reconnects to mainline upstream if it was ungrounded
-      if (c.id === id && prevStep && c.parentIds !== undefined && c.parentIds.length === 0) {
-        return { ...c, parentIds: [main[prevStep]] };
+      // Promoted card reconnects to photo if it was ungrounded
+      if (c.id === id && isFanOutStep && c.parentIds !== undefined && c.parentIds.length === 0) {
+        return { ...c, parentIds: [main.photo] };
       }
-      // Downstream mainline neighbor retargets its spine parent from old main to promoted card
-      if (nextStep && c.id === main[nextStep] && c.parentIds?.includes(prevMainId)) {
+      // Retarget tryon / send parents & inputIds from old main to promoted card
+      if (isFanOutStep && c.id === main.tryon) {
+        const nextParentIds = c.parentIds
+          ? Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid))))
+          : undefined;
+        const nextInputIds =
+          c.data.kind === "tryon" && c.data.inputIds
+            ? Array.from(new Set(c.data.inputIds.map((pid) => (pid === prevMainId ? id : pid))))
+            : undefined;
+        return {
+          ...c,
+          ...(nextParentIds ? { parentIds: nextParentIds } : {}),
+          ...(nextInputIds && c.data.kind === "tryon"
+            ? { data: { ...c.data, inputIds: nextInputIds } }
+            : {}),
+        };
+      }
+      if (data.kind === "tryon" && c.id === main.send && c.parentIds?.includes(prevMainId)) {
         return {
           ...c,
           parentIds: Array.from(new Set(c.parentIds.map((pid) => (pid === prevMainId ? id : pid)))),
@@ -1412,7 +1553,7 @@ export function removeOption(road: Road, id: string): Road {
   return {
     ...road,
     cards: road.cards
-      .filter(c => c.id !== id && !(isSatellite(c.data) && c.data.parentDetailsId === id))
+      .filter(c => c.id !== id && !(isSatellite(c.data) && satelliteParentId(c.data) === id))
       .map(c => {
         const nextParentIds = c.parentIds?.filter(pid => pid !== id);
         const nextInputIds = isOutput(c.data) && c.data.inputIds
@@ -1442,6 +1583,15 @@ export function validRoad(value: unknown, preset: string): value is Road {
     if (isSatellite(c.data)) {
       if (c.data.kind === "craft_detail" && typeof c.data.parentDetailsId !== "string") return false;
       if (c.data.kind === "pattern_2d" && (typeof c.data.parentDetailsId !== "string" || typeof c.data.atlasRefId !== "string")) return false;
+      if (
+        (c.data.kind === "views_controls" ||
+          c.data.kind === "fabric_controls" ||
+          c.data.kind === "volume_controls" ||
+          c.data.kind === "tryon_controls") &&
+        typeof c.data.parentNodeId !== "string"
+      ) {
+        return false;
+      }
       ids.add(c.id);
       continue;
     }

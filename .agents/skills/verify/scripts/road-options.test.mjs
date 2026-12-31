@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SAMPLE_PRESETS } from "../../../../src/lib/samples.ts";
 import {
-  STEPS, initialRoad, choices, compose, mainCard, adjustZone, duplicate, editCard, adopt,
+  STEPS, initialRoad, choices, compose, mainCard, adjustZone, duplicate, editCard, adopt, resolveParentIds,
   removeOption, currentViews, validRoad, forCard, variantLetter, applyReference, fabricTier, sameLook,
 } from "../../../../src/components/road/roadState.ts";
 
@@ -11,6 +11,23 @@ const start = () => initialRoad(base);
 const fresh = (r, kind) => duplicate(r, mainCard(r, kind));
 const look = r => compose(base, choices(r));
 const option = r => r.cards.at(-1);
+
+test("initialRoad fans out four parallel branches and converges all five inputs through Try-On to Send", () => {
+  const road = start();
+  const inputs = ["photo", "views", "fabric", "volume", "details"];
+  const expectedParents = {
+    photo: [],
+    views: ["photo"],
+    fabric: ["photo"],
+    volume: ["photo"],
+    details: ["photo"],
+    tryon: inputs,
+    send: ["tryon"],
+  };
+  assert.deepEqual(Object.fromEntries(road.cards.map((card) => [card.id, card.parentIds])), expectedParents);
+  assert.deepEqual(Object.fromEntries(road.cards.map((card) => [card.id, resolveParentIds(road, card)])), expectedParents);
+  assert.deepEqual(mainCard(road, "tryon").data.inputIds, inputs);
+});
 
 test("visual review follows a saved look without promoting a draft or a different look", () => {
   let road = start();

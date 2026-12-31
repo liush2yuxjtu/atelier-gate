@@ -19,7 +19,14 @@ export const INPUT_STEP_KINDS = Object.freeze([
   "volume",
   "details",
 ]);
-export const SATELLITE_NODE_KINDS = Object.freeze(["craft_detail", "pattern_2d"]);
+export const SATELLITE_NODE_KINDS = Object.freeze([
+  "craft_detail",
+  "pattern_2d",
+  "views_controls",
+  "fabric_controls",
+  "volume_controls",
+  "tryon_controls",
+]);
 export const EXCLUDE_REASONS = Object.freeze([
   "no_input_source",
   "no_image_set_target",
@@ -98,6 +105,12 @@ export function computeLiveSubgraph({
       hasInputImage: raw.hasInputImage !== false,
       isMain: Boolean(raw.isMain),
       isSatellite: Boolean(raw.isSatellite) || SATELLITE_SET.has(String(raw.kind || "")),
+      parentNodeId:
+        typeof raw.parentNodeId === "string"
+          ? raw.parentNodeId
+          : typeof raw.parentDetailsId === "string"
+            ? raw.parentDetailsId
+            : undefined,
       parentDetailsId: typeof raw.parentDetailsId === "string" ? raw.parentDetailsId : undefined,
       orderIndex: typeof raw.orderIndex === "number" && Number.isFinite(raw.orderIndex) ? raw.orderIndex : 0,
       fingerprint: typeof raw.fingerprint === "string" ? raw.fingerprint : "",
@@ -167,7 +180,8 @@ export function computeLiveSubgraph({
 
   const liveSet = new Set(coreLiveSet);
   for (const node of nodeById.values()) {
-    if (node.isSatellite && node.parentDetailsId && coreLiveSet.has(node.parentDetailsId)) {
+    const parentId = node.parentNodeId || node.parentDetailsId;
+    if (node.isSatellite && parentId && coreLiveSet.has(parentId)) {
       liveSet.add(node.id);
     }
   }
@@ -186,8 +200,9 @@ export function computeLiveSubgraph({
   for (const node of nodeById.values()) {
     if (liveSet.has(node.id)) continue;
     if (node.isSatellite) {
-      if (node.parentDetailsId && nodeById.has(node.parentDetailsId)) {
-        excludedReasons[node.id] = classifyNonSatellite(node.parentDetailsId);
+      const parentId = node.parentNodeId || node.parentDetailsId;
+      if (parentId && nodeById.has(parentId)) {
+        excludedReasons[node.id] = classifyNonSatellite(parentId);
       } else {
         excludedReasons[node.id] = "both_unwired";
       }

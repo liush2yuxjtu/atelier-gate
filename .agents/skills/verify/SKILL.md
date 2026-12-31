@@ -31,6 +31,25 @@ For stock, construction, feel or measurements, run the stock reader verifier doc
 - Use loopback HTTP or CLI harnesses on the MacBook Air. Use Boat for headless Chromium.
 - Keep developer verification skills in `.agents/skills/` and `<module>/.agents/skills/verify/`.
 
+## Canvas Node Zero-Scroll, Zero-Cards-on-Cards & Non-Linear Topology
+
+Run this gate for changes to canvas node content, sizing, CSS, controls, or graph wiring. Run from the Atelier Gate root. Use Boat for the built-browser step.
+
+```bash
+node scripts/verify-design-system.mjs
+node --test .agents/skills/verify/scripts/road-options.test.mjs .agents/skills/verify/scripts/canvas-dag.test.mjs
+pnpm build
+python3 site/.agents/skills/verify/scripts/canvas_scroll_and_surface_live.py /tmp/atelier-gate-canvas
+```
+
+- The static verifier checks the canvas governance tokens. It blocks scroll declarations on `.fc-media` and `.fc-media-panel`.
+- Chromium checks `1440×900`, `520×900`, and `390×844`. Require zero inner scroll traps and zero clipped controls at each size. The extent tolerance is 2 px in both axes on the node and media wrapper. Only explicitly tagged catalog lists in satellite nodes may scroll vertically.
+- Each visual node needs a hero area ratio of at least `0.75` and a nested card depth of at most `1`.
+- On a fresh canvas, verify direct Photo wires to Views, Fabric, Volume, and Details. All five inputs feed Try-On. Try-On feeds Send. Reject sequential edges between branch nodes.
+- On desktop, spawn Fabric and Volume controls. Require two visible satellites with live parent wires and no scroll traps.
+
+Read `report.json` and the screenshots. Pass only when both verifiers and the unit suite exit `0`. See the [site skill](../../../site/.agents/skills/verify/SKILL.md) for baseline captures.
+
 ## Find the change
 
 Establish the full diff range in git (a change may span multiple commits or uncommitted edits):
@@ -86,8 +105,8 @@ Resolution order for each touched subtree:
 
 ## Drive it
 
-For the default FLORA canvas, run `node --test .agents/skills/verify/scripts/road-options.test.mjs`.
-Follow the site skill's **Single road and same-stage options** check on Boat using the built app.
+For the default FLORA canvas, run the canvas gate above.
+Use the site skill's legacy path only for builds with the sequential stepper.
 Keep the default route and the `?view=classic` checks separate.
 
 Exercise the smallest representative path that makes the changed code run end-to-end through the real interface:

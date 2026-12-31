@@ -2155,3 +2155,257 @@
     color: var(--flora-bar-ink, #171614);
   }
 }
+
+/* ============================================================================
+ * Scheme C · Pure Full-Bleed Volume Visual Stage (variant="visual")
+ * Edge-to-edge warm drafting paper, >= 85% SVG height, single bottom capsule
+ * ============================================================================ */
+
+.pd-visual-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #faf8f4;
+  background-image:
+    linear-gradient(to right, rgba(24, 23, 21, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 23, 21, 0.032) 1px, transparent 1px);
+  background-size: 20px 20px;
+  color: var(--ink, #171614);
+  font-size: 13px;
+}
+
+.pd-stage-pure {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 8px 52px;
+  box-sizing: border-box;
+}
+
+.pd-stage-svg.pd-stage-svg-visual {
+  width: 100%;
+  height: 100%;
+  min-height: 85%;
+  display: block;
+  color: #171614;
+}
+
+.pd-visual-capsule-wrap {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pd-visual-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 23, 21, 0.1);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 28px -10px rgba(23, 22, 20, 0.18);
+  pointer-events: auto;
+  font-size: 13px;
+}
+
+.pd-visual-capsule-name {
+  padding: 0 8px 0 9px;
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  color: #171614;
+}
+
+.pd-visual-capsule-cm {
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted, #56585e);
+  white-space: nowrap;
+}
+
+.pd-visual-capsule-div {
+  width: 1px;
+  height: 16px;
+  background: rgba(24, 23, 21, 0.14);
+  flex-shrink: 0;
+}
+
+.pd-visual-capsule-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #171614;
+  color: #ffffff;
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 140ms ease;
+}
+
+.pd-visual-capsule-btn:hover {
+  background: var(--accent, #d9381e);
+}
+
+/* ============================================================================
+ * Scheme C · Flat Single-Surface Volume Control Satellite (variant="controls")
+ * Zero nested white-on-gray cards — single flat paper with 1px hairlines
+ * ============================================================================ */
+
+.pd-controls-node {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #171614);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.pd-ctrl-section {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(24, 23, 21, 0.08);
+}
+
+.pd-ctrl-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface, #ffffff);
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.pd-ctrl-gallery .pd-gallery-grid {
+  max-height: 168px;
+}
+
+.pd-ctrl-stepper-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pd-ctrl-title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pd-ctrl-view-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 23, 21, 0.1);
+  background: #faf8f4;
+}
+
+.pd-ctrl-deck {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+}
+
+.pd-ctrl-deck .pd-measures-strip {
+  padding-top: 8px;
+  border-top: 1px solid rgba(24, 23, 21, 0.08);
+  gap: 8px 12px;
+}
+
+.pd-ctrl-deck .pd-measure-cell {
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.pd-ctrl-deck .pd-footer {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+/* Flat Local3D controls inside volume_controls satellite */
+.pd-local3d-controls {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #171614);
+  font-size: 13px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.pd-local3d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(24, 23, 21, 0.08);
+}
+
+.pd-local3d-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink, #171614);
+}
+
+.pd-local3d-val {
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted, #56585e);
+}
+
+.pd-local3d-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(24, 23, 21, 0.08);
+}

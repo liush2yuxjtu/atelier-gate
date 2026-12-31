@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { verifyGraphLineagePayload } from "../../../../shared/graph-lineage.mjs";
 import {
   STEPS,
   addLinkedNode,
   adjustZone,
+  buildGraphLineageSnapshot,
   canConnectNodes,
   choices,
   connectNodes,
@@ -22,10 +24,13 @@ import {
   resolveCardSourcePhoto,
   resolveCardTargetImage,
   resolveLineageSet,
+  resolveParentIds,
   resolveSendInputs,
   resolveTryOnInputs,
   retargetCardImage,
+  satelliteParentId,
   selectConflictWinner,
+  spawnControlNode,
   spawnCraftDetailNode,
   spawnPattern2dNode,
   spawnVolumeDialNode,
@@ -345,6 +350,100 @@ test("DAG helpers preserve lineage, satellites, volume branching, multi-input Tr
   assert.equal(validRoad(road, base.id), true);
 });
 
+test("control satellites deduplicate per parent and inherit live and excluded lineage on both sides", () => {
+  const base = SAMPLE_PRESETS[0].garment;
+  let road = initialRoad(base);
+  const satellites = new Map();
+  for (const [step, kind] of [
+    ["views", "views_controls"],
+    ["fabric", "fabric_controls"],
+    ["volume", "volume_controls"],
+    ["tryon", "tryon_controls"],
+  ]) {
+    const parent = mainCard(road, step);
+    const spawned = spawnControlNode(road, parent);
+    assert.ok(spawned, kind);
+    road = spawned.road;
+    const satellite = road.cards.find((card) => card.id === spawned.nodeId);
+    assert.equal(satellite.data.kind, kind);
+    assert.equal(satellite.data.parentNodeId, parent.id);
+    assert.equal(satelliteParentId(satellite.data), parent.id);
+    assert.deepEqual(resolveParentIds(road, satellite), [parent.id]);
+    assert.equal(satellite.targetImageId, road.main.photo);
+    const repeated = spawnControlNode(road, parent);
+    assert.equal(repeated.nodeId, satellite.id);
+    assert.equal(repeated.road, road);
+    satellites.set(parent.id, satellite.id);
+  }
+  assert.equal(road.cards.length, STEPS.length + satellites.size);
+  assert.equal(validRoad(road, base.id), true);
+
+  const verifyLineage = (graph) => {
+    const client = evaluateLiveGraph(graph, "send");
+    const server = verifyGraphLineagePayload(buildGraphLineageSnapshot(graph, "send"));
+    assert.equal(server.provided, true);
+    assert.equal(server.valid, true);
+    assert.equal(server.lineage.verifiedByServer, true);
+    assert.deepEqual(server.lineage.liveNodeIds, client.liveNodeIds);
+    assert.deepEqual(
+      Object.fromEntries(server.lineage.excludedNodes.map(({ id, reason }) => [id, reason])),
+      client.excludedReasons,
+    );
+    assert.equal(server.lineage.liveGraphHash, client.liveGraphHash);
+    return client;
+  };
+  const live = verifyLineage(road);
+  for (const [parent, satellite] of satellites) {
+    assert.ok(live.liveNodeIds.includes(parent), parent);
+    assert.ok(live.liveNodeIds.includes(satellite), satellite);
+    assert.ok(live.liveEdges.includes(`${parent}->${satellite}`), satellite);
+  }
+
+  for (const step of ["views", "fabric", "volume"]) {
+    road = disconnectNodes(road, "photo", step);
+  }
+  const disconnected = verifyLineage(road);
+  for (const parent of ["views", "fabric", "volume"]) {
+    assert.equal(disconnected.excludedReasons[parent], "no_input_source", parent);
+    assert.equal(disconnected.excludedReasons[satellites.get(parent)], "no_input_source", parent);
+  }
+
+  road = connectNodes(road, "photo", "send");
+  road = disconnectNodes(road, "tryon", "send");
+  const otherSink = verifyLineage(road);
+  assert.equal(otherSink.excludedReasons.tryon, "other_image_set");
+  assert.equal(otherSink.excludedReasons[satellites.get("tryon")], "other_image_set");
+});
+
+test("tidyRoadLayout preserves parallel wiring, restores branch positions, and leaves locked nodes pinned", () => {
+  const initial = initialRoad(SAMPLE_PRESETS[0].garment);
+  const position = (road, step) => {
+    const { x, y } = mainCard(road, step);
+    return [x, y];
+  };
+  const moved = {
+    ...initial,
+    cards: initial.cards.map((card) => ["views", "fabric", "volume", "details"].includes(card.id)
+      ? { ...card, x: card.x + 200, y: card.y + 350 }
+      : card),
+  };
+  const locked = toggleCardLock(moved, "views");
+  const tidied = tidyRoadLayout(locked);
+  assert.equal(mainCard(tidied, "views").locked, true);
+  assert.deepEqual(position(tidied, "views"), position(moved, "views"));
+  for (const step of ["fabric", "volume", "details"]) {
+    assert.deepEqual(position(tidied, step), position(initial, step));
+  }
+  const { liveEdges } = evaluateLiveGraph(tidied, "send");
+  assert.deepEqual(liveEdges, evaluateLiveGraph(initial, "send").liveEdges);
+  for (const step of ["views", "fabric", "volume", "details"]) {
+    assert.ok(liveEdges.includes(`photo->${step}`), step);
+    assert.ok(liveEdges.includes(`${step}->tryon`), step);
+  }
+  assert.ok(liveEdges.includes("tryon->send"));
+  assert.equal(validRoad(tidied, initial.preset), true);
+});
+
 test("strict branch lineage: Reach+(photo) ∩ Reach-(tryon|send), zero silent fallback, diamond conflict switcher, and 20-mutation excluded-node non-interference", () => {
   const initial = initialRoad(SAMPLE_PRESETS[0].garment);
   let road = initial;
@@ -404,18 +503,19 @@ test("strict branch lineage: Reach+(photo) ∩ Reach-(tryon|send), zero silent f
   for (const sink of [tryon, send]) {
     assert.deepEqual(evaluateLiveGraph(emptyPhoto, sink).liveNodeIds, []);
   }
-  const emptyTryOnParents = {
+  const emptyTryOnInputs = {
     ...initial,
-    cards: initial.cards.map((item) => item.id === tryon ? { ...item, parentIds: [] } : item),
+    cards: initial.cards.map((item) => item.id === tryon
+      ? { ...item, parentIds: [], data: { ...item.data, inputIds: [] } }
+      : item),
   };
-  assert.deepEqual(evaluateLiveGraph(emptyTryOnParents, tryon).liveNodeIds, []);
+  assert.deepEqual(evaluateLiveGraph(emptyTryOnInputs, tryon).liveNodeIds, []);
 
   // Keep the photo path live while excluding the mainline fabric, volume, and details.
   road = disconnectNodes(road, liveFabric, tryon);
-  road = {
-    ...road,
-    cards: road.cards.map((item) => item.id === fabric ? { ...item, parentIds: [] } : item),
-  };
+  for (const id of [fabric, volume, details]) {
+    road = disconnectNodes(road, photo, id);
+  }
   const baselineTryOn = resolveTryOn();
   const baselineSend = resolveSend();
   for (const id of [fabric, volume, details]) {
@@ -578,7 +678,7 @@ test("responsive viewport layout adapts cleanly between portrait (460x840) and w
   assert.match(floraCss, /\.fc-shell\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*width:\s*100%;/s);
 });
 
-test("controllability graph primitives: acyclic connect/disconnect, retarget, lock, tidy, lineage, undo/redo, and Try-On version history", async () => {
+test("controllability graph primitives: acyclic connect/disconnect, retarget, lineage, undo/redo, and Try-On version history", async () => {
   const base = SAMPLE_PRESETS[0].garment;
   let road = initialRoad(base);
 
@@ -602,11 +702,14 @@ test("controllability graph primitives: acyclic connect/disconnect, retarget, lo
   assert.ok(lineage.descendants.has("send"));
   assert.ok(lineage.edges.has(`${fab2Id}->tryon`));
 
-  // 3. Disconnect removes custom wire cleanly without breaking mainline spine
+  // 3. Each fan-out wire is editable independently. Send keeps its sole Try-On input.
   const unwired = disconnectNodes(wired, fab2Id, "tryon");
   assert.ok(!unwired.cards.find((c) => c.id === "tryon").data.inputIds.includes(fab2Id));
-  const spineSafe = disconnectNodes(unwired, "photo", "views");
-  assert.equal(spineSafe, unwired, "mainline spine photo->views cannot be severed");
+  const detachedViews = disconnectNodes(unwired, "photo", "views");
+  assert.deepEqual(resolveParentIds(detachedViews, mainCard(detachedViews, "views")), []);
+  assert.equal(evaluateLiveGraph(detachedViews, "send").excludedReasons.views, "no_input_source");
+  assert.deepEqual(resolveParentIds(detachedViews, mainCard(detachedViews, "fabric")), ["photo"]);
+  assert.equal(disconnectNodes(detachedViews, "tryon", "send"), detachedViews);
 
   // 4. Multi-photo retargetCardImage
   let withPhoto2 = duplicate(unwired, mainCard(unwired, "photo"));
@@ -625,33 +728,7 @@ test("controllability graph primitives: acyclic connect/disconnect, retarget, lo
   assert.equal(resolvedImg.photoCardId, photo2Id);
   assert.equal(resolvedImg.title, "Custom Photo B");
 
-  // 5. Per-node lock + tidyRoadLayout preserves locked node position while aligning unlocked nodes
-  const messy = {
-    ...retargeted,
-    cards: retargeted.cards.map((c) =>
-      c.id === "views"
-        ? { ...c, x: 999, y: 777 }
-        : c.id === "fabric"
-          ? { ...c, x: 1888, y: 420 }
-          : c,
-    ),
-  };
-  const withLockedViews = toggleCardLock(messy, "views");
-  assert.equal(withLockedViews.cards.find((c) => c.id === "views").locked, true);
-  const tidied = tidyRoadLayout(withLockedViews);
-  assert.deepEqual(
-    { x: tidied.cards.find((c) => c.id === "views").x, y: tidied.cards.find((c) => c.id === "views").y },
-    { x: 999, y: 777 },
-    "locked node must stay pinned during tidyRoadLayout",
-  );
-  assert.notEqual(
-    tidied.cards.find((c) => c.id === "fabric").x,
-    1888,
-    "unlocked node must snap cleanly back to canonical column",
-  );
-  assert.equal(validRoad(tidied, base.id), true);
-
-  // 6. 40-step coalesced Undo / Redo history stack
+  // 5. 40-step coalesced Undo / Redo history stack
   let hist = createHistory(road);
   const move1 = { ...road, cards: road.cards.map((c) => (c.id === "views" ? { ...c, x: 610 } : c)) };
   const move2 = { ...road, cards: road.cards.map((c) => (c.id === "views" ? { ...c, x: 640 } : c)) };
@@ -664,7 +741,7 @@ test("controllability graph primitives: acyclic connect/disconnect, retarget, lo
   hist = redoHistory(hist);
   assert.equal(hist.present.cards.find((c) => c.id === "views").x, 640);
 
-  // 7. Non-destructive Try-On version history (cap 6, deduplicated, preserved across running jobs)
+  // 6. Non-destructive Try-On version history (cap 6, deduplicated, preserved across running jobs)
   let tryonOut = { kind: "tryon" };
   for (let i = 1; i <= 7; i++) {
     tryonOut = recordTryOnJob(tryonOut, {
@@ -693,7 +770,7 @@ test("controllability graph primitives: acyclic connect/disconnect, retarget, lo
   assert.equal(runningOut.jobHistory.length, 6);
   assert.equal(runningOut.jobHistory[0].jobId, "job-7");
 
-  // 8. Zero createPortal / <dialog> / window.open across ALL road files
+  // 7. Zero createPortal / <dialog> / window.open across ALL road files
   for (const rel of [
     "../../../../src/components/road/FloraCanvasApp.tsx",
     "../../../../src/components/road/OptionPort.tsx",

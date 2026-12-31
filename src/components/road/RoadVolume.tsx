@@ -1,6 +1,8 @@
+import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LOCAL_CHECK_ZONE_PRESETS, LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
 import { useI18n } from "../../lib/i18n";
+import { translateCanvasDag } from "../../lib/i18n/slices/canvasDag";
 import { initLocal3dEngine, renderLocal3dThumbnailDataUrl, renderLocal3dToCanvas, type Local3dRenderParams } from "../../lib/local3dEngine";
 import type { FabricElasticityTier, GarmentPackage, LocalCheckReceipt } from "../../lib/types";
 import { ParametricDialCard } from "../elements/ParametricDialCard";
@@ -36,8 +38,18 @@ export async function receiptsFor(volume: Volume, tier: FabricElasticityTier): P
   return checks;
 }
 
-function LocalPreview({ zone, ratio, tier }: { zone: Zone; ratio: number; tier: FabricElasticityTier }) {
-  const { t } = useI18n();
+function LocalPreview({
+  zone,
+  ratio,
+  tier,
+  onOpenControls,
+}: {
+  zone: Zone;
+  ratio: number;
+  tier: FabricElasticityTier;
+  onOpenControls?: () => void;
+}) {
+  const { t, locale } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const [[yaw, pitch], rotate] = useState(camera[zone]);
@@ -69,7 +81,7 @@ function LocalPreview({ zone, ratio, tier }: { zone: Zone; ratio: number; tier: 
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [zone, ratio, tier, yaw, pitch]);
-  return <div className="fc-media fc-media-3d lv-stage">
+  return <div className="fc-media fc-media-pure fc-media-3d lv-stage">
     <canvas width="512" height="512" className="fc-volume-preview" ref={canvas} tabIndex={0}
       aria-label={t(`road.volume.zone.${zone}`)} data-zone={zone} data-ratio={ratio}
       onKeyDown={e => {
@@ -92,6 +104,23 @@ function LocalPreview({ zone, ratio, tier }: { zone: Zone; ratio: number; tier: 
       onLostPointerCapture={() => { drag.current = null; }}
     />
     {failed && <div role="alert" className="fc-error fc-media-error">{t("road.option.previewFailed")}</div>}
+    <div className="pd-visual-capsule-wrap" onPointerDown={e => e.stopPropagation()}>
+      <div className="pd-visual-capsule" data-volume-capsule="true">
+        <span className="pd-visual-capsule-name">{t(`road.volume.zone.${zone}`)}</span>
+        <span className="pd-visual-capsule-div" aria-hidden="true" />
+        <span className="pd-visual-capsule-cm">{ratio.toFixed(1)}×</span>
+        <span className="pd-visual-capsule-div" aria-hidden="true" />
+        <button
+          type="button"
+          className="pd-visual-capsule-btn"
+          data-spawn-controls="volume"
+          onClick={() => onOpenControls?.()}
+        >
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          <span>{translateCanvasDag(t, locale, "canvasDag.visual.tuneVolume")}</span>
+        </button>
+      </div>
+    </div>
   </div>;
 }
 
@@ -102,6 +131,7 @@ type Props = {
   tier: FabricElasticityTier;
   edit: (next: Volume) => void;
   onBranchStyle?: (styleId: string) => void;
+  onOpenControls?: () => void;
 };
 
 function VolumeControls({ data, tier, edit }: Pick<Props, "data" | "tier" | "edit">) {
@@ -121,11 +151,28 @@ function VolumeControls({ data, tier, edit }: Pick<Props, "data" | "tier" | "edi
   }, [settings, tier, zone]);
   return (
     <div
-      className="fc-dock-panel fc-dock-ratios"
+      className="pd-local3d-controls"
       data-volume-ratio-dock="true"
       onPointerDown={e => e.stopPropagation()}
       onWheel={e => e.stopPropagation()}
     >
+      <div className="pd-local3d-head">
+        <span className="pd-local3d-title">{t(`road.volume.zone.${zone}`)}</span>
+        <span className="pd-local3d-val">{ratio.toFixed(1)}×</span>
+      </div>
+      <div className="pd-local3d-zones" role="group" aria-label={t("road.volume.zone")}>
+        {LOCAL_CHECK_ZONES.map(z => (
+          <button
+            key={z}
+            type="button"
+            className={`pd-style-chip${z === zone ? " is-active" : ""}`}
+            aria-pressed={z === zone}
+            onClick={() => edit(adjustZone(data, z, ratioFor(data, z)))}
+          >
+            {t(`road.volume.zone.${z}`)}
+          </button>
+        ))}
+      </div>
       <div className="fc-thumb-row fc-dock-thumb-row">
         {settings.sweeps.map((value, i) => <button key={value} type="button" className="fc-thumb"
           aria-pressed={Math.abs(value - ratio) < 0.05} onClick={() => edit(adjustZone(data, zone, value))}>
@@ -140,7 +187,37 @@ function VolumeControls({ data, tier, edit }: Pick<Props, "data" | "tier" | "edi
   );
 }
 
-export function VolumeCard({ selected, garment, data, edit, tier, onBranchStyle }: Props) {
+export function VolumeControlsNodePanel({
+  data,
+  garment,
+  tier,
+  edit,
+  onBranchStyle,
+}: {
+  data: Volume;
+  garment: GarmentPackage;
+  tier: FabricElasticityTier;
+  edit: (next: Volume) => void;
+  onBranchStyle?: (styleId: string) => void;
+}) {
+  if (data.mode === "local3d") {
+    return <VolumeControls key={data.zone + tier} data={data} tier={tier} edit={edit} />;
+  }
+  return (
+    <ParametricDialCard
+      variant="controls"
+      garment={garment}
+      fabricTier={tier}
+      savedDials={data.dials}
+      focusStyleId={data.focusStyleId}
+      onBranchStyle={onBranchStyle}
+      onSaveDial={dial => edit({ ...data, dials: [dial, ...data.dials.filter(d => d.styleId !== dial.styleId)] })}
+      onRemoveDial={id => edit({ ...data, dials: data.dials.filter(d => d.styleId !== id) })}
+    />
+  );
+}
+
+export function VolumeCard({ selected, garment, data, edit, tier, onBranchStyle, onOpenControls }: Props) {
   const { t } = useI18n();
   const local = data.mode === "local3d";
   return <>
@@ -160,19 +237,22 @@ export function VolumeCard({ selected, garment, data, edit, tier, onBranchStyle 
         </select>
       </>}
     </div>}
-    {local ? <>
-      <LocalPreview key={data.zone} zone={data.zone} ratio={ratioFor(data)} tier={tier}/>
-      {selected && <VolumeControls key={data.zone + tier} data={data} edit={edit} tier={tier}/>}
-    </> : <div className="fc-media fc-media-panel fc-media-panel-padded">
-      <ParametricDialCard
-        garment={garment}
-        fabricTier={tier}
-        savedDials={data.dials}
-        focusStyleId={data.focusStyleId}
-        onBranchStyle={onBranchStyle}
-        onSaveDial={dial => edit({ ...data, dials: [dial, ...data.dials.filter(d => d.styleId !== dial.styleId)] })}
-        onRemoveDial={id => edit({ ...data, dials: data.dials.filter(d => d.styleId !== id) })}
-      />
-    </div>}
+    {local ? (
+      <LocalPreview key={data.zone} zone={data.zone} ratio={ratioFor(data)} tier={tier} onOpenControls={onOpenControls}/>
+    ) : (
+      <div className="fc-media fc-media-pure">
+        <ParametricDialCard
+          variant="visual"
+          garment={garment}
+          fabricTier={tier}
+          savedDials={data.dials}
+          focusStyleId={data.focusStyleId}
+          onOpenControls={onOpenControls}
+          onBranchStyle={onBranchStyle}
+          onSaveDial={dial => edit({ ...data, dials: [dial, ...data.dials.filter(d => d.styleId !== dial.styleId)] })}
+          onRemoveDial={id => edit({ ...data, dials: data.dials.filter(d => d.styleId !== id) })}
+        />
+      </div>
+    )}
   </>;
 }

@@ -677,3 +677,207 @@
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   Scheme C · Pure Full-Bleed Visual Node (variant="visual")
+   Zero padding, zero border, zero inner box, zero scrolling
+   ========================================================================== */
+.sf3d-root.sf3d-visual {
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f6f4ef 0%, #ece8df 100%);
+}
+
+.sf3d-stage.sf3d-stage-visual {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: linear-gradient(180deg, #f6f4ef 0%, #ece8df 100%);
+  overflow: hidden;
+}
+
+.sf3d-capsule.sf3d-capsule-compact {
+  gap: 2px;
+  padding: 3px 4px;
+}
+
+.sf3d-capsule-label {
+  padding: 0 8px 0 9px;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink, #171614);
+  flex-shrink: 0;
+}
+
+.sf3d-capsule.sf3d-capsule-compact button {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.sf3d-capsule button.sf3d-capsule-trigger {
+  background: var(--ds-ink, #171614);
+  color: var(--ds-ink-inverse, #ffffff);
+  padding: 4px 10px;
+  font-weight: 600;
+}
+
+.sf3d-capsule button.sf3d-capsule-trigger:hover {
+  background: var(--ds-accent, #d9381e);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Scheme C · Flat Single-Surface Control Satellite (variant="controls")
+   Zero nested white-on-gray cards — flat paper separated by 1px hairlines
+   ========================================================================== */
+.sf3d-controls-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ds-paper, #ffffff);
+  color: var(--ds-ink, #171614);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.sf3d-root.sf3d-controls {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--ds-paper, #ffffff);
+  overflow: hidden;
+}
+
+.sf3d-ctrl-section {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+}
+
+.sf3d-ctrl-section:last-child {
+  border-bottom: 0;
+}
+
+.sf3d-ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sf3d-ctrl-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sf3d-ctrl-tiers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sf3d-ctrl-swatches {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+
+.sf3d-ctrl-swatch-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.sf3d-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+
+.sf3d-swatch-grid .sf3d-swatch-pill {
+  width: 100%;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 5px 8px;
+}
+
+.sf3d-swatch-grid .sf3d-swatch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf3d-ctrl-tuner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  font-size: 13px;
+}
+
+.sf3d-ctrl-tuner .sf3d-finetune-slider {
+  min-width: 0;
+}
+
+.sf3d-ctrl-tuner .sf3d-finetune-wind {
+  grid-column: 1 / 2;
+}
+
+.sf3d-ctrl-tuner .sf3d-reset-feel {
+  grid-column: 2 / 3;
+  justify-self: end;
+}
+
+.sf3d-ctrl-lining {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.08));
+  background: var(--ds-paper, #ffffff);
+  font-size: 13px;
+}
+
+.sf3d-ctrl-lining-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-ink-muted, #5c5b57);
+  white-space: nowrap;
+}
+
+.sf3d-ctrl-lining-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}

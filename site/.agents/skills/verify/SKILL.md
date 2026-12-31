@@ -41,7 +41,31 @@ done
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
 
-## Single road and same-stage options
+## Canvas Node Zero-Scroll, Zero-Cards-on-Cards & Non-Linear Topology
+
+Run this gate after changes to canvas node layout, media, controls, or wires. Use Boat with Python Playwright and Chromium. Run from the Atelier Gate root.
+
+```bash
+node scripts/verify-design-system.mjs
+pnpm build
+python3 site/.agents/skills/verify/scripts/canvas_scroll_and_surface_live.py /tmp/atelier-gate-canvas
+```
+
+Add `--before /path/to/previous/dist/app` for matched desktop and split-pane screenshots. Use `--dist /path/to/dist` for a separate candidate build. The verifier serves the build on loopback with an ephemeral port by default. It opens `/app?lang=zh-CN` with fresh browser storage for each viewport.
+
+| Check | Pass condition |
+| --- | --- |
+| Node geometry | At `1440×900`, `520×900`, and `390×844`, every rendered node and its media wrapper fit their content within 2 px in both axes. Only satellite catalog lists with `[data-scroll-list="true"]` may scroll vertically. Visible controls stay within the node bounds, excluding intentional external chrome. |
+| Visual surfaces | Each of the seven visual nodes gives at least 75% of its media area to the hero visual. Rounded boxes with a distinct fill, border, or shadow count toward a nesting depth limit of 1 when their area reaches `120 × 60` CSS px² and their radius reaches 6 px. |
+| Default graph | Photo fans out directly to Views, Fabric, Volume, and Details. Those four nodes and Photo converge in Try-On. Try-On feeds Send. No sequential branch edges appear. |
+| Toolbar | The free add-node button opens and closes its palette on desktop. The sequential stepper stays absent. |
+| Control satellites | Click the Fabric and Volume control triggers on desktop. Both satellites render with live wires to their visual parents. Check their scroll and control geometry. |
+
+Read the geometry and wire results in `report.json`. Check `desktop-1440.png`, `split-520.png`, `mobile-390.png`, and `controls-spawned-1440.png`. Check `before-desktop-1440.png` and `before-split-520.png` when you supplied a baseline. Require exit code `0` for the candidate gate.
+
+## Legacy single road and same-stage options
+
+This existing harness assumes a sequential stepper and six main links. Use it for pre-T2 builds.
 
 Use a built checkout on Boat with Node 22+, Python Playwright, Chromium and CJK fonts.
 Run from the project root. Supply the previous build's `dist/app` directory for matched captures.
