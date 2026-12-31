@@ -51,7 +51,7 @@ export async function photoFrom(file: File): Promise<Photo> {
 export function PhotoCard({ selected, data, edit, navigate, done }: Props & {
   data: Photo; edit: (value: Photo) => void; done: Record<Step, boolean>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState(false);
   const seq = useRef(0);
@@ -78,13 +78,13 @@ export function PhotoCard({ selected, data, edit, navigate, done }: Props & {
     <div className="fc-media">
       <img src={data.image} className="fc-img" alt={data.title} draggable={false} />
       {([
-        ["views", "road.photo.spotBack", "62%", "24%"],
-        ["volume", "road.photo.spotVolume", "46%", "50%"],
-        ["fabric", "road.photo.spotFabric", "38%", "76%"],
-      ] as const).map(([step, label, left, top]) =>
+        ["views", "canvasDag.step.views", "62%", "24%"],
+        ["volume", "canvasDag.step.volume", "46%", "50%"],
+        ["fabric", "canvasDag.step.fabric", "38%", "76%"],
+      ] as const).map(([step, key, left, top]) =>
         <button key={step} type="button" className={`fc-pin${done[step] ? " is-done" : ""}`}
           style={{ left, top }} onClick={() => navigate(step)}>
-          <span className="fc-pin-dot" />{t(label)}
+          <span className="fc-pin-dot" />{translateCanvasDag(t, locale, key)}
         </button>)}
       {error && <div role="alert" className="fc-error fc-media-error">{t("road.option.uploadFailed")}</div>}
     </div>
@@ -278,30 +278,36 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit, onOpenC
           <button
             type="button"
             className="fc-pure-cap-btn is-primary"
+            title={t("road.views.useSample")}
+            aria-label={t("road.views.useSample")}
             onClick={() => useBack(sampleBack)}
           >
-            <span>{t("road.views.useSample")}</span>
+            <Sparkles size={13} aria-hidden="true" />
+            <span>{tx("canvasDag.visual.sampleShort")}</span>
           </button>
         ) : (
           <button
             type="button"
             className="fc-pure-cap-btn is-primary"
             disabled={generating}
+            title={t(generateText)}
+            aria-label={t(generateText)}
             onClick={generate}
           >
             {generating ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
-            <span>{t(generating ? "road.views.generating" : generateText)}</span>
+            <span>{generating ? `${tx("canvasDag.visual.genShort")}…` : tx("canvasDag.visual.genShort")}</span>
           </button>
         )}
         <span className="fc-pure-cap-div" aria-hidden="true" />
         <button
           type="button"
-          className="fc-pure-cap-btn"
+          className="fc-pure-cap-btn is-icon-only"
           data-spawn-controls="views"
+          aria-label={tx("canvasDag.visual.tuneViews")}
+          title={tx("canvasDag.visual.tuneViews")}
           onClick={() => onOpenControls?.()}
         >
           <SlidersHorizontal size={13} aria-hidden="true" />
-          <span>{tx("canvasDag.visual.tuneViews")}</span>
         </button>
       </div>
     </div>
@@ -423,8 +429,8 @@ export function ViewsControlsNodePanel({ inputs, garment: _garment, edit }: {
           type="text"
           className="fc-input fc-dock-input"
           value={note}
-          aria-label={t("road.views.notePlaceholder")}
-          placeholder={t("road.views.notePlaceholder")}
+          aria-label={tx("canvasDag.views.notePlaceholder")}
+          placeholder={tx("canvasDag.views.notePlaceholder")}
           onChange={e => updateViewSet({ note: e.target.value })}
         />
       </div>

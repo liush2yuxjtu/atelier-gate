@@ -494,8 +494,9 @@
 }
 
 .pd-preset-val {
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  opacity: 0.72;
+  opacity: 0.92;
 }
 
 /* Live Graded Secondary Measurements Strip */
@@ -601,9 +602,11 @@
 .pd-remove-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-width: 32px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid rgba(24, 23, 21, 0.12);
   background: transparent;
@@ -2348,12 +2351,15 @@
 }
 
 .pd-ctrl-deck .pd-measures-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-top: 8px;
   border-top: 1px solid rgba(24, 23, 21, 0.08);
-  gap: 8px 12px;
+  gap: 6px 12px;
 }
 
 .pd-ctrl-deck .pd-measure-cell {
+  justify-content: space-between;
   padding: 2px 0;
   border: 0;
   border-radius: 0;

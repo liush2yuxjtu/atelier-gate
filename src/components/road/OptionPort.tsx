@@ -477,6 +477,7 @@ export function OptionPort({
                     role="menuitem"
                     className="fc-add-pred-btn"
                     data-add-predicted={pred.kind}
+                    title={tx(pred.reasonKey)}
                     onClick={() => handleSelectStep(pred.kind)}
                   >
                     <span
@@ -487,10 +488,7 @@ export function OptionPort({
                     <span className="fc-add-pred-body">
                       <span className="fc-add-pred-left">
                         <Icon size={15} className="fc-add-step-icon" aria-hidden="true" />
-                        <span className="fc-add-pred-text">
-                          <span className="fc-add-step-name">{stepLabel(pred.kind)}</span>
-                          <span className="fc-add-step-cue">{tx(pred.reasonKey)}</span>
-                        </span>
+                        <span className="fc-add-step-name">{stepLabel(pred.kind)}</span>
                       </span>
                       <span className="fc-add-pred-pct">{pred.percentText}</span>
                     </span>

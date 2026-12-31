@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowUpRight,
   Check,
   Grid2x2,
   Minus,
@@ -335,7 +334,7 @@ export function ParametricDialCard({
       ...entries.filter(([k]) => k === activeStyle.measure),
       ...entries.filter(([k]) => k !== activeStyle.measure),
     ];
-    return ordered.slice(0, 5).map(([key, val]) => {
+    return ordered.slice(0, 4).map(([key, val]) => {
       const info = getMeasureInfo(key);
       const baseVal = graded.baselineMeasurementsCm[key] ?? val;
       const diff = Math.round((val - baseVal) * 10) / 10;
@@ -392,33 +391,33 @@ export function ParametricDialCard({
                   aria-hidden="true"
                   style={{ width: `${pctWidth}%` }}
                 />
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`pd-style-chip pd-ranked-select${isSelected ? " is-active" : ""}${isLocked ? " is-locked" : ""}`}
-                  onClick={() => handleSelectStyle(style.id)}
-                >
-                  <span className="pd-ranked-name">{chipName}</span>
-                  <span className="pd-ranked-dim">{dimLabel}</span>
-                  <span className="pd-ranked-pct">{item.percentText}</span>
-                  {isLocked ? <span className="pd-locked-dot" aria-hidden="true" /> : null}
-                </button>
-                {onBranchStyle ? (
                   <button
                     type="button"
-                    className="pd-branch-btn"
-                    data-branch-style={style.id}
-                    title={txDag("canvasDag.volume.branchToNode", { style: chipName })}
-                    aria-label={txDag("canvasDag.volume.branchToNode", { style: chipName })}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onBranchStyle(style.id);
-                    }}
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`pd-style-chip pd-ranked-select${isSelected ? " is-active" : ""}${isLocked ? " is-locked" : ""}`}
+                    title={`${chipName} · ${dimLabel}`}
+                    onClick={() => handleSelectStyle(style.id)}
                   >
-                    <ArrowUpRight size={14} aria-hidden="true" />
+                    <span className="pd-ranked-name">{chipName}</span>
+                    <span className="pd-ranked-pct">{item.percentText}</span>
+                    {isLocked ? <span className="pd-locked-dot" aria-hidden="true" /> : null}
                   </button>
-                ) : null}
+                  {onBranchStyle ? (
+                    <button
+                      type="button"
+                      className="pd-branch-btn"
+                      data-branch-style={style.id}
+                      title={txDag("canvasDag.volume.branchToNode", { style: chipName })}
+                      aria-label={txDag("canvasDag.volume.branchToNode", { style: chipName })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onBranchStyle(style.id);
+                      }}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
               </div>
             );
           })}
@@ -430,10 +429,10 @@ export function ParametricDialCard({
                 role="tab"
                 aria-selected={true}
                 className={`pd-style-chip pd-ranked-select is-active${savedForActive ? " is-locked" : ""}`}
+                title={`${activeStyleTitle} · ${activeMeasureLabel}`}
                 onClick={() => handleSelectStyle(activeStyle.id)}
               >
                 <span className="pd-ranked-name">{activeStyleTitle}</span>
-                <span className="pd-ranked-dim">{activeMeasureLabel}</span>
                 {savedForActive ? <span className="pd-locked-dot" aria-hidden="true" /> : null}
               </button>
               {onBranchStyle ? (
@@ -448,7 +447,7 @@ export function ParametricDialCard({
                     onBranchStyle(activeStyle.id);
                   }}
                 >
-                  <ArrowUpRight size={14} aria-hidden="true" />
+                  <Plus size={14} aria-hidden="true" />
                 </button>
               ) : null}
             </div>
@@ -461,13 +460,11 @@ export function ParametricDialCard({
           data-all-styles-toggle="true"
           onClick={() => setGalleryOpen((prev) => !prev)}
           aria-expanded={galleryOpen}
+          aria-label={galleryOpen ? tx("parametricDial.closeGallery") : tx("parametricDial.allStyles")}
+          title={galleryOpen ? tx("parametricDial.closeGallery") : tx("parametricDial.allStyles")}
         >
-          {galleryOpen ? <X size={14} /> : <Grid2x2 size={14} />}
-          <span>
-            {galleryOpen
-              ? tx("parametricDial.closeGallery")
-              : tx("parametricDial.allStyles")}
-          </span>
+          {galleryOpen ? <X size={14} aria-hidden="true" /> : <Grid2x2 size={14} aria-hidden="true" />}
+          {!galleryOpen ? <span>68</span> : null}
         </button>
       </div>
       ) : null}
@@ -485,7 +482,8 @@ export function ParametricDialCard({
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder={tx("parametricDial.searchPlaceholder")}
+                aria-label={tx("parametricDial.searchPlaceholder")}
+                placeholder={tx("parametricDial.title")}
                 className="pd-search-input"
               />
             </div>
@@ -547,8 +545,7 @@ export function ParametricDialCard({
                           onBranchStyle(style.id);
                         }}
                       >
-                        <ArrowUpRight size={13} aria-hidden="true" />
-                        <span>{txDag("canvasDag.volume.branchShort")}</span>
+                        <Plus size={13} aria-hidden="true" />
                       </button>
                     ) : null}
                   </div>
@@ -1104,18 +1101,12 @@ export function ParametricDialCard({
         {isVisual ? (
           <div className="pd-visual-capsule-wrap" onPointerDown={(e) => e.stopPropagation()}>
             <div className="pd-visual-capsule" data-volume-capsule="true">
-              <span className="pd-visual-capsule-name" title={activeStyleTitle}>
-                {activeStyleTitle}
-              </span>
-              <span className="pd-visual-capsule-div" aria-hidden="true" />
-              <span className="pd-visual-capsule-cm">
-                {formatCmValue(graded.valueCm)} cm
-              </span>
-              <span className="pd-visual-capsule-div" aria-hidden="true" />
               <button
                 type="button"
                 className="pd-visual-capsule-btn"
                 data-spawn-controls="volume"
+                aria-label={txDag("canvasDag.visual.tuneVolume")}
+                title={`${activeStyleTitle} · ${formatCmValue(graded.valueCm)} cm`}
                 onClick={() => onOpenControls?.()}
               >
                 <SlidersHorizontal size={14} aria-hidden="true" />
@@ -1170,31 +1161,35 @@ export function ParametricDialCard({
           </button>
         </div>
 
-        {/* 4 Sweep Preset Anchor Pills */}
+        {/* 4 Bare Numeric Sweep Preset Anchor Pills */}
         <div className="pd-presets-row">
           {activeStyle.sweep.map((anchorCm, idx) => {
             const isNear = Math.abs(graded.valueCm - anchorCm) < 0.35;
             const isBase = Math.abs(activeStyle.defaultCm - anchorCm) < 0.35;
+            const presetLabel = tx(presetKeys[idx]);
+            const anchorText = formatCmValue(anchorCm);
             return (
               <button
                 key={`${activeStyle.id}-anchor-${idx}`}
                 type="button"
                 className={`pd-preset-pill${isNear ? " is-active" : ""}${isBase ? " is-baseline" : ""}`}
+                title={`${presetLabel} · ${anchorText} cm`}
+                aria-label={`${presetLabel} ${anchorText} cm`}
                 onClick={() => setActiveValue(anchorCm)}
               >
-                <span className="pd-preset-name">{tx(presetKeys[idx])}</span>
-                <span className="pd-preset-val">{formatCmValue(anchorCm)}</span>
+                <span className="pd-preset-val">{anchorText}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Live Graded Secondary Measurements Strip */}
+        {/* Compact 4-Number Graded Spec Row */}
         <div className="pd-measures-strip">
           {secondaryMeasures.map((entry) => (
             <div
               key={entry.key}
               className={`pd-measure-cell${entry.isPrimary ? " is-primary" : ""}`}
+              title={`${entry.label} · ${formatCmValue(entry.valueCm)} cm`}
             >
               <span className="pd-measure-label">{entry.label}</span>
               <span className="pd-measure-value">
@@ -1209,23 +1204,27 @@ export function ParametricDialCard({
           ))}
         </div>
 
-        {/* Footer: Baseline Legend + Reset + Confirm & Lock CTA */}
+        {/* Footer: Compact Dashed Baseline Swatch + Icon Reset + Lock CTA */}
         <div className="pd-footer">
           <div className="pd-footer-meta">
-            <span className="pd-ghost-legend">
-              <span className="pd-ghost-swatch" aria-hidden="true" />
-              {tx("parametricDial.baselineHint", {
+            <span
+              className="pd-ghost-legend"
+              title={tx("parametricDial.baselineHint", {
                 cm: formatCmValue(activeStyle.defaultCm),
               })}
+            >
+              <span className="pd-ghost-swatch" aria-hidden="true" />
+              <span>{formatCmValue(activeStyle.defaultCm)}</span>
             </span>
             {!isAlignedWithBaseline ? (
               <button
                 type="button"
                 className="pd-quiet-action"
+                aria-label={tx("parametricDial.resetBaseline")}
+                title={tx("parametricDial.resetBaseline")}
                 onClick={handleResetBaseline}
               >
-                <RotateCcw size={13} aria-hidden="true" />
-                <span>{tx("parametricDial.resetBaseline")}</span>
+                <RotateCcw size={14} aria-hidden="true" />
               </button>
             ) : null}
           </div>
@@ -1237,9 +1236,9 @@ export function ParametricDialCard({
                 className="pd-remove-btn"
                 onClick={() => onRemoveDial(activeStyle.id)}
                 aria-label={tx("parametricDial.removeLock")}
+                title={tx("parametricDial.removeLock")}
               >
-                <Trash2 size={13} aria-hidden="true" />
-                <span>{tx("parametricDial.removeLock")}</span>
+                <Trash2 size={14} aria-hidden="true" />
               </button>
             ) : null}
 

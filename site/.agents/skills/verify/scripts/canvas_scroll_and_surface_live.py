@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check built Atelier Gate canvas geometry, topology, and control satellites on Boat."""
+"""Check built Atelier Gate canvas geometry, text, topology, and control satellites on Boat."""
 
 import argparse
 from contextlib import contextmanager
@@ -10,7 +10,8 @@ from pathlib import Path
 from threading import Thread
 
 
-ROOT = Path(__file__).resolve().parents[5]
+_PARENTS = Path(__file__).resolve().parents
+ROOT = _PARENTS[5] if len(_PARENTS) > 5 else _PARENTS[-1]
 NODE = '[data-flora-node="true"]'
 VISUAL_STEPS = ("photo", "views", "fabric", "volume", "details", "tryon", "send")
 BRANCHES = VISUAL_STEPS[1:5]
@@ -20,9 +21,10 @@ DEFAULT_WIRES = {
     "tryon->send",
 }
 VIEWPORTS = {
-    "desktop-1440": {"width": 1440, "height": 900},
-    "split-520": {"width": 520, "height": 900},
-    "mobile-390": {"width": 390, "height": 844},
+    "desktop-1440": ("zh-CN", {"width": 1440, "height": 900}),
+    "desktop-1440-en": ("en", {"width": 1440, "height": 900}),
+    "split-520": ("zh-CN", {"width": 520, "height": 900}),
+    "mobile-390": ("zh-CN", {"width": 390, "height": 844}),
 }
 
 MEASURE = r"""
@@ -32,6 +34,8 @@ MEASURE = r"""
     ".fc-context-bar", ".fc-node-head", "[data-add-option]", "[data-add-menu]", ".fc-retarget-menu",
   ].join(",");
   const listSelector = '[data-scroll-list="true"]';
+  const hiddenCopySelector = ".sr-only, [hidden]";
+  const bannedCopy = /\b(?:SPU|ERP|WASM|kPa|DAG|API|JSON|Luna|JEV|slopers?|presets?)\b|⌘\s*K/gi;
   const heroSelector = "img, canvas, svg, .fc-lookbook, .fc-ab-grid, .fc-empty-media";
   const axes = ["Top", "Right", "Bottom", "Left"];
   const corners = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"];
@@ -58,6 +62,40 @@ MEASURE = r"""
     : null;
   const isScroll = (value) => ["auto", "scroll", "overlay"].includes(value);
 
+  function withElementsHidden(elements, read) {
+    const originalStyles = elements.map((el) => [el, el.getAttribute("style")]);
+    try {
+      for (const el of elements) el.style.setProperty("display", "none", "important");
+      return read();
+    } finally {
+      for (const [el, style] of originalStyles) {
+        if (style === null) el.removeAttribute("style");
+        else el.setAttribute("style", style);
+      }
+    }
+  }
+
+  function nodeCopy(node, nodeRect) {
+    const excluded = [...node.querySelectorAll(`${hiddenCopySelector}, .fc-context-bar`)].filter((el) =>
+      el.matches(hiddenCopySelector) || area(intersect(el.getBoundingClientRect(), nodeRect)) === 0,
+    );
+    // Count the node header and media. Ignore context bars positioned fully outside the node.
+    const renderedText = withElementsHidden(excluded, () => node.innerText);
+    const visibleText = renderedText.replace(/\s+/g, "");
+    const inputs = [...node.querySelectorAll("input[placeholder]")].filter((el) =>
+      !el.closest(hiddenCopySelector) && visible(el),
+    );
+    const placeholders = inputs.map((el) => {
+      const text = el.placeholder.trim();
+      return { element: describe(el), text, charCount: text.length };
+    });
+    const shownPlaceholders = inputs.filter((el) => el.matches(":placeholder-shown"))
+      .map((el) => el.placeholder);
+    const readableCopy = [renderedText, ...shownPlaceholders].join("\n");
+    const bannedVisibleTerms = [...new Set(readableCopy.match(bannedCopy) ?? [])];
+    return { visibleText, visibleCharCount: visibleText.length, bannedVisibleTerms, placeholders };
+  }
+
   function scrollport(el) {
     const rect = el.getBoundingClientRect();
     const sx = rect.width / el.offsetWidth;
@@ -79,10 +117,8 @@ MEASURE = r"""
     // External absolute chrome can inflate scrollWidth/scrollHeight even with no inner scroll.
     // Exclude it during extent measurement only. Keep screenshots and control rects unchanged.
     const external = [...node.querySelectorAll(chrome)]
-      .filter((el) => ["absolute", "fixed"].includes(getComputedStyle(el).position))
-      .map((el) => [el, el.getAttribute("style")]);
-    try {
-      for (const [el] of external) el.style.setProperty("display", "none", "important");
+      .filter((el) => ["absolute", "fixed"].includes(getComputedStyle(el).position));
+    withElementsHidden(external, () => {
       addOverflow(node, true, true);
       if (media) addOverflow(media, true, true);
       for (const el of node.querySelectorAll("*")) {
@@ -91,12 +127,7 @@ MEASURE = r"""
         // Also catch a nested vertical scroll trap that fits inside both outer boxes.
         if (isScroll(getComputedStyle(el).overflowY) && visible(el)) addOverflow(el, false, true);
       }
-    } finally {
-      for (const [el, style] of external) {
-        if (style === null) el.removeAttribute("style");
-        else el.setAttribute("style", style);
-      }
-    }
+    });
     return scrollboxes;
   }
 
@@ -176,6 +207,7 @@ MEASURE = r"""
     const clipped = clippedControls(node, nodeRect, satellite);
     return {
       id, step, satellite, live: nodeLive === "true", nestedCardDepthMax, heroVisualAreaRatio,
+      ...nodeCopy(node, nodeRect),
       innerScrollTrapCount: scrollTraps.length, scrollTraps,
       clippedControlCount: clipped.length, clippedControls: clipped,
     };
@@ -183,7 +215,7 @@ MEASURE = r"""
   const wires = [...document.querySelectorAll("[data-dag-link]")].map((wire) => ({
     edge: wire.dataset.dagLink, live: wire.dataset.edgeLive === "true",
   }));
-  return { nodes, wires };
+  return { locale: document.documentElement.lang, nodes, wires };
 }
 """
 
@@ -223,9 +255,9 @@ def serve(dist, port=0, app_dir=None):
 
 
 @contextmanager
-def fresh_page(browser, origin, viewport):
+def fresh_page(browser, origin, viewport, locale):
     context = browser.new_context(
-        viewport=viewport, locale="zh-CN", device_scale_factor=1,
+        viewport=viewport, locale=locale, device_scale_factor=1,
         reduced_motion="reduce", service_workers="block", extra_http_headers={"X-Atelier-Dev": "1"},
     )
 
@@ -249,8 +281,8 @@ def fresh_page(browser, origin, viewport):
         context.close()
 
 
-def open_canvas(page, origin):
-    response = page.goto(f"{origin}/app?lang=zh-CN", wait_until="load", timeout=20000)
+def open_canvas(page, origin, locale):
+    response = page.goto(f"{origin}/app?lang={locale}", wait_until="load", timeout=20000)
     if not response or not response.ok:
         raise RuntimeError(f"Built /app did not load: {response.status if response else 'no response'}")
     page.locator(NODE).first.wait_for(state="visible")
@@ -264,13 +296,19 @@ def settle(page):
     }""")
 
 
-def measure(page, layout, *, check_default=False):
+def measure(page, layout, locale, *, check_default=False):
     result = page.evaluate(MEASURE, {"steps": VISUAL_STEPS, "nodeSelector": NODE})
     nodes = result["nodes"]
+    visual_limit = layout["visualNodeMaxVisibleCharsEn" if locale == "en" else "visualNodeMaxVisibleCharsZh"]
+    placeholder_limit = layout["controlPlaceholderMaxChars"]
+    result["visualNodeMaxVisibleChars"] = visual_limit
+    result["controlPlaceholderMaxChars"] = placeholder_limit
     result["innerScrollTrapCount"] = sum(node["innerScrollTrapCount"] for node in nodes)
     result["clippedControlCount"] = sum(node["clippedControlCount"] for node in nodes)
     result["nestedCardDepthMax"] = max((node["nestedCardDepthMax"] for node in nodes), default=0)
     failures = result["failures"] = []
+    if result["locale"] != locale:
+        failures.append(f"Expected page language {locale}, rendered {result['locale']!r}")
     missing = sorted(set(VISUAL_STEPS) - {node["id"] for node in nodes if not node["satellite"]})
     if missing:
         failures.append(f"Missing visible visual nodes: {', '.join(missing)}")
@@ -283,6 +321,21 @@ def measure(page, layout, *, check_default=False):
         ratio = node["heroVisualAreaRatio"]
         if ratio is not None and ratio < layout["pureVisualNodeMinRatio"]:
             failures.append(f"{node['id']} heroVisualAreaRatio={ratio:.3f}")
+        if node["bannedVisibleTerms"]:
+            banned = ", ".join(node["bannedVisibleTerms"])
+            failures.append(f"{node['id']} contains developer copy: {banned}")
+        if node["satellite"]:
+            for placeholder in node["placeholders"]:
+                if placeholder["charCount"] > placeholder_limit:
+                    failures.append(
+                        f"{node['id']} {placeholder['element']} placeholder has "
+                        f"{placeholder['charCount']} chars (max {placeholder_limit})"
+                    )
+        elif not 0 < node["visibleCharCount"] <= visual_limit:
+            failures.append(
+                f"{node['id']} visibleCharCount={node['visibleCharCount']} "
+                f"outside 1–{visual_limit} for {locale}"
+            )
     if check_default:
         edges = {wire["edge"] for wire in result["wires"]}
         result["missingDefaultEdges"] = sorted(DEFAULT_WIRES - edges)
@@ -312,14 +365,19 @@ def check_free_add(page, result):
 
 def spawn_controls(page, layout):
     satellite_ids = {}
-    for parent in ("fabric", "volume"):
-        overview(page)
-        page.locator(f'[data-node-id="{parent}"] [data-spawn-controls]').click()
-        satellite = page.locator(f'{NODE}[data-satellite="true"][data-step="{parent}_controls"]')
-        satellite.wait_for(state="visible")
-        satellite_ids[parent] = satellite.get_attribute("data-node-id")
+    spawn_failures = []
+    for parent in ("fabric", "volume", "views", "tryon"):
+        try:
+            overview(page)
+            page.locator(f'[data-node-id="{parent}"] [data-spawn-controls="{parent}"]').click()
+            satellite = page.locator(f'{NODE}[data-satellite="true"][data-step="{parent}_controls"]')
+            satellite.wait_for(state="visible")
+            satellite_ids[parent] = satellite.get_attribute("data-node-id")
+        except Exception as error:
+            spawn_failures.append(f"{parent} controls: {error}")
     overview(page)
-    result = measure(page, layout)
+    result = measure(page, layout, "zh-CN")
+    result["failures"].extend(spawn_failures)
     live_nodes = {node["id"] for node in result["nodes"] if node["satellite"] and node["live"]}
     live_wires = {wire["edge"] for wire in result["wires"] if wire["live"]}
     result["spawnedControls"] = satellite_ids
@@ -338,11 +396,11 @@ def capture(page, output, key, result):
 
 
 def run_candidate(browser, origin, output, layout, report):
-    for key, viewport in VIEWPORTS.items():
-        with fresh_page(browser, origin, viewport) as page:
+    for key, (locale, viewport) in VIEWPORTS.items():
+        with fresh_page(browser, origin, viewport, locale) as page:
             try:
-                open_canvas(page, origin)
-                result = measure(page, layout, check_default=True)
+                open_canvas(page, origin, locale)
+                result = measure(page, layout, locale, check_default=True)
             except Exception as error:
                 result = {"failures": [str(error)]}
             capture(page, output, key, result)
@@ -365,9 +423,10 @@ def run_baseline(browser, dist, before, output, report):
     with serve(baseline_dist, app_dir=before) as origin:
         for key in ("desktop-1440", "split-520"):
             result = {"failures": []}
-            with fresh_page(browser, origin, VIEWPORTS[key]) as page:
+            locale, viewport = VIEWPORTS[key]
+            with fresh_page(browser, origin, viewport, locale) as page:
                 try:
-                    open_canvas(page, origin)
+                    open_canvas(page, origin, locale)
                 except Exception as error:
                     result["failures"].append(str(error))
                 capture(page, output, f"before-{key}", result)

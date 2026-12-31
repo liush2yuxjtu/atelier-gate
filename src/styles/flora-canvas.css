@@ -1895,6 +1895,14 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   cursor: not-allowed;
 }
 
+.fc-lineage-pill.is-thumb-only {
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  justify-content: center;
+  border-radius: 999px;
+}
+
 .fc-lineage-pill.is-ungrounded {
   padding: 2px 9px;
   border-style: dashed;
@@ -1962,6 +1970,12 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   cursor: pointer;
   text-decoration: none;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+.fc-pure-cap-btn.is-icon-only {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
 }
 
 .fc-pure-cap-btn:hover:not(:disabled) {
@@ -2074,6 +2088,23 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
   padding: 8px 0 0;
   border-top: 1px solid var(--border);
   background: transparent;
+}
+
+.fc-tryon-manifest-icon {
+  flex: none;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fc-tryon-manifest-edit.is-icon-only {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Free Add-Node Inline Palette (Anchored Next to Toolbar — Zero Portals / Modals) */

@@ -9,7 +9,7 @@
  * 4. Zero leaked engineering/ERP terms (SPU, ERP, WASM, kPa) in DesignerFabricCompare.tsx visible JSX & redesign i18n copy
  * 5. Zero hardcoded CJK characters in DesignerFabricCompare.tsx
  * 6. Single-capsule hygiene, anti-ugly bans, and test selector preservation
- * 7. Visual canvas governance and zero scroll on node surfaces
+ * 7. Visual canvas governance, zero scroll, text budgets, and no craft shortcut chrome
  */
 
 import assert from "node:assert/strict";
@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
@@ -214,11 +215,23 @@ console.log("[PASS] design-system/tokens.json schema & src/index.css parity veri
 for (const [section, key, expected] of [
   ["governance", "noCardsOnCards", true],
   ["governance", "noInnerScrollTrap", true],
+  ["governance", "minimalVisualTextBudget", true],
   ["governance", "nonLinearDefaultTopology", "parallel_fanout"],
   ["layout", "pureVisualNodeMinRatio", 0.75],
   ["layout", "maxNestedCardDepth", 1],
 ]) {
   assert.equal(tokens[section][key], expected, `tokens.json ${section}.${key} must be ${expected}`);
+}
+for (const [key, floor, ceiling] of [
+  ["visualNodeMaxVisibleCharsZh", 1, 32],
+  ["visualNodeMaxVisibleCharsEn", 1, 52],
+  ["controlPlaceholderMaxChars", 0, 18],
+]) {
+  const budget = tokens.layout[key];
+  assert.ok(
+    Number.isInteger(budget) && budget >= floor && budget <= ceiling,
+    `tokens.json layout.${key} must be an integer from ${floor} to ${ceiling}`,
+  );
 }
 const canvasOverflowViolations = checkCanvasOverflow("src/styles/flora-canvas.css");
 assert.equal(
@@ -366,8 +379,9 @@ console.log(`[PASS] fabricCompareRedesign i18n slice parity (${enKeys.length} ke
 // ---------------------------------------------------------------------------
 // 7. Canvas-Node-Only Law ("NO NEW WINDOW in this; just new node is allowed.")
 // ---------------------------------------------------------------------------
+const craftStage = readRel("src/components/elements/CraftPinPopoverStage.tsx");
 const nodeOnlyFiles = [
-  ["CraftPinPopoverStage.tsx", readRel("src/components/elements/CraftPinPopoverStage.tsx")],
+  ["CraftPinPopoverStage.tsx", craftStage],
   ["RoadResults.tsx", readRel("src/components/road/RoadResults.tsx")],
   ["OptionPort.tsx", readRel("src/components/road/OptionPort.tsx")],
   ["RoadMedia.tsx", readRel("src/components/road/RoadMedia.tsx")],
@@ -381,5 +395,23 @@ for (const [label, src] of nodeOnlyFiles) {
   assert.ok(!/\bwindow\.open\s*\(/.test(src), `${label} violates NO NEW WINDOW rule (window.open)`);
 }
 console.log(`[PASS] Canvas-Node-Only law (NO NEW WINDOW) verified across all ${nodeOnlyFiles.length} canvas/road components`);
+
+// 8. The craft hero capsule must not expose a keyboard shortcut label.
+const craftSource = ts.createSourceFile("CraftPinPopoverStage.tsx", craftStage, ts.ScriptTarget.Latest);
+const shortcutChrome = /\bcpps-kbd\b|⌘\s*K|\bcraftPin\.shortcutHint\b/i;
+function findShortcutChrome(node, inJsx = false) {
+  const jsxCopy = ts.isJsxText(node) || (inJsx && (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)));
+  if (jsxCopy && shortcutChrome.test(node.text)) {
+    return node;
+  }
+  const rendered = inJsx || ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node);
+  return ts.forEachChild(node, (child) => findShortcutChrome(child, rendered));
+}
+const shortcut = findShortcutChrome(craftSource);
+if (shortcut) {
+  const { line } = craftSource.getLineAndCharacterOfPosition(shortcut.getStart(craftSource));
+  assert.fail(`CraftPinPopoverStage.tsx:${line + 1} renders developer shortcut chrome`);
+}
+console.log("[PASS] CraftPinPopoverStage.tsx has no developer shortcut chrome in JSX");
 
 console.log("\nALL DESIGN SYSTEM VERIFICATION CHECKS PASSED.");

@@ -31,7 +31,7 @@ For stock, construction, feel or measurements, run the stock reader verifier doc
 - Use loopback HTTP or CLI harnesses on the MacBook Air. Use Boat for headless Chromium.
 - Keep developer verification skills in `.agents/skills/` and `<module>/.agents/skills/verify/`.
 
-## Canvas Node Zero-Scroll, Zero-Cards-on-Cards & Non-Linear Topology
+## Canvas Node Zero-Scroll, Zero-Cards-on-Cards, T2 Topology & Minimal-Text Budget
 
 Run this gate for changes to canvas node content, sizing, CSS, controls, or graph wiring. Run from the Atelier Gate root. Use Boat for the built-browser step.
 
@@ -42,13 +42,15 @@ pnpm build
 python3 site/.agents/skills/verify/scripts/canvas_scroll_and_surface_live.py /tmp/atelier-gate-canvas
 ```
 
-- The static verifier checks the canvas governance tokens. It blocks scroll declarations on `.fc-media` and `.fc-media-panel`.
-- Chromium checks `1440×900`, `520×900`, and `390×844`. Require zero inner scroll traps and zero clipped controls at each size. The extent tolerance is 2 px in both axes on the node and media wrapper. Only explicitly tagged catalog lists in satellite nodes may scroll vertically.
+- The static verifier checks the canvas governance and text budget tokens. It blocks scroll declarations on `.fc-media` and `.fc-media-panel`. It rejects developer shortcut chrome in `CraftPinPopoverStage.tsx`.
+- Chromium checks `1440×900`, `520×900`, and `390×844` in `zh-CN`. It also checks `1440×900` in `en`. Require zero inner scroll traps and zero clipped controls at each size. The extent tolerance is 2 px in both axes on the node and media wrapper. Only explicitly tagged catalog lists in satellite nodes may scroll vertically.
 - Each visual node needs a hero area ratio of at least `0.75` and a nested card depth of at most `1`.
-- On a fresh canvas, verify direct Photo wires to Views, Fabric, Volume, and Details. All five inputs feed Try-On. Try-On feeds Send. Reject sequential edges between branch nodes.
-- On desktop, spawn Fabric and Volume controls. Require two visible satellites with live parent wires and no scroll traps.
+- Each visual node needs `1–32` visible characters in `zh-CN` and `1–52` in `en` after whitespace removal. Include `.fc-node-head` and `.fc-media` text. Exclude `.sr-only`, hidden content and context bars positioned outside the node.
+- On a fresh T2 canvas, verify direct Photo wires to Views, Fabric, Volume, and Details. All five inputs feed Try-On. Try-On feeds Send. Reject sequential edges between branch nodes.
+- On the `zh-CN` desktop, spawn Fabric, Volume, Views, and Try-On controls. Require four visible satellites with live parent wires and no scroll traps. Each visible `input[placeholder]` may use at most `18` characters after trimming.
+- Reject `SPU`, `ERP`, `WASM`, `kPa`, `⌘K`, `DAG`, `API`, `JSON`, `Luna`, `JEV`, `sloper`, and `preset` in visible copy across visual nodes and satellites.
 
-Read `report.json` and the screenshots. Pass only when both verifiers and the unit suite exit `0`. See the [site skill](../../../site/.agents/skills/verify/SKILL.md) for baseline captures.
+Read `visibleCharCount` and `visibleText` for each node in `report.json`. Inspect the screenshots. Pass only when both verifiers and the unit suite exit `0`. See the [site skill](../../../site/.agents/skills/verify/SKILL.md) for baseline captures.
 
 ## Find the change
 

@@ -106,14 +106,16 @@ function LocalPreview({
     {failed && <div role="alert" className="fc-error fc-media-error">{t("road.option.previewFailed")}</div>}
     <div className="pd-visual-capsule-wrap" onPointerDown={e => e.stopPropagation()}>
       <div className="pd-visual-capsule" data-volume-capsule="true">
-        <span className="pd-visual-capsule-name">{t(`road.volume.zone.${zone}`)}</span>
-        <span className="pd-visual-capsule-div" aria-hidden="true" />
-        <span className="pd-visual-capsule-cm">{ratio.toFixed(1)}×</span>
+        <span className="pd-visual-capsule-cm" title={t(`road.volume.zone.${zone}`)}>
+          {ratio.toFixed(1)}×
+        </span>
         <span className="pd-visual-capsule-div" aria-hidden="true" />
         <button
           type="button"
           className="pd-visual-capsule-btn"
           data-spawn-controls="volume"
+          aria-label={translateCanvasDag(t, locale, "canvasDag.visual.tuneVolume")}
+          title={t(`road.volume.zone.${zone}`)}
           onClick={() => onOpenControls?.()}
         >
           <SlidersHorizontal size={14} aria-hidden="true" />

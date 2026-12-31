@@ -41,9 +41,9 @@ done
 - Pass `--no-browser` on the MacBook Air. Run Chromium only on Boat when you need browser evidence. Check that the build excludes dotfiles and private directories before serving `dist/`.
 - Edit this file or `site/.agents/skills/verify/scripts/site_app_live.mjs` only when a documented check fails, moves, or misses a newly added frontend surface.
 
-## Canvas Node Zero-Scroll, Zero-Cards-on-Cards & Non-Linear Topology
+## Canvas Node Zero-Scroll, Zero-Cards-on-Cards, T2 Topology & Minimal-Text Budget
 
-Run this gate after changes to canvas node layout, media, controls, or wires. Use Boat with Python Playwright and Chromium. Run from the Atelier Gate root.
+Run this gate after changes to canvas node copy, layout, media, controls, or wires. Use Boat with Python Playwright and Chromium. Run from the Atelier Gate root.
 
 ```bash
 node scripts/verify-design-system.mjs
@@ -51,17 +51,19 @@ pnpm build
 python3 site/.agents/skills/verify/scripts/canvas_scroll_and_surface_live.py /tmp/atelier-gate-canvas
 ```
 
-Add `--before /path/to/previous/dist/app` for matched desktop and split-pane screenshots. Use `--dist /path/to/dist` for a separate candidate build. The verifier serves the build on loopback with an ephemeral port by default. It opens `/app?lang=zh-CN` with fresh browser storage for each viewport.
+Add `--before /path/to/previous/dist/app` for matched desktop and split-pane screenshots. Use `--dist /path/to/dist` for a separate candidate build. The verifier serves the build on loopback with an ephemeral port by default. It uses fresh browser storage for each viewport. It opens `/app?lang=zh-CN` for desktop, split pane and mobile. It opens `/app?lang=en` for the second `1440×900` desktop pass.
 
 | Check | Pass condition |
 | --- | --- |
 | Node geometry | At `1440×900`, `520×900`, and `390×844`, every rendered node and its media wrapper fit their content within 2 px in both axes. Only satellite catalog lists with `[data-scroll-list="true"]` may scroll vertically. Visible controls stay within the node bounds, excluding intentional external chrome. |
 | Visual surfaces | Each of the seven visual nodes gives at least 75% of its media area to the hero visual. Rounded boxes with a distinct fill, border, or shadow count toward a nesting depth limit of 1 when their area reaches `120 × 60` CSS px² and their radius reaches 6 px. |
-| Default graph | Photo fans out directly to Views, Fabric, Volume, and Details. Those four nodes and Photo converge in Try-On. Try-On feeds Send. No sequential branch edges appear. |
+| Bilingual Minimal-Text Budget | Each visual node has `1–32` visible characters in `zh-CN` and `1–52` in `en`. Count `innerText` with whitespace removed. Include `.fc-node-head` and `.fc-media`. Exclude `.sr-only`, hidden content and `.fc-context-bar` positioned outside the node. |
+| Developer artifacts | Reject `SPU`, `ERP`, `WASM`, `kPa`, `⌘K`, `DAG`, `API`, `JSON`, `Luna`, `JEV`, `sloper`, and `preset` in visible copy on every visual node and satellite. |
+| Default T2 graph | Photo fans out directly to Views, Fabric, Volume, and Details. Those four nodes and Photo converge in Try-On. Try-On feeds Send. No sequential branch edges appear. |
 | Toolbar | The free add-node button opens and closes its palette on desktop. The sequential stepper stays absent. |
-| Control satellites | Click the Fabric and Volume control triggers on desktop. Both satellites render with live wires to their visual parents. Check their scroll and control geometry. |
+| Control satellites | Click the Fabric, Volume, Views, and Try-On control triggers on the `zh-CN` desktop. Require four visible satellites with live wires to their visual parents. Check their scroll and control geometry. Each visible `input[placeholder]` may use at most `18` characters after trimming. |
 
-Read the geometry and wire results in `report.json`. Check `desktop-1440.png`, `split-520.png`, `mobile-390.png`, and `controls-spawned-1440.png`. Check `before-desktop-1440.png` and `before-split-520.png` when you supplied a baseline. Require exit code `0` for the candidate gate.
+Read the geometry, wire and text results in `report.json`. Each node includes `visibleCharCount` and `visibleText`. Check `desktop-1440.png`, `desktop-1440-en.png`, `split-520.png`, `mobile-390.png`, and `controls-spawned-1440.png`. Check `before-desktop-1440.png` and `before-split-520.png` when you supplied a baseline. Require exit code `0` for the candidate gate.
 
 ## Legacy single road and same-stage options
 

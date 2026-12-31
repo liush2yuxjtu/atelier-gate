@@ -1166,10 +1166,11 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
           className="fc-pill-btn is-primary"
           disabled={delivery.exporting}
           aria-label={t("road.option.draft")}
+          title={t("road.option.draft")}
           onClick={() => void delivery.pack(false)}
         >
           {delivery.exporting ? <Loader2 className="animate-spin" size={15} /> : <Download size={15} />}
-          <span>{t(delivery.exporting ? "road.send.exporting" : "road.option.draft")}</span>
+          <span>{delivery.exporting ? `${tx("canvasDag.visual.draftShort")}…` : tx("canvasDag.visual.draftShort")}</span>
         </button>
         <button
           type="button"
@@ -1402,84 +1403,86 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                       <span>{tx("canvasDag.ctrl.lockedBadge")}</span>
                     </span>
                   )}
-                  {targetImage && targetImage.grounded ? (
-                    <div className="fc-lineage-wrap" data-retarget-wrap="true" data-option-action="">
-                      <button
-                        type="button"
-                        className="fc-lineage-pill"
-                        data-option-action=""
-                        data-lineage-target={targetImage.photoCardId}
-                        aria-expanded={photoCards.length >= 2 ? retargetOpen : undefined}
-                        aria-haspopup={photoCards.length >= 2 ? "menu" : undefined}
-                        title={
-                          photoCards.length >= 2
-                            ? tx("canvasDag.ctrl.retargetImage")
-                            : tx(
-                                targetImage.isBack ? "canvasDag.lineage.backImage" : "canvasDag.lineage.targetImage",
-                                { title: targetImage.title },
-                              )
-                        }
-                        onClick={() => {
-                          if (photoCards.length >= 2) {
-                            setRetargetCardId(prev => (prev === id ? null : id));
-                          } else {
-                            focus(targetImage.photoCardId);
-                          }
-                        }}
-                      >
-                        <img src={targetImage.image} alt="" className="fc-lineage-thumb" draggable={false} />
-                        <span>{targetImage.isBack ? t("road.views.back") : t("road.views.front")}</span>
-                      </button>
-                      {retargetOpen && (
-                        <div
-                          className="fc-retarget-menu"
-                          data-retarget-picker="true"
+                  {targetImage && targetImage.grounded ? (() => {
+                    const lineageTooltip =
+                      photoCards.length >= 2
+                        ? tx("canvasDag.ctrl.retargetImage")
+                        : tx(
+                            targetImage.isBack ? "canvasDag.lineage.backImage" : "canvasDag.lineage.targetImage",
+                            { title: targetImage.title },
+                          );
+                    return (
+                      <div className="fc-lineage-wrap" data-retarget-wrap="true" data-option-action="">
+                        <button
+                          type="button"
+                          className="fc-lineage-pill is-thumb-only"
                           data-option-action=""
-                          role="menu"
-                          onPointerDown={e => e.stopPropagation()}
-                          onWheel={e => e.stopPropagation()}
-                        >
-                          <div className="fc-retarget-title">{tx("canvasDag.ctrl.retargetImage")}</div>
-                          {photoCards.map(photoCard => {
-                            const pData = photoCard.data as Photo;
-                            const isCurrent = targetImage.photoCardId === photoCard.id;
-                            const pTitle =
-                              pData.title ||
-                              `${t("road.step.photo")} ${variantLetter(photoCard.index)}`;
-                            return (
-                              <button
-                                key={photoCard.id}
-                                type="button"
-                                role="menuitemradio"
-                                className="fc-retarget-item"
-                                data-retarget-option={photoCard.id}
-                                aria-checked={isCurrent}
-                                disabled={isLocked}
-                                onClick={() => retargetImage(id, photoCard.id)}
-                              >
-                                <img src={pData.image} alt="" className="fc-retarget-thumb" draggable={false} />
-                                <span className="fc-retarget-name">{pTitle}</span>
-                                {isCurrent && <Check size={14} className="fc-retarget-check" aria-hidden="true" />}
-                              </button>
-                            );
-                          })}
-                          <div className="fc-retarget-sep" aria-hidden="true" />
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="fc-retarget-jump"
-                            data-retarget-jump="true"
-                            onClick={() => {
-                              setRetargetCardId(null);
+                          data-lineage-target={targetImage.photoCardId}
+                          aria-expanded={photoCards.length >= 2 ? retargetOpen : undefined}
+                          aria-haspopup={photoCards.length >= 2 ? "menu" : undefined}
+                          aria-label={lineageTooltip}
+                          title={lineageTooltip}
+                          onClick={() => {
+                            if (photoCards.length >= 2) {
+                              setRetargetCardId(prev => (prev === id ? null : id));
+                            } else {
                               focus(targetImage.photoCardId);
-                            }}
+                            }
+                          }}
+                        >
+                          <img src={targetImage.image} alt="" className="fc-lineage-thumb" draggable={false} />
+                        </button>
+                        {retargetOpen && (
+                          <div
+                            className="fc-retarget-menu"
+                            data-retarget-picker="true"
+                            data-option-action=""
+                            role="menu"
+                            onPointerDown={e => e.stopPropagation()}
+                            onWheel={e => e.stopPropagation()}
                           >
-                            <span>{tx("canvasDag.ctrl.jumpToImage")}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : targetImage ? (
+                            <div className="fc-retarget-title">{tx("canvasDag.ctrl.retargetImage")}</div>
+                            {photoCards.map(photoCard => {
+                              const pData = photoCard.data as Photo;
+                              const isCurrent = targetImage.photoCardId === photoCard.id;
+                              const pTitle =
+                                pData.title ||
+                                `${t("road.step.photo")} ${variantLetter(photoCard.index)}`;
+                              return (
+                                <button
+                                  key={photoCard.id}
+                                  type="button"
+                                  role="menuitemradio"
+                                  className="fc-retarget-item"
+                                  data-retarget-option={photoCard.id}
+                                  aria-checked={isCurrent}
+                                  disabled={isLocked}
+                                  onClick={() => retargetImage(id, photoCard.id)}
+                                >
+                                  <img src={pData.image} alt="" className="fc-retarget-thumb" draggable={false} />
+                                  <span className="fc-retarget-name">{pTitle}</span>
+                                  {isCurrent && <Check size={14} className="fc-retarget-check" aria-hidden="true" />}
+                                </button>
+                              );
+                            })}
+                            <div className="fc-retarget-sep" aria-hidden="true" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="fc-retarget-jump"
+                              data-retarget-jump="true"
+                              onClick={() => {
+                                setRetargetCardId(null);
+                                focus(targetImage.photoCardId);
+                              }}
+                            >
+                              <span>{tx("canvasDag.ctrl.jumpToImage")}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })() : targetImage ? (
                     <button
                       type="button"
                       className="fc-lineage-pill is-ungrounded"
@@ -1496,7 +1499,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                       <span>{tx("canvasDag.lineage.ungroundedPill")}</span>
                     </button>
                   ) : null}
-                  <OptionLabel data={data} main={main} />
+                  {(multi || sat) && <OptionLabel data={data} main={main} />}
                   <div className="fc-node-tools" data-option-action="">
                     <button
                       type="button"
@@ -1564,15 +1567,15 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                     className="fc-draft-banner"
                     data-draft-banner="true"
                     data-option-action=""
+                    title={tx(`canvasDag.lineage.reason.${excludeReason}` as CanvasDagKey)}
                     onPointerDown={e => e.stopPropagation()}
                   >
-                    <span className="fc-draft-badge">
+                    <span
+                      className="fc-draft-badge"
+                      title={tx(`canvasDag.lineage.reason.${excludeReason}` as CanvasDagKey)}
+                    >
                       <span className="fc-draft-dot" aria-hidden="true" />
-                      <span>
-                        {`${tx("canvasDag.lineage.notCounted")} · ${tx(
-                          `canvasDag.lineage.reason.${excludeReason}` as CanvasDagKey,
-                        )}`}
-                      </span>
+                      <span>{tx("canvasDag.lineage.notCounted")}</span>
                     </span>
                     {!sat && (
                       <div className="fc-draft-actions">
@@ -1583,12 +1586,14 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                               className="fc-quick-wire-btn"
                               data-quick-wire-input={id}
                               disabled={isLocked}
+                              title={tx("canvasDag.lineage.connectInput")}
+                              aria-label={tx("canvasDag.lineage.connectInput")}
                               onClick={() => {
                                 if (!isLocked) commitRoad(old => wireNodeToInputSource(old, id));
                               }}
                             >
                               <Link2 size={13} aria-hidden="true" />
-                              <span>{tx("canvasDag.lineage.connectInput")}</span>
+                              <span>{tx("canvasDag.visual.linkShort")}</span>
                             </button>
                           )}
                         {(excludeReason === "no_image_set_target" || excludeReason === "both_unwired") &&
@@ -1598,12 +1603,14 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
                               className="fc-quick-wire-btn"
                               data-quick-wire-sink={id}
                               disabled={isLocked}
+                              title={tx("canvasDag.lineage.connectImageSet")}
+                              aria-label={tx("canvasDag.lineage.connectImageSet")}
                               onClick={() => {
                                 if (!isLocked) commitRoad(old => wireNodeToImageSet(old, id));
                               }}
                             >
                               <ArrowRight size={13} aria-hidden="true" />
-                              <span>{tx("canvasDag.lineage.connectImageSet")}</span>
+                              <span>{tx("canvasDag.visual.linkShort")}</span>
                             </button>
                           )}
                       </div>

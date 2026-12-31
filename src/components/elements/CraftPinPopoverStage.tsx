@@ -7,7 +7,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ArrowUpRight, Check, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, Check, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   getLocalCraft,
   LOCAL_CRAFT_CATALOG,
@@ -263,19 +263,13 @@ export function CraftPinPopoverStage({
   selections,
   onChange,
   onOpenCraftNode,
-  onLaunchLocal3D,
 }: CraftPinPopoverStageProps) {
   const { isChinese, translate, labelFor, displayGarmentTitle } = useCraftCopy();
   const totalCrafts = LOCAL_CRAFT_CATALOG.length;
 
-  const selectedIds = useMemo(() => new Set(selections.map(({ id }) => id)), [selections]);
   const confirmedSelections = useMemo(
     () => selections.filter(({ status }) => status === "confirmed"),
     [selections],
-  );
-  const recommended = useMemo(
-    () => recommendLocalCrafts(garment, selectedIds),
-    [garment, selectedIds],
   );
   const zoneCounts = useMemo(() => countByZone(confirmedSelections), [confirmedSelections]);
 
@@ -285,17 +279,6 @@ export function CraftPinPopoverStage({
     },
     [onChange, selections],
   );
-
-  function toggleQuickEntry(entry: LocalCraftEntry) {
-    if (selectedIds.has(entry.id)) {
-      removeSelection(entry.id);
-      return;
-    }
-    onChange([...selections, buildCraftSelection(entry, translate, isChinese)]);
-    if (entry.local3dZone && onLaunchLocal3D) {
-      onLaunchLocal3D(entry.local3dZone);
-    }
-  }
 
   function handlePinClick(zoneId: CraftPinZoneId) {
     onSelectDot(zoneId);
@@ -310,13 +293,6 @@ export function CraftPinPopoverStage({
     }
   }
 
-  function addAriaLabel(entry: LocalCraftEntry) {
-    return translate(
-      entry.local3dZone && onLaunchLocal3D ? "craftPin.addAndOpen3d" : "craftPin.add",
-      { label: labelFor(entry) },
-    );
-  }
-
   const showingBack = activeDot === "closure" && Boolean(garment.backImage);
   const photoSrc = showingBack && garment.backImage ? garment.backImage : garment.frontImage;
   const garmentTitle = displayGarmentTitle(garment);
@@ -324,7 +300,7 @@ export function CraftPinPopoverStage({
     showingBack ? "craftPin.garmentBackAlt" : "craftPin.garmentFrontAlt",
     { title: garmentTitle },
   );
-  const quickPicks = recommended.slice(0, 3);
+  const visibleConfirmed = confirmedSelections.slice(0, 4);
 
   return (
     <div
@@ -367,61 +343,36 @@ export function CraftPinPopoverStage({
         data-craft-bottom-capsule="true"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {confirmedSelections.length > 0 ? (
-          <ul
-            className="cpps-capsule-chips"
-            aria-label={translate("craftPin.selectedGroup")}
-          >
-            {confirmedSelections.map((selection) => {
-              const entry = getLocalCraft(selection.id);
-              const label = entry ? labelFor(entry) : selection.label;
-              const title = entry
-                ? citeSource(entry.bookRefs[0], translate, isChinese)
-                : selection.bookRef;
-              return (
-                <li key={selection.id}>
-                  <button
-                    type="button"
-                    className="cpps-capsule-chip is-confirmed"
-                    aria-label={translate("craftPin.remove", { label })}
-                    title={title}
-                    onClick={() => removeSelection(selection.id)}
-                  >
-                    <FamilyIcon familyId={selection.familyId} size={15} />
-                    <span>{label}</span>
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          quickPicks.length > 0 && (
+        {visibleConfirmed.length > 0 && (
+          <>
             <ul
               className="cpps-capsule-chips"
-              aria-label={translate("craftPin.suggestedGroup")}
+              aria-label={translate("craftPin.selectedGroup")}
             >
-              {quickPicks.map((entry) => (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    className="cpps-capsule-chip"
-                    aria-label={addAriaLabel(entry)}
-                    title={citeSource(entry.bookRefs[0], translate, isChinese)}
-                    onClick={() => toggleQuickEntry(entry)}
-                  >
-                    <FamilyIcon familyId={entry.familyId} size={15} />
-                    <span>{labelFor(entry)}</span>
-                    <Plus size={13} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+              {visibleConfirmed.map((selection) => {
+                const entry = getLocalCraft(selection.id);
+                const label = entry ? labelFor(entry) : selection.label;
+                const source = entry
+                  ? citeSource(entry.bookRefs[0], translate, isChinese)
+                  : selection.bookRef;
+                return (
+                  <li key={selection.id}>
+                    <button
+                      type="button"
+                      className="cpps-capsule-chip is-confirmed"
+                      style={{ padding: "0 7px", minWidth: "30px", justifyContent: "center" }}
+                      aria-label={translate("craftPin.remove", { label })}
+                      title={source ? `${label} · ${source}` : label}
+                      onClick={() => removeSelection(selection.id)}
+                    >
+                      <FamilyIcon familyId={selection.familyId} size={15} />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
-          )
-        )}
-
-        {(confirmedSelections.length > 0 || quickPicks.length > 0) && (
-          <span className="cpps-capsule-sep" aria-hidden="true" />
+            <span className="cpps-capsule-sep" aria-hidden="true" />
+          </>
         )}
 
         <button
@@ -429,12 +380,11 @@ export function CraftPinPopoverStage({
           className="cpps-all-btn"
           data-open-craft-node="all"
           aria-label={translate("craftPin.openAllAria", { total: totalCrafts })}
+          title={translate("craftPin.openAllAria", { total: totalCrafts })}
           onClick={() => onOpenCraftNode?.("all")}
         >
-          <span>{translate("craftPin.openAll", { total: totalCrafts })}</span>
-          <span className="cpps-kbd" aria-hidden="true">
-            {translate("craftPin.shortcutHint")}
-          </span>
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          <span>{totalCrafts}</span>
         </button>
       </div>
     </div>
@@ -588,11 +538,7 @@ export function CraftDetailNodePanel({
             type="search"
             value={query}
             aria-label={translate("craftPin.searchLabel")}
-            placeholder={
-              zone === "all"
-                ? translate("craftPin.spotlightPlaceholder", { total: totalCrafts })
-                : translate("craftPin.searchPlaceholder")
-            }
+            placeholder={translate("craftPin.searchLabel")}
             onChange={(event) => {
               setQuery(event.target.value);
               resetScroll();

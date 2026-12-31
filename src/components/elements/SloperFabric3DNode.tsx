@@ -1,10 +1,12 @@
 import {
+  ArrowDown,
   ArrowLeftRight,
   Check,
   ChevronDown,
   Columns2,
   Hand,
   RotateCcw,
+  Shield,
   SlidersHorizontal,
   Square,
   Wind,
@@ -91,6 +93,18 @@ type TierFilter = "all" | FabricElasticityTier;
 
 const TIER_FILTERS: readonly TierFilter[] = ["all", "none", "slight", "medium", "high"];
 const CAMERA_PRESETS: readonly SloperCameraPreset[] = ["front", "angle45", "back"];
+const CAMERA_PRESET_SHORT: Record<SloperCameraPreset, string> = {
+  front: "0°",
+  angle45: "45°",
+  back: "180°",
+};
+const TIER_DOT_COUNT: Record<TierFilter, number> = {
+  all: 0,
+  none: 1,
+  slight: 2,
+  medium: 3,
+  high: 4,
+};
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -718,6 +732,14 @@ export function SloperFabric3DNode({
   const primaryName = tr(`sf3d.fabric.${primaryFabric.presetId}.name` as SloperFabric3dKey);
   const compareName = tr(`sf3d.fabric.${compareFabric.presetId}.name` as SloperFabric3dKey);
   const sloperName = tr(`sf3d.sloper.${sloperId}.name` as SloperFabric3dKey);
+  const primaryOpticalKind =
+    primaryFabric.optical.alpha < 0.85
+      ? "sheer"
+      : primaryFabric.optical.sheen >= 0.7
+        ? "satin"
+        : primaryFabric.optical.fuzz >= 0.7
+          ? "plush"
+          : "matte";
 
   const rootClassName = isVisual
     ? "sf3d-root sf3d-visual"
@@ -736,7 +758,7 @@ export function SloperFabric3DNode({
       data-grain-deg={grainDeg}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* Top Slim Editorial Bar: Sloper Selector + 4 Stretch Tiers + Primary CTA (Full & Controls) */}
+      {/* Top Slim Editorial Bar: Sloper Selector + 4 Stretch Tiers (+ Primary CTA in Full Mode) */}
       {!isVisual ? (
         <header className={isControls ? "sf3d-ctrl-section sf3d-ctrl-head" : "sf3d-topbar"}>
           <label className="sf3d-sloper-select" aria-label={tr("sf3d.sloperLabel")}>
@@ -759,97 +781,84 @@ export function SloperFabric3DNode({
             <ChevronDown className="sf3d-chevron" aria-hidden="true" />
           </label>
 
-          {isControls ? (
-            <div className="sf3d-ctrl-toggles">
-              <button
-                type="button"
-                className="sf3d-tier-pill"
-                data-grain-toggle="true"
-                aria-pressed={grainDeg === 45}
-                onClick={() => {
-                  const nextGrain: SloperGrainDeg = grainDeg === 0 ? 45 : 0;
-                  setGrainDeg(nextGrain);
-                  setAppliedSig(null);
-                  emitApply({ grainDeg: nextGrain });
-                }}
-              >
-                {grainDeg === 0 ? tr("sf3d.grain0") : tr("sf3d.grain45")}
-              </button>
+          {!isControls ? (
+            <>
+              <div className="sf3d-tier-pills" role="group" aria-label={tr("sf3d.tierGroupLabel")}>
+                {TIER_FILTERS.map((tier) => {
+                  const tierLabel = tr(`sf3d.tier.${tier}` as SloperFabric3dKey);
+                  const dotCount = TIER_DOT_COUNT[tier];
+                  const tierTooltip =
+                    tier !== "all"
+                      ? `${tierLabel} · ${tr(`sf3d.tierRange.${tier}` as SloperFabric3dKey)}`
+                      : tierLabel;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      className="sf3d-tier-pill"
+                      data-tier-filter={tier}
+                      aria-pressed={tierFilter === tier}
+                      title={tierTooltip}
+                      onClick={() => setTierFilter(tier)}
+                    >
+                      {dotCount > 0 ? (
+                        <span className="sf3d-tier-dots" aria-hidden="true">
+                          {Array.from({ length: dotCount }, (_, i) => (
+                            <span key={i} className="sf3d-tier-dot" />
+                          ))}
+                        </span>
+                      ) : null}
+                      <span>{tierLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
               <button
                 type="button"
-                className="sf3d-tier-pill"
-                data-dual-toggle="true"
-                aria-pressed={dualMode}
-                onClick={() => {
-                  const nextDual = !dualMode;
-                  setDualMode(nextDual);
-                  setActiveSlot(0);
-                  emitApply({ dualMode: nextDual });
-                }}
+                className={`sf3d-apply-cta${isApplied ? " is-applied" : ""}`}
+                data-apply-fabric-cta="true"
+                onClick={handleApply}
               >
-                {dualMode ? (
-                  <Square className="sf3d-icon" aria-hidden="true" />
-                ) : (
-                  <Columns2 className="sf3d-icon" aria-hidden="true" />
-                )}
-                <span>{dualMode ? tr("sf3d.modeSingle") : tr("sf3d.modeDual")}</span>
+                {isApplied ? <Check className="sf3d-icon" aria-hidden="true" /> : null}
+                <span>{isApplied ? tr("sf3d.appliedCta") : tr("sf3d.applyCta")}</span>
               </button>
-            </div>
-          ) : (
-            <div className="sf3d-tier-pills" role="group" aria-label={tr("sf3d.tierGroupLabel")}>
-              {TIER_FILTERS.map((tier) => (
-                <button
-                  key={tier}
-                  type="button"
-                  className="sf3d-tier-pill"
-                  data-tier-filter={tier}
-                  aria-pressed={tierFilter === tier}
-                  onClick={() => setTierFilter(tier)}
-                >
-                  <span>{tr(`sf3d.tier.${tier}` as SloperFabric3dKey)}</span>
-                  {tier !== "all" ? (
-                    <span className="sf3d-tier-range">
-                      {tr(`sf3d.tierRange.${tier}` as SloperFabric3dKey)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className={`sf3d-apply-cta${isApplied ? " is-applied" : ""}`}
-            data-apply-fabric-cta="true"
-            onClick={handleApply}
-          >
-            {isApplied ? <Check className="sf3d-icon" aria-hidden="true" /> : null}
-            <span>{isApplied ? tr("sf3d.appliedCta") : tr("sf3d.applyCta")}</span>
-          </button>
+            </>
+          ) : null}
         </header>
       ) : null}
 
-      {/* Tier Filter Row (Controls Mode: flat hairline row) */}
+      {/* Tier Filter Row (Controls Mode: visual stretch dots + 1-word label, range in title) */}
       {isControls ? (
         <div className="sf3d-ctrl-section sf3d-ctrl-tiers" role="group" aria-label={tr("sf3d.tierGroupLabel")}>
-          {TIER_FILTERS.map((tier) => (
-            <button
-              key={tier}
-              type="button"
-              className="sf3d-tier-pill"
-              data-tier-filter={tier}
-              aria-pressed={tierFilter === tier}
-              onClick={() => setTierFilter(tier)}
-            >
-              <span>{tr(`sf3d.tier.${tier}` as SloperFabric3dKey)}</span>
-              {tier !== "all" ? (
-                <span className="sf3d-tier-range">
-                  {tr(`sf3d.tierRange.${tier}` as SloperFabric3dKey)}
-                </span>
-              ) : null}
-            </button>
-          ))}
+          {TIER_FILTERS.map((tier) => {
+            const tierLabel = tr(`sf3d.tier.${tier}` as SloperFabric3dKey);
+            const dotCount = TIER_DOT_COUNT[tier];
+            const tierTooltip =
+              tier !== "all"
+                ? `${tierLabel} · ${tr(`sf3d.tierRange.${tier}` as SloperFabric3dKey)}`
+                : tierLabel;
+            return (
+              <button
+                key={tier}
+                type="button"
+                className="sf3d-tier-pill"
+                data-tier-filter={tier}
+                aria-pressed={tierFilter === tier}
+                title={tierTooltip}
+                onClick={() => setTierFilter(tier)}
+              >
+                {dotCount > 0 ? (
+                  <span className="sf3d-tier-dots" aria-hidden="true">
+                    {Array.from({ length: dotCount }, (_, i) => (
+                      <span key={i} className="sf3d-tier-dot" />
+                    ))}
+                  </span>
+                ) : null}
+                <span>{tierLabel}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -891,10 +900,11 @@ export function SloperFabric3DNode({
               className={isControls ? "sf3d-swatch-grid" : "sf3d-swatch-strip"}
               role="listbox"
               aria-label={tr("sf3d.swatchGroupLabel")}
-              data-scroll-list={isControls ? "true" : undefined}
             >
               {visibleFabrics.map((item) => {
                 const isSelected = item.presetId === activeSwatchId;
+                const fabName = tr(`sf3d.fabric.${item.presetId}.name` as SloperFabric3dKey);
+                const fabFeel = tr(`sf3d.fabric.${item.presetId}.feel` as SloperFabric3dKey);
                 const opticalKind =
                   item.optical.alpha < 0.85
                     ? "sheer"
@@ -911,6 +921,7 @@ export function SloperFabric3DNode({
                     aria-selected={isSelected}
                     data-fabric-swatch={item.presetId}
                     className={`sf3d-swatch-pill${isSelected ? " is-active" : ""}`}
+                    title={`${fabName} · ${fabFeel}`}
                     onClick={() => handleSelectSwatch(item.presetId)}
                   >
                     <span
@@ -919,9 +930,7 @@ export function SloperFabric3DNode({
                       style={{ backgroundColor: item.swatchHex }}
                       aria-hidden="true"
                     />
-                    <span className="sf3d-swatch-name">
-                      {tr(`sf3d.fabric.${item.presetId}.name` as SloperFabric3dKey)}
-                    </span>
+                    <span className="sf3d-swatch-name">{fabName}</span>
                     {isFull ? (
                       <span
                         className="sf3d-swatch-stock"
@@ -954,9 +963,9 @@ export function SloperFabric3DNode({
               className={isControls ? "sf3d-ctrl-tuner" : "sf3d-finetune-panel"}
               data-sloper-finetune-panel="true"
             >
-              <label className="sf3d-finetune-slider">
+              <label className="sf3d-finetune-slider" title={txDag("canvasDag.sloper.stiffness")}>
                 <span className="sf3d-finetune-head">
-                  <span>{txDag("canvasDag.sloper.stiffness")}</span>
+                  <Shield className="sf3d-icon sf3d-tuner-icon" aria-hidden="true" />
                   <strong className="sf3d-finetune-val">
                     {stiffnessBias > 0 ? `+${stiffnessBias}%` : `${stiffnessBias}%`}
                   </strong>
@@ -978,9 +987,9 @@ export function SloperFabric3DNode({
                 />
               </label>
 
-              <label className="sf3d-finetune-slider">
+              <label className="sf3d-finetune-slider" title={txDag("canvasDag.sloper.gravity")}>
                 <span className="sf3d-finetune-head">
-                  <span>{txDag("canvasDag.sloper.gravity")}</span>
+                  <ArrowDown className="sf3d-icon sf3d-tuner-icon" aria-hidden="true" />
                   <strong className="sf3d-finetune-val">
                     {gravityBias > 0 ? `+${gravityBias}%` : `${gravityBias}%`}
                   </strong>
@@ -1002,40 +1011,98 @@ export function SloperFabric3DNode({
                 />
               </label>
 
-              <div className="sf3d-finetune-wind">
-                <span className="sf3d-finetune-wind-label">{txDag("canvasDag.sloper.windLevel")}</span>
+              <div className="sf3d-finetune-wind" title={txDag("canvasDag.sloper.windLevel")}>
+                <Wind className="sf3d-icon sf3d-tuner-icon" aria-hidden="true" />
                 <div className="sf3d-wind-seg" role="group" aria-label={txDag("canvasDag.sloper.windLevel")}>
                   {([
                     [0, "canvasDag.sloper.windOff"],
                     [1, "canvasDag.sloper.windSoft"],
                     [2, "canvasDag.sloper.windStrong"],
-                  ] as const).map(([lvl, key]) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      className={`sf3d-wind-btn${windLevel === lvl ? " is-active" : ""}`}
-                      data-sloper-wind-level={String(lvl)}
-                      aria-pressed={windLevel === lvl}
-                      onClick={() => handleSetWindLevel(lvl)}
-                    >
-                      {txDag(key)}
-                    </button>
-                  ))}
+                  ] as const).map(([lvl, key]) => {
+                    const lvlLabel = txDag(key);
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        className={`sf3d-wind-btn${windLevel === lvl ? " is-active" : ""}`}
+                        data-sloper-wind-level={String(lvl)}
+                        aria-pressed={windLevel === lvl}
+                        aria-label={lvlLabel}
+                        title={lvlLabel}
+                        onClick={() => handleSetWindLevel(lvl)}
+                      >
+                        {lvl}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <button
                 type="button"
-                className="sf3d-reset-feel"
+                className="sf3d-reset-feel sf3d-reset-icon-only"
                 data-sloper-reset-feel="true"
                 disabled={!hasFeelTuning}
+                aria-label={txDag("canvasDag.sloper.resetFeel")}
+                title={txDag("canvasDag.sloper.resetFeel")}
                 onClick={handleResetFeel}
               >
                 <RotateCcw className="sf3d-icon" aria-hidden="true" />
-                <span>{txDag("canvasDag.sloper.resetFeel")}</span>
               </button>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* Bottom Action Row (Controls Mode): 0°/45° grain + Columns2 1/2 + Apply CTA */}
+      {isControls ? (
+        <div className="sf3d-ctrl-section sf3d-ctrl-footer">
+          <div className="sf3d-ctrl-toggles">
+            <button
+              type="button"
+              className="sf3d-tier-pill sf3d-num-pill"
+              data-grain-toggle="true"
+              aria-pressed={grainDeg === 45}
+              aria-label={grainDeg === 0 ? tr("sf3d.grain0") : tr("sf3d.grain45")}
+              title={grainDeg === 0 ? tr("sf3d.grain0") : tr("sf3d.grain45")}
+              onClick={() => {
+                const nextGrain: SloperGrainDeg = grainDeg === 0 ? 45 : 0;
+                setGrainDeg(nextGrain);
+                setAppliedSig(null);
+                emitApply({ grainDeg: nextGrain });
+              }}
+            >
+              {grainDeg === 0 ? "0°" : "45°"}
+            </button>
+
+            <button
+              type="button"
+              className="sf3d-tier-pill sf3d-num-pill"
+              data-dual-toggle="true"
+              aria-pressed={dualMode}
+              aria-label={dualMode ? tr("sf3d.modeDual") : tr("sf3d.modeSingle")}
+              title={dualMode ? tr("sf3d.modeDual") : tr("sf3d.modeSingle")}
+              onClick={() => {
+                const nextDual = !dualMode;
+                setDualMode(nextDual);
+                setActiveSlot(0);
+                emitApply({ dualMode: nextDual });
+              }}
+            >
+              <Columns2 className="sf3d-icon" aria-hidden="true" />
+              <span>{dualMode ? "2" : "1"}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`sf3d-apply-cta${isApplied ? " is-applied" : ""}`}
+            data-apply-fabric-cta="true"
+            onClick={handleApply}
+          >
+            <Check className="sf3d-icon" aria-hidden="true" />
+            <span>{isApplied ? tr("sf3d.appliedCta") : tr("sf3d.applyCta")}</span>
+          </button>
         </div>
       ) : null}
 
@@ -1121,24 +1188,33 @@ export function SloperFabric3DNode({
             >
               {isVisual ? (
                 <>
-                  <span className="sf3d-capsule-label" title={primaryName}>
-                    {primaryName}
-                  </span>
+                  <span
+                    className="sf3d-capsule-swatch"
+                    data-optical={primaryOpticalKind}
+                    style={{ backgroundColor: primaryFabric.swatchHex }}
+                    title={primaryName}
+                    aria-label={primaryName}
+                  />
                   <span className="sf3d-capsule-div" aria-hidden="true" />
                 </>
               ) : null}
 
-              {CAMERA_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  data-cam-preset={preset}
-                  aria-pressed={camPreset === preset}
-                  onClick={() => handleSelectCamera(preset)}
-                >
-                  {tr(`sf3d.view.${preset}` as SloperFabric3dKey)}
-                </button>
-              ))}
+              {CAMERA_PRESETS.map((preset) => {
+                const viewLabel = tr(`sf3d.view.${preset}` as SloperFabric3dKey);
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    data-cam-preset={preset}
+                    aria-pressed={camPreset === preset}
+                    aria-label={viewLabel}
+                    title={viewLabel}
+                    onClick={() => handleSelectCamera(preset)}
+                  >
+                    {isVisual ? CAMERA_PRESET_SHORT[preset] : viewLabel}
+                  </button>
+                );
+              })}
 
               {isVisual ? (
                 <>
@@ -1147,6 +1223,8 @@ export function SloperFabric3DNode({
                     type="button"
                     className="sf3d-capsule-trigger"
                     data-spawn-controls="fabric"
+                    aria-label={txDag("canvasDag.visual.tuneFabric")}
+                    title={txDag("canvasDag.visual.tuneFabric")}
                     onClick={() => onOpenControls?.()}
                   >
                     <SlidersHorizontal className="sf3d-icon" aria-hidden="true" />

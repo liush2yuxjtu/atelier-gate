@@ -1,9 +1,12 @@
 import {
   AlertCircle,
+  ArrowUpRight,
   Check,
   Columns2,
   Download,
   ExternalLink,
+  Image as ImageIcon,
+  Layers,
   Loader2,
   Lock,
   Play,
@@ -11,6 +14,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Square,
+  Wind,
 } from "lucide-react";
 import {
   useCallback,
@@ -624,14 +628,15 @@ function BranchConflictBar({
                   data-conflict-reason={isWinner ? conflict.reason : undefined}
                   aria-pressed={isWinner}
                   disabled={!onSelectConflictWinner || Boolean(locked)}
+                  title={
+                    isWinner
+                      ? `${label} · ${tx("canvasDag.lineage.conflictActive")}`
+                      : tx("canvasDag.lineage.conflictSwitch", { label })
+                  }
                   onClick={() => onSelectConflictWinner?.(conflict.step, cardId)}
                 >
                   {isWinner ? <Check size={12} aria-hidden="true" /> : null}
-                  <span>
-                    {isWinner
-                      ? `${label} · ${tx("canvasDag.lineage.conflictActive")}`
-                      : tx("canvasDag.lineage.conflictSwitch", { label })}
-                  </span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -1491,12 +1496,6 @@ export function TryOnCard({
         }}
       >
         <div className="fc-tryon-stage">
-          {!isSplitActive ? (
-            <div className="fc-tryon-live-tag">
-              <span>{tx("canvasDag.tryon.liveBadge", { sloper: sloperLabel, fabric: fabricLabel })}</span>
-            </div>
-          ) : null}
-
           {isSplitActive && activeOutputUrl ? (
             <div
               ref={splitStageRef}
@@ -1732,12 +1731,13 @@ export function TryOnCard({
             <span className="fc-pure-cap-div" aria-hidden="true" />
             <button
               type="button"
-              className="fc-pure-cap-btn"
+              className="fc-pure-cap-btn is-icon-only"
               data-spawn-controls="tryon"
+              aria-label={tx("canvasDag.visual.tuneTryOn")}
+              title={tx("canvasDag.visual.tuneTryOn")}
               onClick={() => onOpenControls?.()}
             >
               <SlidersHorizontal size={13} aria-hidden="true" />
-              <span>{tx("canvasDag.visual.tuneTryOn")}</span>
             </button>
           </div>
         </div>
@@ -1802,7 +1802,6 @@ export function TryOnControlsNodePanel({
     handleCancelTryOn,
     volumeManifestSummary,
     detailsManifestSummary,
-    locksManifestSummary,
   } = ctrl;
 
   const hasPreviousRun = jobHistory.length >= 2;
@@ -1941,44 +1940,52 @@ export function TryOnControlsNodePanel({
         />
       </div>
 
-      {/* 4. 4-Row Live Input Manifest with Jump-to-Edit Links */}
+      {/* 4. 3-Row Icon-Led Live Input Manifest with Icon Jump-to-Edit Links */}
       <div className="fc-ctrl-section" data-tryon-manifest="true">
         <div className="fc-tryon-manifest-row">
-          <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestSloper")}</span>
+          <span className="fc-tryon-manifest-icon" title={tx("canvasDag.tryon.manifestSloper")}>
+            <Layers size={14} aria-hidden="true" />
+          </span>
           <span className="fc-tryon-manifest-v">{`${sloperLabel} · ${fabricLabel} · ${grainDeg}°`}</span>
           <button
             type="button"
-            className="fc-tryon-manifest-edit"
+            className="fc-tryon-manifest-edit is-icon-only"
+            aria-label={tx("canvasDag.tryon.jumpEdit")}
+            title={tx("canvasDag.tryon.jumpEdit")}
             onClick={() => navigate("fabric")}
           >
-            {tx("canvasDag.tryon.jumpEdit")}
+            <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         </div>
         <div className="fc-tryon-manifest-row">
-          <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestVolume")}</span>
+          <span className="fc-tryon-manifest-icon" title={tx("canvasDag.tryon.manifestVolume")}>
+            <Wind size={14} aria-hidden="true" />
+          </span>
           <span className="fc-tryon-manifest-v">{volumeManifestSummary}</span>
           <button
             type="button"
-            className="fc-tryon-manifest-edit"
+            className="fc-tryon-manifest-edit is-icon-only"
+            aria-label={tx("canvasDag.tryon.jumpEdit")}
+            title={tx("canvasDag.tryon.jumpEdit")}
             onClick={() => navigate("volume")}
           >
-            {tx("canvasDag.tryon.jumpEdit")}
+            <ArrowUpRight size={14} aria-hidden="true" />
           </button>
         </div>
         <div className="fc-tryon-manifest-row">
-          <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestDetails")}</span>
+          <span className="fc-tryon-manifest-icon" title={tx("canvasDag.tryon.manifestDetails")}>
+            <SlidersHorizontal size={14} aria-hidden="true" />
+          </span>
           <span className="fc-tryon-manifest-v">{detailsManifestSummary}</span>
           <button
             type="button"
-            className="fc-tryon-manifest-edit"
+            className="fc-tryon-manifest-edit is-icon-only"
+            aria-label={tx("canvasDag.tryon.jumpEdit")}
+            title={tx("canvasDag.tryon.jumpEdit")}
             onClick={() => navigate("details")}
           >
-            {tx("canvasDag.tryon.jumpEdit")}
+            <ArrowUpRight size={14} aria-hidden="true" />
           </button>
-        </div>
-        <div className="fc-tryon-manifest-row">
-          <span className="fc-tryon-manifest-k">{tx("canvasDag.tryon.manifestLocks")}</span>
-          <span className="fc-tryon-manifest-v">{locksManifestSummary}</span>
         </div>
       </div>
 
@@ -2108,11 +2115,6 @@ export function TryOnControlsNodePanel({
               pct: Math.round(displayMetrics.drapeRatio * 100),
             })}
           </span>
-          {"clearanceCm" in displayMetrics && typeof displayMetrics.clearanceCm === "number" ? (
-            <span>
-              {tx("canvasDag.tryon.metricClearance", { cm: displayMetrics.clearanceCm })}
-            </span>
-          ) : null}
         </div>
       </div>
     </div>
@@ -2253,7 +2255,13 @@ export function SendCard({
             {garment.backImage ? (
               <img src={garment.backImage} alt={t("road.views.back")} className="fc-img" />
             ) : (
-              <div className="fc-empty-media">{t("road.views.missing")}</div>
+              <div
+                className="fc-empty-media"
+                aria-label={t("road.views.missing")}
+                title={t("road.views.missing")}
+              >
+                <ImageIcon size={24} strokeWidth={1.5} aria-hidden="true" />
+              </div>
             )}
           </div>
           <div className="fc-lookbook-sq">
@@ -2272,6 +2280,8 @@ export function SendCard({
             type="button"
             className="fc-pure-cap-btn is-primary"
             disabled={exporting}
+            aria-label={t("road.option.draft")}
+            title={t("road.option.draft")}
             onClick={() => void pack(false)}
           >
             {exporting ? (
@@ -2279,7 +2289,7 @@ export function SendCard({
             ) : (
               <Download size={13} aria-hidden="true" />
             )}
-            <span>{t(exporting ? "road.send.exporting" : "road.option.draft")}</span>
+            <span>{exporting ? `${tx("canvasDag.visual.draftShort")}…` : tx("canvasDag.visual.draftShort")}</span>
           </button>
           <span className="fc-pure-cap-div" aria-hidden="true" />
           {gallery ? (
@@ -2289,15 +2299,19 @@ export function SendCard({
               href={gallery}
               target="_blank"
               rel="noreferrer"
+              aria-label={t("road.send.lookbook")}
+              title={t("road.send.lookbook")}
             >
               <ExternalLink size={13} aria-hidden="true" />
-              <span>{tx("canvasDag.send.openLookbookInline")}</span>
+              <span>{tx("canvasDag.visual.bookShort")}</span>
             </a>
           ) : (
             <button
               type="button"
               className="fc-pure-cap-btn"
               disabled={exporting}
+              aria-label={t("road.send.lookbook")}
+              title={t("road.send.lookbook")}
               onClick={() => void pack(true)}
             >
               {exporting ? (
@@ -2305,7 +2319,7 @@ export function SendCard({
               ) : (
                 <ExternalLink size={13} aria-hidden="true" />
               )}
-              <span>{exporting ? tx("canvasDag.send.preparingLookbook") : t("road.send.lookbook")}</span>
+              <span>{exporting ? `${tx("canvasDag.visual.bookShort")}…` : tx("canvasDag.visual.bookShort")}</span>
             </button>
           )}
         </div>
