@@ -60,9 +60,10 @@ type Pointer = ReactPointerEvent<HTMLDivElement>;
 function margins(inspector: boolean, width: number, height: number) {
   if (isPortraitLayout(width, height)) {
     return {
-      left: 16,
-      right: 16,
-      top: 76,
+      // Leave a full hit target beyond the outgoing edge on narrow screens.
+      left: width <= 540 ? 22 : 16,
+      right: width <= 540 ? 48 : 16,
+      top: 142,
       bottom: inspector ? 210 : 88,
     };
   }
@@ -70,7 +71,7 @@ function margins(inspector: boolean, width: number, height: number) {
   return {
     left: 78,
     right: inspector && !below ? 310 : 54,
-    top: 78,
+    top: 138,
     bottom: below ? 204 : 36,
   };
 }
@@ -85,7 +86,8 @@ export function toolbarPosition(center: number, scale: number, _inspector: boole
 
 function fit(list: Placed[], limit: number, inspector: boolean, width: number, height: number) {
   const { x, y, w, h } = bounds(list);
-  const { left, right, top, bottom } = margins(inspector, width, height);
+  const { left, right, top: focusedTop, bottom } = margins(inspector, width, height);
+  const top = list.length > 1 ? 98 : Math.min(focusedTop, height * 0.25);
   const usableW = Math.max(152, width - left - right);
   const usableH = Math.max(180, height - top - bottom);
   const scale = Math.min(usableW / w, usableH / h, limit);
@@ -95,9 +97,8 @@ function fit(list: Placed[], limit: number, inspector: boolean, width: number, h
 export function hasInspector(c?: Card, comparing?: Step | null, viewportWidth?: number) {
   const width = viewportWidth ?? measureViewport().width;
   if (comparing && width <= 540) return false;
-  const data = c?.data;
-  return data?.kind === "views" || (data?.kind === "fabric" && data.mode === "single")
-    || (data?.kind === "volume" && data.mode === "local3d");
+  // Only the single-fabric swatch dock still occupies space outside its node.
+  return c?.data.kind === "fabric" && c.data.mode === "single";
 }
 
 export function useRoadCanvas(

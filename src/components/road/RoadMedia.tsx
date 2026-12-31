@@ -1,3 +1,4 @@
+import { PinnedPhoto } from "../elements/PinnedPhoto";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Check, Loader2, Lock, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
 import { useI18n, type MessageKey } from "../../lib/i18n";
@@ -76,16 +77,17 @@ export function PhotoCard({ selected, data, edit, navigate, done }: Props & {
       <button type="button" className="fc-ctx-btn is-cta" onClick={() => navigate("views")}>{t("road.next")}</button>
     </div>}
     <div className="fc-media">
-      <img src={data.image} className="fc-img" alt={data.title} draggable={false} />
-      {([
-        ["views", "canvasDag.step.views", "62%", "24%"],
-        ["volume", "canvasDag.step.volume", "46%", "50%"],
-        ["fabric", "canvasDag.step.fabric", "38%", "76%"],
-      ] as const).map(([step, key, left, top]) =>
-        <button key={step} type="button" className={`fc-pin${done[step] ? " is-done" : ""}`}
-          style={{ left, top }} onClick={() => navigate(step)}>
-          <span className="fc-pin-dot" />{translateCanvasDag(t, locale, key)}
-        </button>)}
+      <PinnedPhoto key={data.image} src={data.image} alt={data.title}>
+        {([
+          ["views", "canvasDag.step.views", "62%", "24%"],
+          ["volume", "canvasDag.step.volume", "46%", "50%"],
+          ["fabric", "canvasDag.step.fabric", "38%", "76%"],
+        ] as const).map(([step, key, left, top]) =>
+          <button key={step} type="button" className={`fc-pin${done[step] ? " is-done" : ""}`}
+            style={{ left, top }} onClick={() => navigate(step)}>
+            <span className="fc-pin-dot" />{translateCanvasDag(t, locale, key)}
+          </button>)}
+      </PinnedPhoto>
       {error && <div role="alert" className="fc-error fc-media-error">{t("road.option.uploadFailed")}</div>}
     </div>
   </>;

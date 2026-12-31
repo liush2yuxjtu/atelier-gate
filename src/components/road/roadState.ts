@@ -527,6 +527,27 @@ function insert(road: Road, from: Card, data: Content, position?: Position, meta
 function spaceBeside(road: Road, from: Card, targetKind: NodeKind): Position {
   const [fw] = sizes[from.data.kind];
   const [tw, th] = sizes[targetKind];
+  // Prefer a free spot aligned with the parent over a long diagonal stack.
+  // This only places new controls. Saved positions always win.
+  if (!isStep(targetKind)) {
+    const source = choices(road).photo.source;
+    const parent = cardSize(from.data, source);
+    const center = from.x + (parent.w - tw) / 2;
+    const spots = [
+      { x: from.x + parent.w + 76, y: from.y },
+      ...[0, -76, 76].flatMap(offset => [
+        { x: center + offset, y: from.y + parent.h + 106 },
+        { x: center + offset, y: from.y - th - 106 },
+      ]),
+      { x: from.x - tw - 76, y: from.y },
+    ];
+    const free = spots.find(({ x, y }) => road.cards.every(other => {
+      const size = cardSize(other.data, source);
+      return x + tw + 48 <= other.x || x >= other.x + size.w + 48 ||
+        y + th + 90 <= other.y || y >= other.y + size.h + 90;
+    }));
+    if (free) return free;
+  }
   const x = from.x + fw + 76;
   let y = from.y;
   for (const other of [...road.cards].sort((a, b) => a.y - b.y)) {

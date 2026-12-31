@@ -87,7 +87,7 @@ function MiniSilhouetteGlyph({ styleId }: { styleId: string }) {
   const graded = useMemo(() => getStyleThumbnail(styleId), [styleId]);
   return (
     <svg
-      viewBox={graded.silhouette.viewBox}
+      viewBox={graded.silhouette.visualViewBox}
       preserveAspectRatio="xMidYMid meet"
       className="pd-mini-svg"
       aria-hidden="true"
@@ -316,6 +316,7 @@ export function ParametricDialCard({
   const dimPillLabel = isAlignedWithBaseline
     ? graded.silhouette.dimension.valueText
     : `${graded.silhouette.dimension.valueText} (${graded.silhouette.dimension.deltaText})`;
+  const originalPlate = isVisual && !focusStyleId && savedDials.length === 0 && isAlignedWithBaseline ? garment.technicalSvg : null;
   const dimPillW = Math.max(58, dimPillLabel.length * 5.7 + 14);
 
   const secondaryMeasures = useMemo(() => {
@@ -727,17 +728,22 @@ export function ParametricDialCard({
         </div>
         ) : null}
 
-        {/* Crisp Editorial Drawing: real garment silhouette sketch by default in visual mode, live graded SVG once tuned */}
-        {isVisual && garment.technicalSvg && !focusStyleId && savedDials.length === 0 && isAlignedWithBaseline ? (
-          <img
-            src={garment.technicalSvg}
-            alt={activeStyleTitle}
-            className="pd-stage-real-flat"
-            draggable={false}
-          />
+        {originalPlate ? (
+          // Only the bundled three-view plates have a known front column. Keep uploads intact.
+          /^\/samples\/(01|02|04|05|10)\/technical\.svg$/.test(originalPlate) ? (
+            <svg className="pd-stage-real-flat" viewBox="0 0 300 350" preserveAspectRatio="xMidYMid meet"
+              role="img" aria-label={garment.title}>
+              <svg width="300" height="350" overflow="hidden">
+                <image href={originalPlate} width="900" height="350" />
+              </svg>
+            </svg>
+          ) : (
+            <img src={originalPlate} alt={garment.title} className="pd-stage-real-flat" draggable={false} />
+          )
         ) : (
         <svg
-          viewBox={`0 0 ${DIAL_SVG_VIEW_W} ${DIAL_SVG_VIEW_H}`}
+          role="img"
+          viewBox={isVisual ? graded.silhouette.visualViewBox : graded.silhouette.viewBox}
           preserveAspectRatio="xMidYMid meet"
           className={isVisual ? "pd-stage-svg pd-stage-svg-visual" : "pd-stage-svg"}
           data-dial-svg="true"
@@ -772,7 +778,7 @@ export function ParametricDialCard({
           </defs>
 
               {/* Studio visual balance hairlines */}
-              <g className="pd-guides" opacity="0.5">
+              {!isVisual && <g className="pd-guides" opacity="0.5">
                 <line
                   x1={graded.silhouette.centerX}
                   y1={12}
@@ -801,7 +807,7 @@ export function ParametricDialCard({
                   strokeWidth="0.55"
                   opacity="0.11"
                 />
-              </g>
+              </g>}
 
               {/* Dashed vermilion baseline ghost (underlay) */}
               <g
@@ -910,7 +916,7 @@ export function ParametricDialCard({
               ) : null}
 
               {/* Editorial dimension span bracket & rounded pill */}
-              <g className="pd-dim-group">
+              {!isVisual && <g className="pd-dim-group">
                 {graded.silhouette.dimension.orientation === "horizontal" ? (
                   <>
                     <line
@@ -996,7 +1002,7 @@ export function ParametricDialCard({
                 >
                   {dimPillLabel}
                 </text>
-              </g>
+              </g>}
         </svg>
         )}
 
@@ -1008,12 +1014,19 @@ export function ParametricDialCard({
                 type="button"
                 className="pd-visual-capsule-btn"
                 data-spawn-controls="volume"
-                aria-label={txDag("canvasDag.visual.tuneVolume")}
+                aria-label={originalPlate ? txDag("canvasDag.visual.tuneVolume") :
+                  [txDag("canvasDag.visual.tuneVolume"), activeStyleTitle, activeMeasureLabel, dimPillLabel].join(" · ")}
                 title={`${activeStyleTitle} · ${formatCmValue(graded.valueCm)} cm`}
                 onClick={() => onOpenControls?.()}
               >
                 <SlidersHorizontal size={14} aria-hidden="true" />
-                <span>{txDag("canvasDag.visual.tuneVolume")}</span>
+                {originalPlate ? <span>{txDag("canvasDag.visual.tuneVolume")}</span> : (
+                  <span className="pd-reading">
+                    <span>{activeMeasureLabel}</span>
+                    <strong>{graded.silhouette.dimension.valueText}</strong>
+                    {!isAlignedWithBaseline && <span>{graded.silhouette.dimension.deltaText}</span>}
+                  </span>
+                )}
               </button>
             </div>
           </div>

@@ -2474,6 +2474,7 @@ export function SendCard({
                 }}
               >
                 {renderSlotVisual(entry)}
+                <span className="fc-send-slot-caption" aria-hidden="true">{slotName}</span>
                 <span
                   className="fc-send-slot-dot"
                   data-slot-dot={entry.status}

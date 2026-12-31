@@ -32,7 +32,7 @@ import {
   type TryOnJobResult, type Volume, type Zone,
 } from "./roadState";
 import { useBoard } from "./roadStorage";
-import { bounds, clamp, hasInspector, place, toolbarPosition, useRoadCanvas, type Placed } from "./useRoadCanvas";
+import { bounds, clamp, hasInspector, isPortraitLayout, place, toolbarPosition, useRoadCanvas, type Placed } from "./useRoadCanvas";
 import "../../styles/flora-canvas.css";
 
 const icons = {
@@ -370,8 +370,9 @@ function Connections({
 }) {
   const byId = new Map(cards.map(c => [c.id, c]));
   const mainIds = new Set(Object.values(road.main));
-  const minTopY = cards.length > 0 ? Math.min(...cards.map(c => c.y)) : 50;
-  const maxBottomY = cards.length > 0 ? Math.max(...cards.map(c => c.y + c.h)) : 1000;
+  const mainCards = cards.filter(c => mainIds.has(c.id));
+  const minTopY = mainCards.length ? Math.min(...mainCards.map(c => c.y)) : 50;
+  const maxBottomY = mainCards.length ? Math.max(...mainCards.map(c => c.y + c.h)) : 1000;
   const tryonMain = cards.find(c => c.id === road.main.tryon);
   const viewsMain = cards.find(c => c.id === road.main.views);
   const volumeMain = cards.find(c => c.id === road.main.volume);
@@ -486,7 +487,15 @@ function Connections({
             volumeMain.x > from.x + from.w - 20 &&
             volumeMain.x + volumeMain.w < to.x + 20 &&
             Math.abs(volumeMain.y - to.y) < 120;
-          if (isLongFrontSpan) {
+          if (isSatelliteEdge && u < x && (to.y >= from.y + from.h || to.y + to.h <= from.y)) {
+            const below = to.y > from.y;
+            const rail = below ? from.y + from.h + 22 : to.y + to.h + 22;
+            const bend = below ? 28 : -28;
+            pathD = `M ${x} ${y} C ${x + 46} ${y} ${x + 36} ${rail - bend} ${x} ${rail}`
+              + ` C ${x - 36} ${rail} ${u - 36} ${rail} ${u - 36} ${rail + 2 * bend} Q ${u - 36} ${v} ${u} ${v}`;
+            midX = (x + u) / 2;
+            midY = rail;
+          } else if (isLongFrontSpan) {
             // Clean upper canopy arch sweeping gracefully above the entire 2-row landscape
             const span = u - x;
             const cp1x = x + span * 0.22;
@@ -504,13 +513,13 @@ function Connections({
             midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
             midY = 0.125 * y + 0.75 * archY + 0.125 * v;
           } else if (volumeBetweenPhotoAndDetails) {
-            // Clean lower arc skipping cleanly under Volume card
-            const floorY = volumeMain.y + volumeMain.h + 44;
-            const cp1x = x + (u - x) * 0.32;
-            const cp2x = u - (u - x) * 0.32;
-            pathD = `M ${x} ${y} C ${cp1x} ${floorY}, ${cp2x} ${floorY}, ${u} ${v}`;
-            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
-            midY = 0.125 * y + 0.75 * floorY + 0.125 * v;
+            // Follow the gap above the drawing. The clear node has no paper to hide a crossing.
+            const rail = volumeMain.y - 78;
+            const elbow = (volumeMain.x + volumeMain.w + u) / 2;
+            pathD = `M ${x} ${y} Q ${x + 20} ${rail} ${x + 46} ${rail} H ${elbow - 20}`
+              + ` q 20 0 20 20 V ${v - 20} Q ${elbow} ${v} ${u} ${v}`;
+            midX = (x + elbow) / 2;
+            midY = rail;
           } else if (to.data.kind === "send" && from.data.kind === "views") {
             // High upper rail clearing Fabric & Try-On headers cleanly
             const archY = minTopY - 46;
@@ -824,7 +833,25 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
       select(null);
     },
   );
-  const spatial = useMemo(() => place(road.cards, main.photo.source, null, vpSize.width), [road.cards, main.photo.source, vpSize.width]);
+  // ResizeObserver reports unscaled CSS pixels even when the canvas is zoomed.
+  // Use the visible panel height for ports, minimap and framing, never for saved positions.
+  const [panelHeights, setPanelHeights] = useState<Record<string, number>>({});
+  const panelIds = road.cards.filter(c => isSatellite(c.data)).map(c => c.id).join("|");
+  useLayoutEffect(() => {
+    if (!panelIds || comparing || !viewport.current) return;
+    const panels = [...viewport.current.querySelectorAll<HTMLElement>('[data-satellite="true"]')];
+    const measure = () => {
+      const next = Object.fromEntries(panels.map(el => [el.dataset.nodeId!, el.offsetHeight]));
+      setPanelHeights(prev => panels.every(el => prev[el.dataset.nodeId!] === el.offsetHeight) ? prev : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    panels.forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [panelIds, comparing, viewport]);
+  const spatial = useMemo(() => place(road.cards, main.photo.source, null, vpSize.width).map(card =>
+    isSatellite(card.data) && panelHeights[card.id] ? { ...card, h: panelHeights[card.id] } : card
+  ), [road.cards, main.photo.source, vpSize.width, panelHeights]);
   const phone = vpSize.width <= 540;
   const shown = useMemo(
     () => (comparing ? place(road.cards, main.photo.source, comparing, vpSize.width) : spatial),
@@ -1015,7 +1042,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     if (!ready || firstFrame.current) return;
     firstFrame.current = true;
     const byId = new Map(spatial.map(c => [c.id, c]));
-    const isNarrow = vpSize.width <= 760 || vpSize.height > vpSize.width * 1.18;
+    const isNarrow = isPortraitLayout(vpSize.width, vpSize.height);
     const targetIds = isNarrow
       ? [road.main.photo]
       : [
@@ -1040,7 +1067,10 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
   const previous = useRef({ id: selected, shape });
   useLayoutEffect(() => {
     if (active && previous.current.id === active.id && previous.current.shape !== shape && !dragging) {
-      frame(comparing ? shown : [active], 1.05, true, hasInspector(active, comparing, vpSize.width));
+      const parentId = isSatellite(active.data) ? satelliteParentId(active.data) : null;
+      const parent = parentId && vpSize.width > 540 ? shown.find(c => c.id === parentId) : null;
+      frame(comparing ? shown : parent ? [parent, active] : [active], 1.05, true,
+        hasInspector(active, comparing, vpSize.width), parent ? active : undefined);
     }
     previous.current = { id: selected, shape };
   }, [shape, selected, active, frame, dragging, comparing, shown, vpSize.width]);
@@ -1050,9 +1080,10 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     if (!ready || dragging) return;
     if (lastVp.current.width === vpSize.width && lastVp.current.height === vpSize.height) return;
     lastVp.current = vpSize;
-    const resized = comparing ? place(road.cards, main.photo.source, comparing, vpSize.width) : active ? [active] : spatial;
+    const resized = comparing ? shown : active ? [active] : isPortraitLayout(vpSize.width, vpSize.height)
+      ? spatial.filter(c => c.id === road.main.photo) : spatial;
     frame(resized, 1.04, false, hasInspector(active, comparing, vpSize.width));
-  }, [ready, dragging, vpSize, frame, active, comparing, spatial, road.cards, main.photo.source]);
+  }, [ready, dragging, vpSize, frame, active, comparing, spatial, shown, road.main.photo]);
 
   function revealPair(next: Road, from: Card, newId?: string) {
     const option = newId ? next.cards.find(c => c.id === newId) ?? next.cards.at(-1)! : next.cards.at(-1)!;
@@ -1106,11 +1137,11 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     commitRoad(next);
     compare(null);
     const list = place(next.cards, choices(next).photo.source, null, vpSize.width);
-    const spawned = list.find(c => c.id === nodeId);
+    const spawned = spatial.find(c => c.id === nodeId) ?? list.find(c => c.id === nodeId);
     const parent = list.find(c => c.id === parentCard.id);
     select(nodeId);
     if (spawned) {
-      const pair = parent && vpSize.width > 860 ? [parent, spawned] : [spawned];
+      const pair = parent && vpSize.width > 540 ? [parent, spawned] : [spawned];
       frame(pair, 1.02, true, false, spawned);
     }
   }
@@ -1118,12 +1149,12 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     const { road: next, nodeId } = spawnCraftDetailNode(latest.current, detailsCard, zone);
     commitRoad(next);
     compare(null);
-    const list = place(next.cards, choices(next).photo.source, null);
-    const spawned = list.find(c => c.id === nodeId);
+    const list = place(next.cards, choices(next).photo.source, null, vpSize.width);
+    const spawned = spatial.find(c => c.id === nodeId) ?? list.find(c => c.id === nodeId);
     const parent = list.find(c => c.id === detailsCard.id);
     select(nodeId);
     if (spawned) {
-      const pair = parent && innerWidth > 860 ? [parent, spawned] : [spawned];
+      const pair = parent && vpSize.width > 540 ? [parent, spawned] : [spawned];
       frame(pair, 1.02, true, false, spawned);
     }
   }
@@ -1131,8 +1162,8 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     const { road: next, nodeId } = spawnVolumeDialNode(latest.current, fromCard, styleId);
     commitRoad(next);
     compare(null);
-    const list = place(next.cards, choices(next).photo.source, null);
-    const spawned = list.find(c => c.id === nodeId);
+    const list = place(next.cards, choices(next).photo.source, null, vpSize.width);
+    const spawned = spatial.find(c => c.id === nodeId) ?? list.find(c => c.id === nodeId);
     select(nodeId);
     if (spawned) frame([spawned], 1.02, true, false, spawned);
   }

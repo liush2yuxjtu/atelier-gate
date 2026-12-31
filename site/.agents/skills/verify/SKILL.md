@@ -65,6 +65,12 @@ Add `--before /path/to/previous/dist/app` for matched desktop and split-pane scr
 
 Read the geometry, wire and text results in `report.json`. Each node includes `visibleCharCount` and `visibleText`. Check `desktop-1440.png`, `desktop-1440-en.png`, `split-520.png`, `mobile-390.png`, and `controls-spawned-1440.png`. Check `before-desktop-1440.png` and `before-split-520.png` when you supplied a baseline. Require exit code `0` for the candidate gate.
 
+## Responsive SVG and focused nodes
+
+On Boat run `python3 site/.agents/skills/verify/scripts/responsive_nodes_live.py /tmp/atelier-responsive --catalog`. Add `--before /path/to/previous/dist` for matching captures at 591 × 899. The baseline path includes the samples directory.
+
+With the catalog switch, check all eight sample drawings and all 68 styles at their starting value and both endpoints. Read `responsive.json` and inspect each focused capture. Require 12 reachable nodes and 20 connections after opening the four controls and the craft catalog. Check the center of each control connection against the rendered panel height. The original front drawing and the adjusted 93 cm silhouette must stay transparent and uncropped even when locked. Check the 50.9% view and the switch back from local 3D. Inspect the mobile viewport after input focus. The test isolates network calls and does not establish hosted try-on results.
+
 ## Legacy single road and same-stage options
 
 This existing harness assumes a sequential stepper and six main links. Use it for pre-T2 builds.

@@ -1,3 +1,4 @@
+import { PinnedPhoto } from "./PinnedPhoto";
 import {
   useCallback,
   useEffect,
@@ -191,31 +192,30 @@ export function CraftPinPopoverStage({
       data-craft-pin-stage="true"
       onKeyDown={handleStageKeyDown}
     >
-      <img src={photoSrc} alt={photoAlt} className="cpps-photo" draggable={false} />
-
-      {CRAFT_PIN_ZONES.map((zone) => {
-        const isActive = activeDot === zone.id;
-        const count = zoneCounts[zone.id];
-        const zoneLabel = translate(`craftPin.zone.${zone.id}` as CraftPinStageKey);
-        return (
-          <button
-            key={zone.id}
-            type="button"
-            data-craft-pin={zone.id}
-            aria-pressed={isActive}
-            aria-label={translate("craftPin.pinAria", { zone: zoneLabel, count })}
-            className={`fc-pin cpps-pin${isActive ? " is-active" : ""}${count > 0 ? " is-done" : ""}`}
-            style={{ left: `${zone.x}%`, top: `${zone.y}%` }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => handlePinClick(zone.id)}
-          >
-            <span className="fc-pin-dot cpps-pin-dot" aria-hidden="true" />
-            <span>{zoneLabel}</span>
-            {count > 0 && <span className="cpps-pin-count">{count}</span>}
-          </button>
-        );
-      })}
-
+      <PinnedPhoto key={photoSrc} src={photoSrc} alt={photoAlt}>
+        {CRAFT_PIN_ZONES.map((zone) => {
+          const isActive = activeDot === zone.id;
+          const count = zoneCounts[zone.id];
+          const zoneLabel = translate(`craftPin.zone.${zone.id}` as CraftPinStageKey);
+          return (
+            <button
+              key={zone.id}
+              type="button"
+              data-craft-pin={zone.id}
+              aria-pressed={isActive}
+              aria-label={translate("craftPin.pinAria", { zone: zoneLabel, count })}
+              className={`fc-pin cpps-pin${isActive ? " is-active" : ""}${count > 0 ? " is-done" : ""}`}
+              style={{ left: `${zone.x}%`, top: `${zone.y}%` }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => handlePinClick(zone.id)}
+            >
+              <span className="fc-pin-dot cpps-pin-dot" aria-hidden="true" />
+              <span>{zoneLabel}</span>
+              {count > 0 && <span className="cpps-pin-count">{count}</span>}
+            </button>
+          );
+        })}
+      </PinnedPhoto>
       <div
         className="cpps-capsule"
         role="toolbar"
@@ -497,7 +497,7 @@ export function CraftDetailNodePanel({
         )}
       </div>
 
-      <div ref={bodyRef} className="cpps-node-body">
+      <div ref={bodyRef} className="cpps-node-body" data-scroll-list="true">
         {results.length === 0 ? (
           <p className="cpps-empty" role="status">
             {translate("craftPin.empty")}

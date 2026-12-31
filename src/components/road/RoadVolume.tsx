@@ -242,7 +242,7 @@ export function VolumeCard({ selected, garment, data, edit, tier, onBranchStyle,
     {local ? (
       <LocalPreview key={data.zone} zone={data.zone} ratio={ratioFor(data)} tier={tier} onOpenControls={onOpenControls}/>
     ) : (
-      <div className="fc-media fc-media-pure">
+      <div className="fc-media fc-media-pure fc-silhouette">
         <ParametricDialCard
           variant="visual"
           garment={garment}

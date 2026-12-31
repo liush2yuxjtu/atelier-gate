@@ -55,6 +55,20 @@ test("catalog exposes all 68 graded garment styles across 8 groups with exact co
   }
 });
 
+test("visual SVG frames stay fixed across the full grading range of every style", () => {
+  for (const style of ALL_WARDROBE_STYLES) {
+    const { visualViewBox } = gradeGarmentStyle(style.id).silhouette;
+    const frame = visualViewBox.split(" ").map(Number);
+    assert.equal(frame.length, 4);
+    assert.ok(frame.every(Number.isFinite) && frame[2] > 0 && frame[3] > 0, style.id);
+    for (const value of [style.minCm, ...style.sweep, style.defaultCm, style.maxCm]) {
+      const drawing = gradeGarmentStyle(style.id, value).silhouette;
+      assert.equal(drawing.visualViewBox, visualViewBox, style.id);
+      assert.ok(drawing.topGuideY > frame[1] && drawing.bottomGuideY < frame[1] + frame[3], style.id);
+    }
+  }
+});
+
 test("all 68 styles grade smoothly across sweep[0..3] with valid silhouette & flat-pattern SVG paths and zero NaN", () => {
   for (const style of ALL_WARDROBE_STYLES) {
     assert.equal(style.sweep.length, 4, `${style.id}: sweep must have 4 anchors`);

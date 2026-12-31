@@ -1,3 +1,4 @@
+import { PinnedPhoto } from "../elements/PinnedPhoto";
 import { ERP_STRETCH_TIERS, getDefaultClothForTier } from "../../../shared/fabric-stretch-tiers.mjs";
 import { findCompanyFabric, toFabricSelection } from "../../lib/fabricCatalog";
 import { useI18n, type MessageKey } from "../../lib/i18n";
@@ -206,6 +207,7 @@ export function DetailsCard({ selected, data, edit, garment, launch, onOpenCraft
 }) {
   const { t } = useI18n();
   const crafts = data.mode === "crafts";
+  const quickPhoto = data.dot === "closure" && garment.backImage ? garment.backImage : garment.frontImage;
   return <>
     {selected && <div className="fc-context-bar">
       {(["crafts", "quick"] as const).map(mode =>
@@ -250,13 +252,13 @@ export function DetailsCard({ selected, data, edit, garment, launch, onOpenCraft
         />
       ) : (
         <div className="fc-details-visual-stage">
-          <img src={data.dot === "closure" && garment.backImage ? garment.backImage : garment.frontImage}
-            alt={t("road.step.details")} className="fc-img" draggable={false} />
-          {([["collar", 50, 20], ["sleeve", 28, 40], ["closure", 54, 38], ["hem", 50, 80]] as const).map(([dot, x, y]) =>
-            <button key={dot} type="button" className={`fc-pin${data.dot === dot ? "" : " is-done"}`}
-              style={{ left: x+"%", top: y+"%" }} onClick={() => edit({ ...data, dot })}>
-              <span className="fc-pin-dot" />{t(`road.details.zone.${dot}`)}
-            </button>)}
+          <PinnedPhoto key={quickPhoto} src={quickPhoto} alt={t("road.step.details")}>
+            {([["collar", 50, 20], ["sleeve", 28, 40], ["closure", 54, 38], ["hem", 50, 80]] as const).map(([dot, x, y]) =>
+              <button key={dot} type="button" className={`fc-pin${data.dot === dot ? "" : " is-done"}`}
+                style={{ left: x+"%", top: y+"%" }} onClick={() => edit({ ...data, dot })}>
+                <span className="fc-pin-dot" />{t(`road.details.zone.${dot}`)}
+              </button>)}
+          </PinnedPhoto>
         </div>
       )}
     </div>

@@ -183,6 +183,7 @@ export interface SilhouetteDimensionGuide {
 
 export interface SilhouetteDrawing {
   viewBox: string;
+  visualViewBox: string;
   centerX: number;
   topGuideY: number;
   midGuideY: number;
@@ -1437,6 +1438,13 @@ export function gradeGarmentStyle(
   const cmCenterX = (lockedBounds.minX + lockedBounds.maxX) / 2;
   const offsetY = STAGE_PAD_TOP + (availH - cmHeight * scale) / 2;
 
+  // Both endpoints share one camera. Keep the stroke and the reference outline inside it.
+  const pad = 6;
+  const visualViewBox = [
+    DIAL_SVG_CX - cmWidth * scale / 2 - pad, offsetY - pad,
+    cmWidth * scale + 2 * pad, cmHeight * scale + 2 * pad,
+  ].join(" ");
+
   const project = (pt: Point2D): Point2D => ({
     x: DIAL_SVG_CX + (pt.x - cmCenterX) * scale,
     y: offsetY + (pt.y - lockedBounds.minY) * scale,
@@ -1534,6 +1542,7 @@ export function gradeGarmentStyle(
     measurementsCm,
     baselineMeasurementsCm,
     silhouette: {
+      visualViewBox,
       viewBox: `0 0 ${DIAL_SVG_VIEW_W} ${DIAL_SVG_VIEW_H}`,
       centerX: DIAL_SVG_CX,
       topGuideY: topLeftSvg.y,
