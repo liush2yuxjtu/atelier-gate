@@ -1352,6 +1352,7 @@ export const enMessages = {
   "road.views.front": "Front",
   "road.views.back": "Back",
   "road.views.detail": "Close-Up",
+  "road.views.inferredSide": "Inferred side",
   "road.views.missing": "Back view needed",
   "road.views.generateBack": "Generate Back",
   "road.views.generateDetail": "Generate Close-Up",

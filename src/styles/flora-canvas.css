@@ -305,7 +305,8 @@
 }
 
 .fc-node[data-step="volume"]:has(> .fc-silhouette),
-.fc-node > .fc-media.fc-silhouette {
+.fc-node > .fc-media.fc-silhouette,
+.fc-node > .fc-media.fc-flat-visual {
   background: transparent;
   box-shadow: none;
   border: 0;

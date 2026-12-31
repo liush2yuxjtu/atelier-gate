@@ -1,3 +1,4 @@
+import { TechnicalFlat, isBundledTechnicalFlat } from "../elements/TechnicalFlat";
 import { PinnedPhoto } from "../elements/PinnedPhoto";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Check, Loader2, Lock, SlidersHorizontal, Sparkles, Upload } from "lucide-react";
@@ -249,21 +250,21 @@ export function ViewsCard({ selected, inputs, garment, sampleBack, edit, onOpenC
         </button>
       </div>
     )}
-    <div className="fc-media fc-media-pure">
+    <div className={`fc-media fc-media-pure${!generating && !options.length && active && isBundledTechnicalFlat(active) ? " fc-flat-visual" : ""}`}>
       {generating ? <div className="fc-empty-media" role="status">
         <Loader2 className="animate-spin" size={26}/>{t("road.views.generating")}
       </div> : options.length ? (
         <div className="fc-ab-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, 1fr)` }}>
           {options.map((art, i) => <button type="button" key={art.id} aria-pressed={current.picks[focus] === art.id}
             className={`fc-ab-card${current.picks[focus] === art.id ? " is-picked" : ""}`} onClick={() => choose(art)}>
-            <img src={art.imageUrl} className="fc-img" alt={t("road.views.detail")} draggable={false}/>
+            <TechnicalFlat src={art.imageUrl} className="fc-img" alt={t("road.views.detail")}/>
             <span className="fc-ab-badge">
               {i === 0 ? t("road.views.optionA") : i === 1 ? t("road.views.optionB") : String.fromCharCode(65 + i)}
             </span>
           </button>)}
           {!current.picks[focus] && <span className="fc-await-pick">{t("road.option.viewPick")}</span>}
         </div>
-      ) : active ? <img src={active} className="fc-img" alt={t(focus === "back" ? "road.views.back" : "road.views.detail")} draggable={false}/>
+      ) : active ? <TechnicalFlat src={active} className="fc-img" alt={t(focus === "back" ? "road.views.back" : "road.views.detail")}/>
         : suggested ? <div className="fc-suggested-back">
           <img className="fc-img" src={sampleBack} alt={t("road.option.sampleBack")} draggable={false}/>
         </div> : <div className="fc-empty-media">

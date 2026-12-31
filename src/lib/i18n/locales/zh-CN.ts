@@ -1352,6 +1352,7 @@ export const zhCNMessages: MessageDict = {
   "road.views.front": "正面",
   "road.views.back": "背面",
   "road.views.detail": "细节特写",
+  "road.views.inferredSide": "侧面推测",
   "road.views.missing": "待补背面图",
   "road.views.generateBack": "生成背面",
   "road.views.generateDetail": "生成特写",

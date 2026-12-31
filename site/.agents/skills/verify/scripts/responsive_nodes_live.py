@@ -246,6 +246,68 @@ def catalog(page, origin, folder):
     return {"failures": failures, "samples": plates, "styles": styles}
 
 
+def technical_flats(page, origin, folder):
+    """Use only bundled evidence in an isolated browser to exercise detail selection."""
+    open_canvas(page, origin, "zh-CN")
+    page.locator(".fc-sample-select").select_option("charcoal-knit")
+    views = focus(page, "views")
+    views.locator("select.fc-ctx-btn").select_option("collar_shoulder_zoom")
+    settle(page)
+    plate = "/samples/10/technical.svg"
+    page.route("**/api/generate-approval-image", lambda route: route.fulfill(json={
+        "candidates": [{"id": "fixture-technical-flat", "imageUrl": plate,
+                        "presetId": "collar_shoulder_zoom", "status": "pending"}]
+    }))  # Existing repository vector, no model call or user-visible synthetic result.
+    views.locator("[data-views-capsule] button").first.click()
+    option = views.locator(".fc-ab-card").first
+    option.locator("svg[data-technical-view=all]").wait_for()
+    option.click()
+    settle(page)
+    page.evaluate("""async () => {
+      const db = await new Promise((resolve,reject)=>{
+        const r=indexedDB.open('atelier-gate-flora-v5',1);
+        r.onsuccess=()=>resolve(r.result);r.onerror=reject;
+      });
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('boards','readwrite'),store=tx.objectStore('boards');
+        const r=store.get('charcoal-knit');
+        r.onsuccess=()=>{
+          const board=r.result, card=board.cards.find(c=>c.data.kind==='views');
+          const set=card.data.byPhoto['charcoal-knit'];
+          set.options={};
+          store.put(board,'charcoal-knit');
+        };
+        tx.oncomplete=resolve;tx.onerror=reject;
+      }); db.close();
+    }""")
+    page.reload(wait_until="load")
+    settle(page)
+    for step in ("views", "send"):
+        node = focus(page, step)
+        svg = node.locator("svg[data-technical-view=all]").first
+        svg.wait_for()
+        assert svg.locator("[data-inferred-view=side]").text_content() == "侧面推测"
+        assert "侧面推测" in svg.get_attribute("aria-label")
+        readback = svg.evaluate("""svg => {
+          const b=svg.querySelector('[data-part-kind=original]').getBBox();
+          const v=svg.viewBox.baseVal;
+          const r=svg.getBoundingClientRect();
+          return {inside:b.x>=v.x && b.y>=v.y && b.x+b.width<=v.x+v.width &&
+            b.y+b.height<=v.y+v.height, width:r.width,height:r.height};
+        }""")
+        assert readback["inside"] and min(readback["width"],readback["height"]) > 0, readback
+        if step == "views":
+            assert svg.evaluate("el=>getComputedStyle(el.closest('.fc-media')).backgroundColor") == "rgba(0, 0, 0, 0)"
+            assert svg.evaluate("el=>getComputedStyle(el.closest('.fc-media')).backgroundImage") == "none"
+        page.screenshot(path=folder / f"technical-{step}.png", animations="disabled")
+    ids = page.locator("svg[data-technical-view] [id]").evaluate_all("els=>els.map(e=>e.id)")
+    assert len(ids) == len(set(ids)), "Duplicate technical drawing IDs"
+    slot = page.locator("[data-step=send] [data-send-slot=detail]")
+    slot.click()
+    settle(page)
+    assert page.locator("[data-step=volume].is-selected").count() or page.locator("[data-step=details].is-selected").count(), "Delivery detail click did not navigate"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -276,6 +338,18 @@ def main():
             with serve(ROOT / "dist") as origin, fresh_page(browser, origin, dict(width=591, height=899), "zh-CN") as page:
                 report["catalog"] = catalog(page, origin, folder)
             print("catalog", report["catalog"]["failures"], flush=True)
+            (args.output / "responsive.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+        if not args.before or args.catalog:
+            folder = args.output / "technical"
+            folder.mkdir(exist_ok=True)
+            with serve(ROOT / "dist") as origin, fresh_page(browser, origin, dict(width=591, height=899), "zh-CN") as page:
+                try:
+                    technical_flats(page, origin, folder)
+                    report["technical"] = {"failures": []}
+                except Exception as error:
+                    page.screenshot(path=folder / "error.png")
+                    report["technical"] = {"failures": [str(error)]}
+            print("technical", report["technical"]["failures"], flush=True)
             (args.output / "responsive.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
         browser.close()
     if any(case["failures"] for case in report.values()):
