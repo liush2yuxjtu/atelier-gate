@@ -1,3 +1,4 @@
+import { TechnicalFlat } from "../elements/TechnicalFlat";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -2197,7 +2198,7 @@ function DetailTile({
     };
   }, [image, zone, ratio, tier]);
   return image || preview ? (
-    <img src={image || preview} className="fc-img fc-send-slot-flat" alt={t("road.views.detail")} draggable={false} />
+    <TechnicalFlat src={image || preview} className="fc-img fc-send-slot-flat" alt={t("road.views.detail")} />
   ) : inputs.photo.image ? (
     <img src={inputs.photo.image} className="fc-img fc-detail-crop" alt={t("road.views.front")} draggable={false} />
   ) : (

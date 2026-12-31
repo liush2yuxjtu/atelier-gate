@@ -1,3 +1,4 @@
+import { TechnicalFlat } from "./TechnicalFlat";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -317,6 +318,7 @@ export function ParametricDialCard({
     ? graded.silhouette.dimension.valueText
     : `${graded.silhouette.dimension.valueText} (${graded.silhouette.dimension.deltaText})`;
   const originalPlate = isVisual && !focusStyleId && savedDials.length === 0 && isAlignedWithBaseline ? garment.technicalSvg : null;
+  const { focusLine } = graded.silhouette;
   const dimPillW = Math.max(58, dimPillLabel.length * 5.7 + 14);
 
   const secondaryMeasures = useMemo(() => {
@@ -729,17 +731,7 @@ export function ParametricDialCard({
         ) : null}
 
         {originalPlate ? (
-          // Only the bundled three-view plates have a known front column. Keep uploads intact.
-          /^\/samples\/(01|02|04|05|10)\/technical\.svg$/.test(originalPlate) ? (
-            <svg className="pd-stage-real-flat" viewBox="0 0 300 350" preserveAspectRatio="xMidYMid meet"
-              role="img" aria-label={garment.title}>
-              <svg width="300" height="350" overflow="hidden">
-                <image href={originalPlate} width="900" height="350" />
-              </svg>
-            </svg>
-          ) : (
-            <img src={originalPlate} alt={garment.title} className="pd-stage-real-flat" draggable={false} />
-          )
+          <TechnicalFlat front src={originalPlate} alt={garment.title} className="pd-stage-real-flat" />
         ) : (
         <svg
           role="img"
@@ -809,8 +801,7 @@ export function ParametricDialCard({
                 />
               </g>}
 
-              {/* Dashed vermilion baseline ghost (underlay) */}
-              <g
+              {!isVisual && <g
                 data-dial-ghost="true"
                 opacity={isAlignedWithBaseline ? 0.24 : 0.9}
               >
@@ -827,7 +818,7 @@ export function ParametricDialCard({
                     strokeLinejoin="round"
                   />
                 ))}
-              </g>
+              </g>}
 
               {/* Active layered garment parts */}
               {graded.silhouette.parts.map((part) => (
@@ -897,8 +888,33 @@ export function ParametricDialCard({
                 </g>
               ))}
 
-              {/* Subtle vermilion ghost overlay when expanded beyond baseline */}
-              {!isAlignedWithBaseline && graded.deltaCm > 0 ? (
+              {isVisual && !isAlignedWithBaseline && (
+                <g data-dial-ghost="true" pointerEvents="none">
+                  <defs>
+                    <mask id={svgUid + "-difference"} maskUnits="userSpaceOnUse"
+                      width={DIAL_SVG_VIEW_W} height={DIAL_SVG_VIEW_H} x={0} y={0}>
+                      <rect width={DIAL_SVG_VIEW_W} height={DIAL_SVG_VIEW_H} fill="white"/>
+                      {graded.silhouette.parts.map(part =>
+                        <path key={part.id} d={part.outlinePath} fill="none" stroke="black"
+                          strokeWidth="3.2" strokeLinejoin="round"/>)}
+                    </mask>
+                  </defs>
+                  <g mask={"url(#" + svgUid + "-difference)"} stroke="var(--accent)"
+                    strokeWidth="1.1" strokeDasharray="3 3" strokeLinecap="round" fill="none">
+                    {graded.silhouette.ghostOutlines.map(ghost => <path key={ghost.id} d={ghost.path}/>)}
+                  </g>
+                </g>
+              )}
+              {isVisual && focusLine && (
+                <g data-measure-line={activeStyle.measure} pointerEvents="none"
+                  stroke="var(--accent)" fill="var(--accent)">
+                  <line x1={focusLine.from.x} y1={focusLine.from.y} x2={focusLine.to.x} y2={focusLine.to.y}
+                    strokeWidth="1.15" vectorEffect="non-scaling-stroke" />
+                  {[focusLine.from, focusLine.to].map(({x,y}, i) =>
+                    <circle key={i} cx={x} cy={y} r="2.2" stroke="white" strokeWidth=".85"/>)}
+                </g>
+              )}
+              {!isVisual && !isAlignedWithBaseline && graded.deltaCm > 0 ? (
                 <g data-dial-ghost-overlay="true" opacity="0.58">
                   {graded.silhouette.ghostOutlines.map((ghost) => (
                     <path

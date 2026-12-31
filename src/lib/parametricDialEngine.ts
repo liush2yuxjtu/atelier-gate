@@ -184,6 +184,7 @@ export interface SilhouetteDimensionGuide {
 export interface SilhouetteDrawing {
   viewBox: string;
   visualViewBox: string;
+  focusLine: { from: Point2D; to: Point2D } | null;
   centerX: number;
   topGuideY: number;
   midGuideY: number;
@@ -1482,6 +1483,32 @@ export function gradeGarmentStyle(
     activeRawParts.find((p) => p.isFocus && p.side === 1 && p.focusSpan) ??
     activeRawParts.find((p) => p.isFocus && p.focusSpan);
 
+  // Mark the actual graded section. The catalog focus may instead point at
+  // a neighbouring ungraded hip row (e.g. the wrap skirt and playsuit).
+  let focusLine: SilhouetteDrawing["focusLine"] = null;
+  if (focusPartMatch) {
+    const { leftEdge, rightEdge, rows } = focusPartMatch;
+    const last = rows.length - 1;
+    const key = rawStyle.measure;
+    const center = (i: number) => ({
+      x: (leftEdge[i].x + rightEdge[i].x) / 2, y: rows[i][0],
+    });
+    if (!measure.isLength) {
+      const control = rawStyle.parts.find(([kind]) => kind === focusPartMatch.kind)![3];
+      const section = control.findIndex(row => Array.isArray(row[1]) &&
+        row[1][0] === summary.minCm && row[1][1] === summary.maxCm);
+      const index = section >= 0 ? section : Math.min(last, rawStyle.focus[1]);
+      if (Array.isArray(control[index][1])) {
+        focusLine = { from: project(leftEdge[index]), to: project(rightEdge[index]) };
+      }
+    } else if (key === "inseam") {
+      const rise = rows.findIndex(row => Math.abs(rows[last][0] - row[0] - valueCm) < 0.1);
+      if (rise >= 0) focusLine = { from: project(leftEdge[rise]), to: project(leftEdge[last]) };
+    } else {
+      focusLine = { from: project(center(0)), to: project(center(last)) };
+    }
+  }
+
   const valueText = `${valueCm % 1 === 0 ? valueCm.toFixed(0) : valueCm.toFixed(1)} cm`;
   const deltaText =
     Math.abs(deltaCm) < 0.05
@@ -1543,6 +1570,7 @@ export function gradeGarmentStyle(
     baselineMeasurementsCm,
     silhouette: {
       visualViewBox,
+      focusLine,
       viewBox: `0 0 ${DIAL_SVG_VIEW_W} ${DIAL_SVG_VIEW_H}`,
       centerX: DIAL_SVG_CX,
       topGuideY: topLeftSvg.y,
