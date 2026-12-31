@@ -273,30 +273,30 @@ export type Road = {
 export type Bounds = { x: number; y: number; w: number; h: number };
 export type Position = Pick<Bounds, "x" | "y">;
 
-// T2 Non-Linear Parallel Fan-Out Topology with 1-to-1 Delivery Image-Set Slots:
-//   Col 0: photo (Input Image, vertically centered against the 4 parallel branches)
-//   Col 1: parallel fan-out branches (views, fabric, volume, details) — ALL from photo, ZERO sequential chain
-//   Col 2: tryon (Convergence Try-On Look, vertically centered)
-//   Col 3: send (5-slot 1-to-1 Delivery Image-Set, vertically centered: each image slot pointed to individually!)
+// T2 Non-Linear Parallel 2-Row Landscape Layout with 1-to-1 Delivery Image-Set Slots:
+//   Col 0: photo (Input Image, vertically centered)
+//   Col 1-2: 2x2 parallel fan-out branches (views + fabric on top row; volume + details on bottom row)
+//   Col 3: tryon (Convergence Try-On Look, vertically centered)
+//   Col 4: send (5-slot Full-Body Editorial Lookbook, vertically centered, 5 left-edge ports)
 const origins: Record<Step, [number, number]> = {
-  photo: [80, 865],
-  views: [600, 60],
-  fabric: [600, 590],
-  volume: [600, 1120],
-  details: [600, 1650],
-  tryon: [1180, 840],
-  send: [1780, 800],
+  photo: [40, 290],
+  views: [450, 50],
+  fabric: [860, 50],
+  volume: [450, 570],
+  details: [860, 570],
+  tryon: [1300, 275],
+  send: [1770, 250],
 };
 
-// Scheme C · Freepik Spaces: compact pure-visual hero nodes + generously sized non-scrolling control satellites
+// Scheme C · Freepik Spaces: compact pure-visual hero nodes + full-body Send lookbook + non-scrolling satellites
 const sizes: Record<NodeKind, [number, number]> = {
-  photo: [340, 470],
-  views: [360, 470],
-  fabric: [380, 490],
-  volume: [380, 490],
-  details: [380, 490],
-  tryon: [420, 520],
-  send: [340, 580],
+  photo: [340, 460],
+  views: [340, 430],
+  fabric: [360, 430],
+  volume: [340, 430],
+  details: [360, 430],
+  tryon: [380, 490],
+  send: [460, 540],
   craft_detail: [400, 560],
   pattern_2d: [580, 560],
   views_controls: [390, 390],

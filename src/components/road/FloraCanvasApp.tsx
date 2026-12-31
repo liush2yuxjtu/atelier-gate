@@ -9,6 +9,7 @@ import {
 import { LOCAL_CHECK_ZONES } from "../../../shared/garment-spec.mjs";
 import { LOCAL_CRAFT_CATALOG } from "../../../shared/local-craft-families.mjs";
 import { mapEvaluateToStepProbs, predictNextNodes } from "../../lib/canvasDecisions";
+import { useLiveFabricSnapshot } from "../../lib/liveFabricSnapshot";
 import { useI18n, type MessageKey } from "../../lib/i18n";
 import { translateCanvasDag, type CanvasDagKey } from "../../lib/i18n/slices/canvasDag";
 import { SAMPLE_PRESETS, type SamplePreset } from "../../lib/samples";
@@ -412,8 +413,11 @@ function Connections({
 }) {
   const byId = new Map(cards.map(c => [c.id, c]));
   const mainIds = new Set(Object.values(road.main));
-  const minTopY = cards.length > 0 ? Math.min(...cards.map(c => c.y)) : 60;
+  const minTopY = cards.length > 0 ? Math.min(...cards.map(c => c.y)) : 50;
+  const maxBottomY = cards.length > 0 ? Math.max(...cards.map(c => c.y + c.h)) : 1000;
   const tryonMain = cards.find(c => c.id === road.main.tryon);
+  const viewsMain = cards.find(c => c.id === road.main.views);
+  const volumeMain = cards.find(c => c.id === road.main.volume);
   const seen = new Set<string>();
   const edges: Array<{
     key: string;
@@ -511,26 +515,64 @@ function Connections({
             from.id !== tryonMain.id &&
             tryonMain.x > from.x + from.w - 40 &&
             tryonMain.x + tryonMain.w < to.x + 40;
+          const viewsBetweenPhotoAndFabric =
+            from.data.kind === "photo" &&
+            to.data.kind === "fabric" &&
+            viewsMain &&
+            viewsMain.x > from.x + from.w - 20 &&
+            viewsMain.x + viewsMain.w < to.x + 20 &&
+            Math.abs(viewsMain.y - to.y) < 120;
+          const volumeBetweenPhotoAndDetails =
+            from.data.kind === "photo" &&
+            to.data.kind === "details" &&
+            volumeMain &&
+            volumeMain.x > from.x + from.w - 20 &&
+            volumeMain.x + volumeMain.w < to.x + 20 &&
+            Math.abs(volumeMain.y - to.y) < 120;
           if (isLongFrontSpan) {
-            // Clean upper canopy arch sweeping gracefully above all column-1 branches
+            // Clean upper canopy arch sweeping gracefully above the entire 2-row landscape
             const span = u - x;
-            const cp1x = x + span * 0.24;
-            const cp2x = u - span * 0.24;
-            const archY = Math.min(minTopY - 72, Math.min(y, v) - 180);
+            const cp1x = x + span * 0.22;
+            const cp2x = u - span * 0.22;
+            const archY = minTopY - 78;
+            pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * archY + 0.125 * v;
+          } else if (viewsBetweenPhotoAndFabric) {
+            // Clean upper arc skipping cleanly over Views card
+            const archY = viewsMain.y - 44;
+            const cp1x = x + (u - x) * 0.32;
+            const cp2x = u - (u - x) * 0.32;
+            pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * archY + 0.125 * v;
+          } else if (volumeBetweenPhotoAndDetails) {
+            // Clean lower arc skipping cleanly under Volume card
+            const floorY = volumeMain.y + volumeMain.h + 44;
+            const cp1x = x + (u - x) * 0.32;
+            const cp2x = u - (u - x) * 0.32;
+            pathD = `M ${x} ${y} C ${cp1x} ${floorY}, ${cp2x} ${floorY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * floorY + 0.125 * v;
+          } else if (to.data.kind === "send" && from.data.kind === "views") {
+            // High upper rail clearing Fabric & Try-On headers cleanly
+            const archY = minTopY - 46;
+            const cp1x = x + (u - x) * 0.30;
+            const cp2x = u - (u - x) * 0.24;
             pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
             midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
             midY = 0.125 * y + 0.75 * archY + 0.125 * v;
           } else if (tryonBetween && from.data.kind === "fabric") {
-            // Gentle upper-shoulder detour clearing Try-On card AND its floating header cleanly
-            const archY = Math.min(y, tryonMain.y - 88);
+            // Clean upper-shoulder arc clearing Try-On card AND its floating header
+            const archY = Math.min(y, tryonMain.y - 78);
             const cp1x = x + (u - x) * 0.34;
             const cp2x = u - (u - x) * 0.28;
             pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
             midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
             midY = 0.125 * y + 0.75 * archY + 0.125 * v;
-          } else if (tryonBetween && from.data.kind === "volume") {
-            // Gentle lower-hem sweep clearing Try-On card cleanly
-            const floorY = Math.max(y, tryonMain.y + tryonMain.h + 44);
+          } else if (tryonBetween && (from.data.kind === "volume" || from.data.kind === "details")) {
+            // Clean lower channel sweep clearing Details & Try-On cards cleanly
+            const floorY = from.data.kind === "volume" ? maxBottomY + 42 : Math.max(y, tryonMain.y + tryonMain.h + 44);
             const cp1x = x + (u - x) * 0.34;
             const cp2x = u - (u - x) * 0.28;
             pathD = `M ${x} ${y} C ${cp1x} ${floorY}, ${cp2x} ${floorY}, ${u} ${v}`;
@@ -770,6 +812,13 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     () => resolveSendSlotLedger(road, sendCard, sendGarment),
     [road, sendCard, sendGarment],
   );
+  const livePresetFabricSnap = useLiveFabricSnapshot(
+    sendResolved.choices.fabric.sloperPresetId
+      ? `${sendGarment.id}:${sendResolved.choices.fabric.sloperPresetId}`
+      : "",
+  );
+  const liveDefaultFabricSnap = useLiveFabricSnapshot(sendGarment.id);
+  const liveFabricSnap = livePresetFabricSnap || liveDefaultFabricSnap;
   const sendSlotAssets = useMemo(() => {
     const tryonEntry = sendSlotLedger.find(entry => entry.slotId === "tryon");
     const tryonCard = tryonEntry?.sourceNodeIds
@@ -783,10 +832,10 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
         : null;
     const tryonImageUrl = tryonJob?.tryonPhotoUrl || tryonJob?.sloperPngUrl || tryonEntry?.assetUrl;
     return {
-      fabricImageUrl: fabricUrl(sendResolved.choices.fabric),
+      fabricImageUrl: liveFabricSnap || fabricUrl(sendResolved.choices.fabric),
       ...(tryonImageUrl ? { tryonImageUrl } : {}),
     };
-  }, [road, sendSlotLedger, sendResolved.choices.fabric]);
+  }, [road, sendSlotLedger, sendResolved.choices.fabric, liveFabricSnap]);
   const delivery = useExport(sendGarment, sendResolved.choices, sendLineage, sendSlotLedger, sendSlotAssets);
   const hoveredSlotNodes = useMemo(() => {
     if (!hoveredSendSlot) return null;
@@ -1011,7 +1060,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     const byId = new Map(spatial.map(c => [c.id, c]));
     const isNarrow = vpSize.width <= 760 || vpSize.height > vpSize.width * 1.18;
     const targetIds = isNarrow
-      ? [road.main.photo, road.main.fabric]
+      ? [road.main.photo]
       : [
           road.main.photo,
           road.main.views,

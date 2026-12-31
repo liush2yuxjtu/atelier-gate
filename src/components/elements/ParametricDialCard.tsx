@@ -773,7 +773,15 @@ export function ParametricDialCard({
         </div>
         ) : null}
 
-        {/* Crisp Editorial SVG Drawing */}
+        {/* Crisp Editorial Drawing: real garment technical flat by default in visual mode, live graded SVG once tuned */}
+        {isVisual && garment.technicalSvg && !focusStyleId && savedDials.length === 0 && isAlignedWithBaseline ? (
+          <img
+            src={garment.technicalSvg}
+            alt={activeStyleTitle}
+            className="pd-stage-real-flat"
+            draggable={false}
+          />
+        ) : (
         <svg
           viewBox={`0 0 ${DIAL_SVG_VIEW_W} ${DIAL_SVG_VIEW_H}`}
           preserveAspectRatio="xMidYMid meet"
@@ -1096,6 +1104,7 @@ export function ParametricDialCard({
             </g>
           )}
         </svg>
+        )}
 
         {/* Single compact frosted bottom glass capsule (Visual Only) */}
         {isVisual ? (

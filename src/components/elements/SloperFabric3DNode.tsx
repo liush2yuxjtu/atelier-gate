@@ -26,6 +26,7 @@ import {
   type SloperFabric3dKey,
 } from "../../lib/i18n/slices/sloperFabric3d";
 import { loadLv3dMesh, type MeshGeometry } from "../../lib/liteViewer3d";
+import { deriveGarmentDefaultRgb, publishLiveFabricSnapshot } from "../../lib/liveFabricSnapshot";
 import {
   buildProceduralMiaFallback,
   buildSloperReceipt,
@@ -272,10 +273,21 @@ export function SloperFabric3DNode({
   );
 
   const primaryFabric = useMemo(() => getFabricCatalogItem(primaryPresetId), [primaryPresetId]);
-  const tunedPrimaryFabric = useMemo(
-    () => buildTunedFabric(primaryPresetId, stiffnessBias, gravityBias),
-    [buildTunedFabric, primaryPresetId, stiffnessBias, gravityBias],
-  );
+  const tunedPrimaryFabric = useMemo(() => {
+    const base = buildTunedFabric(primaryPresetId, stiffnessBias, gravityBias);
+    const hasExplicit = Boolean(initialPresetId || activeFabric || appliedSig);
+    const defaultRgb = deriveGarmentDefaultRgb(garment, hasExplicit);
+    if (!defaultRgb) return base;
+    return {
+      ...base,
+      swatchHex: "#26262e",
+      optical: {
+        ...base.optical,
+        color: defaultRgb,
+        sheen: Math.max(base.optical.sheen, 0.42),
+      },
+    };
+  }, [buildTunedFabric, primaryPresetId, stiffnessBias, gravityBias, initialPresetId, activeFabric, appliedSig, garment]);
   const compareFabric = useMemo(() => getFabricCatalogItem(comparePresetId), [comparePresetId]);
   const visibleFabrics = useMemo(() => getFabricsByTier(tierFilter), [tierFilter]);
   const sloperDef = SLOPER_DEFINITIONS[sloperId];
@@ -301,12 +313,14 @@ export function SloperFabric3DNode({
   const primaryRendererRef = useRef<SloperStageRenderer | null>(null);
   const compareRendererRef = useRef<SloperStageRenderer | null>(null);
 
+  const initialCamAngles = CAMERA_PRESET_ANGLES[variant === "visual" ? "angle45" : "front"];
   const camRef = useRef({
-    yaw: CAMERA_PRESET_ANGLES.front.yaw,
-    pitch: CAMERA_PRESET_ANGLES.front.pitch,
+    yaw: initialCamAngles.yaw,
+    pitch: initialCamAngles.pitch,
     dist: sloperDef.cameraDist,
     targetY: sloperDef.cameraTargetY,
   });
+  const lastSnapSigRef = useRef<string>("");
 
   // Update camera framing cleanly when sloper changes
   useEffect(() => {
@@ -378,6 +392,22 @@ export function SloperFabric3DNode({
         optical: fabricItem.optical,
         grainRad,
       });
+
+      if (isVisual && canvas === primaryCanvasRef.current && dyn.settled && cw >= 64 && ch >= 64) {
+        const snapSig = `${garment.id}:${sloperId}:${fabricItem.presetId}:${fabricItem.swatchHex}:${grainDeg}:${yaw.toFixed(2)}:${avatarMesh.pos.length}`;
+        if (lastSnapSigRef.current !== snapSig) {
+          lastSnapSigRef.current = snapSig;
+          try {
+            const url = canvas.toDataURL("image/png");
+            if (url && url.startsWith("data:image/png;base64,") && url.length > 256) {
+              publishLiveFabricSnapshot(garment.id, url);
+              publishLiveFabricSnapshot(`${garment.id}:${fabricItem.presetId}`, url);
+            }
+          } catch {
+            // Ignore canvas capture errors in restricted contexts
+          }
+        }
+      }
     };
 
     renderSlot(

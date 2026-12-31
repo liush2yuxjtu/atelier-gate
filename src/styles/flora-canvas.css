@@ -686,13 +686,13 @@
   background: #eae7e0;
 }
 
-/* 1-to-1 Delivery Image-Set 5-Slot Contact Strip inside SendCard (Zero nested cards) */
+/* 1-to-1 Delivery Image-Set Full-Body 3+2 Editorial Lookbook Grid inside SendCard (Zero nested cards, ZERO decapitation) */
 .fc-send-card > .fc-lookbook.fc-send-ledger,
 .fc-lookbook.fc-send-ledger {
   flex: 1 1 0%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: 1.08fr 0.92fr;
   gap: 0;
   width: 100%;
   min-height: 0;
@@ -714,6 +714,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  border-right: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.09));
   border-bottom: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.09));
   border-radius: 0;
   box-shadow: none;
@@ -724,8 +725,21 @@
   transition: opacity 150ms ease, filter 150ms var(--ease-atelier), background-color 150ms ease;
 }
 
-.fc-send-slot:last-child {
+.fc-send-slot[data-send-slot="front"],
+.fc-send-slot[data-send-slot="back"],
+.fc-send-slot[data-send-slot="fabric"] {
+  grid-column: span 2;
+}
+
+.fc-send-slot[data-send-slot="tryon"],
+.fc-send-slot[data-send-slot="detail"] {
+  grid-column: span 3;
   border-bottom: 0;
+}
+
+.fc-send-slot[data-send-slot="fabric"],
+.fc-send-slot[data-send-slot="detail"] {
+  border-right: 0;
 }
 
 .fc-send-slot::before {
@@ -770,23 +784,37 @@
   z-index: 4;
 }
 
+/* Full-body uncropped studio framing across ALL 5 slots — zero decapitation */
 .fc-send-slot > .fc-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 15%;
+  object-fit: contain;
+  object-position: center;
+  padding: 6px;
   transition: transform 220ms var(--ease-atelier), opacity 160ms ease, filter 160ms ease;
 }
 
 .fc-send-slot > .fc-img.fc-send-slot-flat {
   object-fit: contain;
   object-position: center;
-  padding: 6px 10px;
+  padding: 8px 10px;
 }
 
-.fc-send-slot:hover > .fc-img:not(.fc-send-slot-flat),
-.fc-send-slot.is-highlighted > .fc-img:not(.fc-send-slot-flat) {
+.fc-send-slot:hover > .fc-img,
+.fc-send-slot.is-highlighted > .fc-img {
   transform: scale(1.03);
+}
+
+/* Dedicated SendCard bottom bar so Draft/Lookbook never overlaps Slot 5 technical flat */
+.fc-send-footer {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-top: 1px solid var(--ds-hairline, rgba(23, 22, 20, 0.09));
+  background: var(--surface);
 }
 
 .fc-send-slot[data-slot-status="unwired"] {
@@ -1207,8 +1235,24 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
 .fc-note .fc-input { border-color: transparent; background: transparent; }
 .fc-input::placeholder { color: var(--ink-muted); }
 .fc-empty-media { height: 100%; color: var(--ds-ink-muted); font-size: var(--ds-text-ui); }
-.fc-suggested-back { width: 100%; height: 100%; }
-.fc-suggested-back .fc-img { opacity: .74; }
+.fc-suggested-back {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--ds-studio-gradient);
+}
+.fc-suggested-back::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 10px;
+  border: 1.5px dashed color-mix(in srgb, var(--warn) 55%, transparent);
+  pointer-events: none;
+}
+.fc-suggested-back .fc-img {
+  opacity: 0.28;
+  filter: grayscale(0.9) contrast(0.9);
+}
 .fc-suggested-back .fc-pill-btn {
   position: absolute;
   left: 50%;
@@ -1288,7 +1332,22 @@ select.fc-ctx-btn option { color: var(--ink); background: var(--surface); }
 }
 .fc-drop[data-blocked=true] { color: var(--ink-muted); background: transparent; }
 .fc-shell[data-compare] .fc-node-head { cursor: default; }
-.fc-shell[data-zoom-lod=macro] .fc-pin,
+.fc-shell[data-zoom-lod=macro] .fc-pin:not(.cpps-pin) {
+  display: none;
+}
+.fc-shell[data-zoom-lod=macro] .cpps-pin {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+.fc-shell[data-zoom-lod=macro] .cpps-pin > span:not(.fc-pin-dot):not(.cpps-pin-dot) {
+  display: none;
+}
 .fc-shell[data-zoom-lod=macro]:not([data-compare]) .fc-node:not(.is-selected,:hover,:focus-within)
   :is(.fc-node-tools, .fc-next, .fc-option-label) { display: none; }
 /* --------------------------------------------------------------------------

@@ -60,18 +60,18 @@ type Pointer = ReactPointerEvent<HTMLDivElement>;
 function margins(inspector: boolean, width: number, height: number) {
   if (isPortraitLayout(width, height)) {
     return {
-      left: 12,
-      right: 12,
-      top: 108,
-      bottom: inspector ? 210 : 76,
+      left: 16,
+      right: 16,
+      top: 76,
+      bottom: inspector ? 210 : 88,
     };
   }
   const below = inspector && width <= 960;
   return {
-    left: 84,
-    right: inspector && !below ? 310 : 64,
-    top: 84,
-    bottom: below ? 204 : 34,
+    left: 78,
+    right: inspector && !below ? 310 : 54,
+    top: 78,
+    bottom: below ? 204 : 36,
   };
 }
 

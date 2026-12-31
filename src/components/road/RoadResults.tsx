@@ -36,6 +36,7 @@ import {
   loadLv3dMesh,
   type MeshGeometry,
 } from "../../lib/liteViewer3d";
+import { deriveGarmentDefaultRgb, useLiveFabricSnapshot } from "../../lib/liveFabricSnapshot";
 import { renderLocal3dThumbnailDataUrl } from "../../lib/local3dEngine";
 import {
   buildProceduralMiaFallback,
@@ -380,6 +381,8 @@ export function useExport(
 }
 
 interface LiveSloperStageProps {
+  garment?: GarmentPackage;
+  hasExplicitFabric?: boolean;
   sloperId: SloperId;
   presetId: SloperPresetId;
   grainDeg: SloperGrainDeg;
@@ -389,6 +392,8 @@ interface LiveSloperStageProps {
 }
 
 function LiveSloperStage({
+  garment,
+  hasExplicitFabric = false,
   sloperId,
   presetId,
   grainDeg,
@@ -402,7 +407,19 @@ function LiveSloperStage({
   const [avatarMesh, setAvatarMesh] = useState<MeshGeometry>(() => buildProceduralMiaFallback());
 
   const sloperDef = SLOPER_DEFINITIONS[sloperId];
-  const fabricItem = useMemo(() => getFabricCatalogItem(presetId), [presetId]);
+  const baseFabricItem = useMemo(() => getFabricCatalogItem(presetId), [presetId]);
+  const fabricItem = useMemo(() => {
+    const defaultRgb = deriveGarmentDefaultRgb(garment, hasExplicitFabric);
+    if (!defaultRgb) return baseFabricItem;
+    return {
+      ...baseFabricItem,
+      optical: {
+        ...baseFabricItem.optical,
+        color: defaultRgb,
+        sheen: Math.max(baseFabricItem.optical.sheen, 0.42),
+      },
+    };
+  }, [baseFabricItem, garment, hasExplicitFabric]);
   const deformed = useMemo(
     () => deformSloperForFabric(sloperId, fabricItem, grainDeg, undefined, tier),
     [sloperId, fabricItem, grainDeg, tier],
@@ -1623,6 +1640,12 @@ export function TryOnCard({
             />
           ) : (
             <LiveSloperStage
+              garment={garment}
+              hasExplicitFabric={Boolean(
+                inputs.fabric.sloperPresetId ||
+                  inputs.fabric.swatch ||
+                  inputs.fabric.drape?.selectedPresetId,
+              )}
               sloperId={sloperId}
               presetId={fabricPresetId}
               grainDeg={grainDeg}
@@ -2305,6 +2328,14 @@ export function SendCard({
     });
   }, [road, node, garment]);
 
+  const livePresetSnap = useLiveFabricSnapshot(
+    effectiveInputs.fabric.sloperPresetId
+      ? `${garment.id}:${effectiveInputs.fabric.sloperPresetId}`
+      : "",
+  );
+  const liveGarmentSnap = useLiveFabricSnapshot(garment.id);
+  const realFabricSnapshot = livePresetSnap || liveGarmentSnap;
+
   const renderSlotVisual = (entry: SendSlotLedgerEntry) => {
     switch (entry.slotId) {
       case "front": {
@@ -2326,13 +2357,15 @@ export function SendCard({
         );
       }
       case "fabric":
-        return (
+        return realFabricSnapshot ? (
           <img
-            src={fabricUrl(effectiveInputs.fabric)}
+            src={realFabricSnapshot}
             alt=""
             className="fc-img"
             draggable={false}
           />
+        ) : (
+          <SlotMissingSilhouette slotId="tryon" />
         );
       case "tryon":
         return entry.assetUrl ? (
@@ -2451,7 +2484,7 @@ export function SendCard({
           })}
         </div>
         <div
-          className="fc-pure-capsule"
+          className="fc-send-footer"
           data-send-capsule="true"
           onPointerDown={(e) => e.stopPropagation()}
         >
