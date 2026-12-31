@@ -14,7 +14,6 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Square,
-  User,
   Wind,
 } from "lucide-react";
 import {
@@ -2174,12 +2173,51 @@ function DetailTile({
     };
   }, [image, zone, ratio, tier]);
   return image || preview ? (
-    <img src={image || preview} className="fc-img" alt={t("road.views.detail")} draggable={false} />
+    <img src={image || preview} className="fc-img fc-send-slot-flat" alt={t("road.views.detail")} draggable={false} />
   ) : inputs.photo.image ? (
     <img src={inputs.photo.image} className="fc-img fc-detail-crop" alt={t("road.views.front")} draggable={false} />
   ) : (
     <span className="fc-send-slot-placeholder" aria-hidden="true">
       <ImageIcon size={18} strokeWidth={1.6} />
+    </span>
+  );
+}
+
+function SlotMissingSilhouette({ slotId }: { slotId: "back" | "tryon" }) {
+  if (slotId === "back") {
+    return (
+      <span className="fc-send-slot-placeholder is-silhouette" aria-hidden="true">
+        <svg viewBox="0 0 64 88" width="44" height="60" fill="none">
+          <path
+            d="M21 16 C25 22 39 22 43 16 L50 22 L47 36 L42 35 L43 52 L48 80 L16 80 L21 52 L22 35 L17 36 L14 22 Z"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray="3.5 3"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M32 21 L32 45"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            strokeDasharray="2 2.5"
+            opacity="0.6"
+          />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className="fc-send-slot-placeholder is-silhouette" aria-hidden="true">
+      <svg viewBox="0 0 64 88" width="44" height="60" fill="none">
+        <circle cx="32" cy="14" r="5.5" stroke="currentColor" strokeWidth="1.4" opacity="0.7" />
+        <path
+          d="M21 25 C25 29 39 29 43 25 L49 38 L44 40 L41 33 L42 52 L47 80 L17 80 L22 52 L23 33 L20 40 L15 38 Z"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeDasharray="3.5 3"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }
@@ -2284,9 +2322,7 @@ export function SendCard({
         return src ? (
           <img src={src} alt="" className="fc-img" draggable={false} />
         ) : (
-          <span className="fc-send-slot-placeholder" aria-hidden="true">
-            <ImageIcon size={18} strokeWidth={1.6} />
-          </span>
+          <SlotMissingSilhouette slotId="back" />
         );
       }
       case "fabric":
@@ -2302,9 +2338,7 @@ export function SendCard({
         return entry.assetUrl ? (
           <img src={entry.assetUrl} alt="" className="fc-img" draggable={false} />
         ) : (
-          <span className="fc-send-slot-placeholder" aria-hidden="true">
-            <User size={18} strokeWidth={1.6} />
-          </span>
+          <SlotMissingSilhouette slotId="tryon" />
         );
       case "detail":
         return <DetailTile inputs={effectiveInputs} assetUrl={entry.assetUrl} />;

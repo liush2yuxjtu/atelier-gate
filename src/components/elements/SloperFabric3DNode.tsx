@@ -174,7 +174,7 @@ export function SloperFabric3DNode({
   );
   const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
   const [grainDeg, setGrainDeg] = useState<SloperGrainDeg>(initialGrainDeg ?? 0);
-  const [camPreset, setCamPreset] = useState<SloperCameraPreset>("front");
+  const [camPreset, setCamPreset] = useState<SloperCameraPreset>(variant === "visual" ? "angle45" : "front");
   const [windLevel, setWindLevel] = useState<0 | 1 | 2>(0);
   const [fineTuneOpen, setFineTuneOpen] = useState<boolean>(false);
   const [stiffnessBias, setStiffnessBias] = useState<number>(0);

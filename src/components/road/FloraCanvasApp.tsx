@@ -393,6 +393,7 @@ function Connections({
   lineage,
   liveEdgeSet,
   hoveredSendSlot,
+  sendSlotStatus,
   counter,
   disconnectLabel,
   onDisconnect,
@@ -404,12 +405,15 @@ function Connections({
   lineage: ReturnType<typeof resolveLineageSet>;
   liveEdgeSet: Set<string>;
   hoveredSendSlot: SendSlotId | null;
+  sendSlotStatus: Partial<Record<SendSlotId, "ready" | "missing_asset" | "unwired">>;
   counter: number;
   disconnectLabel: string;
   onDisconnect: (fromId: string, toId: string) => void;
 }) {
   const byId = new Map(cards.map(c => [c.id, c]));
   const mainIds = new Set(Object.values(road.main));
+  const minTopY = cards.length > 0 ? Math.min(...cards.map(c => c.y)) : 60;
+  const tryonMain = cards.find(c => c.id === road.main.tryon);
   const seen = new Set<string>();
   const edges: Array<{
     key: string;
@@ -501,14 +505,37 @@ function Connections({
               : to.y + to.h / 2;
           const isLongFrontSpan =
             from.data.kind === "photo" && to.data.kind === "send" && u - x > 700;
+          const tryonBetween =
+            to.data.kind === "send" &&
+            tryonMain &&
+            from.id !== tryonMain.id &&
+            tryonMain.x > from.x + from.w - 40 &&
+            tryonMain.x + tryonMain.w < to.x + 40;
           if (isLongFrontSpan) {
+            // Clean upper canopy arch sweeping gracefully above all column-1 branches
             const span = u - x;
-            const cp1x = x + span * 0.32;
-            const cp2x = u - span * 0.32;
-            const archY = Math.min(y, v) - 140;
+            const cp1x = x + span * 0.24;
+            const cp2x = u - span * 0.24;
+            const archY = Math.min(minTopY - 72, Math.min(y, v) - 180);
             pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
             midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
             midY = 0.125 * y + 0.75 * archY + 0.125 * v;
+          } else if (tryonBetween && from.data.kind === "fabric") {
+            // Gentle upper-shoulder detour clearing Try-On card AND its floating header cleanly
+            const archY = Math.min(y, tryonMain.y - 88);
+            const cp1x = x + (u - x) * 0.34;
+            const cp2x = u - (u - x) * 0.28;
+            pathD = `M ${x} ${y} C ${cp1x} ${archY}, ${cp2x} ${archY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * archY + 0.125 * v;
+          } else if (tryonBetween && from.data.kind === "volume") {
+            // Gentle lower-hem sweep clearing Try-On card cleanly
+            const floorY = Math.max(y, tryonMain.y + tryonMain.h + 44);
+            const cp1x = x + (u - x) * 0.34;
+            const cp2x = u - (u - x) * 0.28;
+            pathD = `M ${x} ${y} C ${cp1x} ${floorY}, ${cp2x} ${floorY}, ${u} ${v}`;
+            midX = 0.125 * x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * u;
+            midY = 0.125 * y + 0.75 * floorY + 0.125 * v;
           } else {
             const delta = Math.max(54, Math.abs(u - x) * 0.48);
             pathD = `M ${x} ${y} C ${x + delta} ${y}, ${u - delta} ${v}, ${u} ${v}`;
@@ -521,21 +548,45 @@ function Connections({
         const isMainBranch = mainIds.has(from.id) && mainIds.has(to.id);
         const isOptionLink = !isSatelliteEdge && !mainIds.has(to.id);
         const removable = !isSatelliteEdge && isEdgeRemovable(road, from.id, to.id);
+        const slotStatus = to.data.kind === "send" && targetSlot ? sendSlotStatus[targetSlot] : undefined;
+        const isDirectDeliveryEdge = to.data.kind === "send" && Boolean(targetSlot);
         const wireOpacity = slotDim
-          ? 0.16
+          ? 0.14
           : slotHighlight
             ? 1
             : !isLiveEdge
               ? dimmed
                 ? 0.18
-                : 0.48
+                : 0.46
               : dimmed
-                ? 0.26
-                : 1;
+                ? 0.22
+                : isDirectDeliveryEdge
+                  ? 0.92
+                  : 0.84;
+        const idleDeliveryStroke =
+          slotStatus === "ready"
+            ? "var(--pass)"
+            : slotStatus === "missing_asset"
+              ? "var(--warn)"
+              : "var(--flora-wire)";
+        const resolvedStroke = slotHighlight
+          ? "var(--accent)"
+          : !isLiveEdge
+            ? active
+              ? "var(--flora-wire-active)"
+              : "var(--flora-wire)"
+            : inLineage || active
+              ? "var(--flora-wire-active)"
+              : isDirectDeliveryEdge
+                ? idleDeliveryStroke
+                : isMainBranch || isTryOnFanIn || isSatelliteEdge
+                  ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
+                  : "var(--flora-wire-done)";
         const wirePath = (
           <path
             key={removable ? undefined : key}
             aria-hidden="true"
+            className={slotHighlight ? "fc-wire-active-flow" : undefined}
             data-road-link={isMainBranch && isStep(from.data.kind) ? from.data.kind : undefined}
             data-option-link={isOptionLink ? to.id : undefined}
             data-dag-link={key}
@@ -548,32 +599,24 @@ function Connections({
             d={pathD}
             fill="none"
             opacity={wireOpacity}
-            stroke={
-              slotHighlight
-                ? "var(--flora-wire-active)"
-                : !isLiveEdge
-                  ? active
-                    ? "var(--flora-wire-active)"
-                    : "var(--flora-wire)"
-                  : inLineage || active
-                    ? "var(--flora-wire-active)"
-                    : isMainBranch || isTryOnFanIn || isSatelliteEdge
-                      ? (fromReady ? "var(--flora-wire-done)" : "var(--flora-wire)")
-                      : "var(--flora-wire-done)"
-            }
+            stroke={resolvedStroke}
             strokeWidth={
               slotHighlight
-                ? 2.5
+                ? 2.85
                 : !isLiveEdge
-                  ? (inLineage || active ? 1.75 : 1.3)
-                  : (inLineage || active ? 2.25 : isMainBranch || isSatelliteEdge || isTryOnFanIn ? 1.85 : 1.6)
+                  ? (inLineage || active ? 1.85 : 1.35)
+                  : (inLineage || active ? 2.35 : isDirectDeliveryEdge ? 2.0 : isMainBranch || isSatelliteEdge || isTryOnFanIn ? 1.85 : 1.6)
             }
             strokeDasharray={
-              !isLiveEdge
-                ? "4 5"
-                : sameColumn
-                  ? "2 5"
-                  : undefined
+              slotHighlight
+                ? "10 6"
+                : !isLiveEdge
+                  ? "4 5"
+                  : sameColumn
+                    ? "2 5"
+                    : slotStatus === "missing_asset" && isDirectDeliveryEdge
+                      ? "6 4"
+                      : undefined
             }
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -969,7 +1012,15 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
     const isNarrow = vpSize.width <= 760 || vpSize.height > vpSize.width * 1.18;
     const targetIds = isNarrow
       ? [road.main.photo, road.main.fabric]
-      : [road.main.photo, road.main.views, road.main.fabric, road.main.volume, road.main.tryon];
+      : [
+          road.main.photo,
+          road.main.views,
+          road.main.fabric,
+          road.main.volume,
+          road.main.details,
+          road.main.tryon,
+          road.main.send,
+        ];
     const targets = targetIds
       .map(id => byId.get(id))
       .filter((c): c is Placed => Boolean(c));
@@ -1443,6 +1494,7 @@ function Workspace({ preset, switchSample }: { preset: SamplePreset; switchSampl
               lineage={lineage}
               liveEdgeSet={liveEdgeSet}
               hoveredSendSlot={hoveredSendSlot}
+              sendSlotStatus={Object.fromEntries(sendSlotLedger.map(entry => [entry.slotId, entry.status]))}
               counter={counter}
               disconnectLabel={tx("canvasDag.ctrl.disconnectEdge")}
               onDisconnect={disconnectAndRecord}

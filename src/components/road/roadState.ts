@@ -274,18 +274,18 @@ export type Bounds = { x: number; y: number; w: number; h: number };
 export type Position = Pick<Bounds, "x" | "y">;
 
 // T2 Non-Linear Parallel Fan-Out Topology with 1-to-1 Delivery Image-Set Slots:
-//   Col 0: photo (Input Image)
+//   Col 0: photo (Input Image, vertically centered against the 4 parallel branches)
 //   Col 1: parallel fan-out branches (views, fabric, volume, details) — ALL from photo, ZERO sequential chain
-//   Col 2: tryon (Convergence Try-On Look)
-//   Col 3: send (5-slot 1-to-1 Delivery Image-Set: each image slot pointed to individually by its source branch!)
+//   Col 2: tryon (Convergence Try-On Look, vertically centered)
+//   Col 3: send (5-slot 1-to-1 Delivery Image-Set, vertically centered: each image slot pointed to individually!)
 const origins: Record<Step, [number, number]> = {
-  photo: [100, 620],
-  views: [620, 40],
-  fabric: [620, 590],
-  volume: [620, 1140],
-  details: [620, 1690],
-  tryon: [1180, 600],
-  send: [1760, 580],
+  photo: [80, 865],
+  views: [600, 60],
+  fabric: [600, 590],
+  volume: [600, 1120],
+  details: [600, 1650],
+  tryon: [1180, 840],
+  send: [1780, 800],
 };
 
 // Scheme C · Freepik Spaces: compact pure-visual hero nodes + generously sized non-scrolling control satellites
@@ -296,7 +296,7 @@ const sizes: Record<NodeKind, [number, number]> = {
   volume: [380, 490],
   details: [380, 490],
   tryon: [420, 520],
-  send: [360, 560],
+  send: [340, 580],
   craft_detail: [400, 560],
   pattern_2d: [580, 560],
   views_controls: [390, 390],
@@ -1434,10 +1434,28 @@ export function tidyRoadLayout(road: Road): Road {
   const posById = new Map<string, Position>();
   const mainPhoto = mainCard(road, "photo").data as Photo;
 
+  const placedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+  const registerBox = (id: string, pos: Position) => {
+    const sz = cardSize(road.cards.find((c) => c.id === id)!.data, mainPhoto.source);
+    posById.set(id, pos);
+    placedBoxes.push({ x: pos.x, y: pos.y, w: sz.w, h: sz.h });
+  };
+  const resolveFreeSpot = (desiredX: number, desiredY: number, w: number, h: number): Position => {
+    let y = desiredY;
+    const padX = 48;
+    const padY = 68;
+    for (const box of [...placedBoxes].sort((a, b) => a.y - b.y)) {
+      if (desiredX + w + padX <= box.x || desiredX >= box.x + box.w + padX) continue;
+      if (y + h + padY <= box.y) break;
+      if (y < box.y + box.h + padY) y = box.y + box.h + 76;
+    }
+    return { x: desiredX, y };
+  };
+
   // 1. Keep locked cards anchored in place
   for (const card of road.cards) {
     if (card.locked) {
-      posById.set(card.id, { x: card.x, y: card.y });
+      registerBox(card.id, { x: card.x, y: card.y });
     }
   }
 
@@ -1445,12 +1463,21 @@ export function tidyRoadLayout(road: Road): Road {
   for (const step of STEPS) {
     const id = road.main[step];
     if (!posById.has(id)) {
-      posById.set(id, { x: origins[step][0], y: origins[step][1] });
+      registerBox(id, { x: origins[step][0], y: origins[step][1] });
     }
   }
 
-  // 3. Place unlocked sibling option cards cleanly without overlapping parallel branches
+  // 3. Place unlocked sibling option cards cleanly below their column without colliding with Try-On or Send
   const fanOutSteps: readonly Step[] = ["views", "fabric", "volume", "details"];
+  let fanOutFloorY = Math.max(
+    ...fanOutSteps.map((s) => {
+      const id = road.main[s];
+      const pos = posById.get(id) ?? { x: origins[s][0], y: origins[s][1] };
+      const cardObj = road.cards.find((c) => c.id === id);
+      const sz = cardObj ? cardSize(cardObj.data, mainPhoto.source) : { w: 380, h: 490 };
+      return pos.y + sz.h;
+    }),
+  );
   for (const step of STEPS) {
     const mainId = road.main[step];
     const anchor = posById.get(mainId) ?? { x: origins[step][0], y: origins[step][1] };
@@ -1460,38 +1487,35 @@ export function tidyRoadLayout(road: Road): Road {
       .filter((c) => !isSatellite(c.data) && c.data.kind === step && c.id !== mainId)
       .sort((a, b) => a.index - b.index);
     if (fanOutSteps.includes(step)) {
-      // Fan-out siblings extend horizontally to the left/right? Place cleanly to the right of their row
-      let cursorX = anchor.x + mainSz.w + 84;
       for (const sib of siblings) {
         if (posById.has(sib.id)) continue;
-        posById.set(sib.id, { x: cursorX, y: anchor.y });
-        cursorX += cardSize(sib.data, mainPhoto.source).w + 84;
+        const sibSz = cardSize(sib.data, mainPhoto.source);
+        const spot = resolveFreeSpot(anchor.x, fanOutFloorY + 76, sibSz.w, sibSz.h);
+        registerBox(sib.id, spot);
+        fanOutFloorY = Math.max(fanOutFloorY, spot.y + sibSz.h);
       }
     } else {
       let cursorY = anchor.y + mainSz.h + 120;
       for (const sib of siblings) {
         if (posById.has(sib.id)) continue;
-        posById.set(sib.id, { x: anchor.x, y: cursorY });
-        cursorY += cardSize(sib.data, mainPhoto.source).h + 120;
+        const sibSz = cardSize(sib.data, mainPhoto.source);
+        const spot = resolveFreeSpot(anchor.x, cursorY, sibSz.w, sibSz.h);
+        registerBox(sib.id, spot);
+        cursorY = spot.y + sibSz.h + 120;
       }
     }
   }
 
-  // 4. Place unlocked satellites cleanly beside their parent visual node
-  const satOffsets = new Map<string, number>();
+  // 4. Place unlocked satellites beside their parent while clearing ALL placed nodes (zero overlap with Send/Try-On)
   for (const card of road.cards) {
     if (!isSatellite(card.data) || posById.has(card.id)) continue;
     const parentId = satelliteParentId(card.data);
     const parentCard = road.cards.find((c) => c.id === parentId) ?? mainCard(road, "details");
     const parentPos = posById.get(parentCard.id) ?? { x: parentCard.x, y: parentCard.y };
     const parentSize = cardSize(parentCard.data, mainPhoto.source);
-    const offsetY = satOffsets.get(parentCard.id) ?? 0;
     const satSize = cardSize(card.data, mainPhoto.source);
-    posById.set(card.id, {
-      x: parentPos.x + parentSize.w + 76,
-      y: parentPos.y + offsetY,
-    });
-    satOffsets.set(parentCard.id, offsetY + satSize.h + 56);
+    const spot = resolveFreeSpot(parentPos.x + parentSize.w + 76, parentPos.y, satSize.w, satSize.h);
+    registerBox(card.id, spot);
   }
 
   return {

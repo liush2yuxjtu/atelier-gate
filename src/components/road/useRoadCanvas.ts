@@ -68,10 +68,10 @@ function margins(inspector: boolean, width: number, height: number) {
   }
   const below = inspector && width <= 960;
   return {
-    left: 94,
-    right: inspector && !below ? 310 : 72,
-    top: 152,
-    bottom: below ? 204 : 76,
+    left: 84,
+    right: inspector && !below ? 310 : 64,
+    top: 84,
+    bottom: below ? 204 : 34,
   };
 }
 

@@ -1679,9 +1679,9 @@
 
 .fc-lock-chip.is-active,
 .fc-lock-chip[aria-pressed="true"] {
-  background: var(--flora-bar-bg, #171614);
-  border-color: var(--flora-bar-bg, #171614);
-  color: var(--flora-bar-ink, #ffffff);
+  background: color-mix(in srgb, var(--ink, #171614) 7%, var(--surface, #ffffff));
+  border-color: var(--ink, #171614);
+  color: var(--ink, #171614);
 }
 
 .fc-dock-meta-row {
